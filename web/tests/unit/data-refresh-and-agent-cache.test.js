@@ -235,14 +235,19 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     vi.clearAllMocks();
   });
 
-  it('AgentHubView 二次进入使用 SWR 缓存零闪烁渲染，不阻塞拉取 config/workerOutbounds，并局部刷新当前 Tab', async () => {
-    // 1. 冷启动挂载：应先加载 config 与关键数据，不主动请求 workerOutbounds（hostDetailOpen=false）
+  it('AgentHubView 二次进入使用 SWR 缓存零闪烁渲染，按需加载域名资源（首屏不盲拉），并局部刷新当前 Tab', async () => {
+    // 1. 冷启动挂载 hosts 列表页：仅拉取 config、workers、health，不主动预拉 inbounds/outbounds/workerOutbounds 等非当前域接口
     const wrapper1 = mountAgentHub();
     await flushPromises();
 
     const firstCalls = requestMock.mock.calls.map(([url]) => url);
     expect(firstCalls).toContain('/api/agent/config');
     expect(firstCalls).toContain('/api/agent/workers');
+    expect(firstCalls).toContain('/api/agent/health');
+    expect(firstCalls).not.toContain('/api/agent/inbounds');
+    expect(firstCalls).not.toContain('/api/agent/hosts');
+    expect(firstCalls).not.toContain('/api/agent/outbounds');
+    expect(firstCalls).not.toContain('/api/agent/routing-profiles');
     expect(firstCalls).not.toContain('/api/agent/workers/w-1/outbounds');
 
     // 切换到 endpoints Tab 后卸载
@@ -459,7 +464,6 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
       global: {
         plugins: [i18n],
         stubs: {
-          DashboardSkeleton: true,
           StatCards: true,
           RightPanel: true,
           ImportModal: true,

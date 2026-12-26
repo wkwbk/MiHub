@@ -109,7 +109,7 @@ export const useAgentStore = defineStore('agent', () => {
 
   const hasLoaded = ref(false);
   const workersLoaded = ref(false);
-  const secondaryLoaded = ref(false);
+  const loadedDomains = ref<Partial<Record<string, boolean>>>({});
   const loadingData = ref(false);
   const isRevalidating = ref(false);
 
@@ -167,6 +167,23 @@ export const useAgentStore = defineStore('agent', () => {
 
   function markResourcesFresh(): void {
     resourcesDirty.value = false;
+  }
+
+  function markDomainsLoaded(domains: readonly string[]): void {
+    if (domains.length === 0) return;
+    const next = { ...loadedDomains.value };
+    for (const domain of domains) {
+      next[domain] = true;
+    }
+    loadedDomains.value = next;
+  }
+
+  function isDomainLoaded(domain: string): boolean {
+    return Boolean(loadedDomains.value[domain]);
+  }
+
+  function areDomainsLoaded(domains: readonly string[]): boolean {
+    return domains.every((domain) => Boolean(loadedDomains.value[domain]));
   }
 
   function dispatchStreamCallback(kind: keyof AgentStreamViewListener): void {
@@ -266,7 +283,7 @@ export const useAgentStore = defineStore('agent', () => {
 
     hasLoaded.value = false;
     workersLoaded.value = false;
-    secondaryLoaded.value = false;
+    loadedDomains.value = {};
     loadingData.value = false;
     isRevalidating.value = false;
 
@@ -304,7 +321,7 @@ export const useAgentStore = defineStore('agent', () => {
     liveEnabled,
     hasLoaded,
     workersLoaded,
-    secondaryLoaded,
+    loadedDomains,
     loadingData,
     isRevalidating,
     availableProbeCores,
@@ -320,6 +337,9 @@ export const useAgentStore = defineStore('agent', () => {
     invalidateProbeCores,
     registerStreamListener,
     markResourcesFresh,
+    markDomainsLoaded,
+    isDomainLoaded,
+    areDomainsLoaded,
     stopEventStream,
     clearCachedData,
   };

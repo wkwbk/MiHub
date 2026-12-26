@@ -255,7 +255,6 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
   it('DashboardView remembers analytics tab in sessionStorage, restores it with router.replace, and respects explicit ?tab=overview', async () => {
     const router1 = await createTestRouter('/panel/dashboard');
     const wrapper1 = mountView(DashboardView, router1, {
-      DashboardSkeleton: true,
       StatCards: true,
       RightPanel: true,
     });
@@ -275,7 +274,6 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     const router2 = await createTestRouter('/panel/dashboard');
     const replaceSpy = vi.spyOn(router2, 'replace');
     const wrapper2 = mountView(DashboardView, router2, {
-      DashboardSkeleton: true,
       StatCards: true,
       RightPanel: true,
     });
@@ -290,7 +288,6 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     // Explicit ?tab=overview overrides remembered session tab
     const router3 = await createTestRouter('/panel/dashboard?tab=overview');
     const wrapper3 = mountView(DashboardView, router3, {
-      DashboardSkeleton: true,
       StatCards: true,
       RightPanel: true,
     });

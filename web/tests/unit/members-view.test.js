@@ -113,4 +113,47 @@ describe('MembersView', () => {
     expect(withMembers.find('[data-testid="member-qr-primary-link"]').exists()).toBe(true);
     withMembers.unmount();
   });
+
+  it('hydrates from Vue Query cache on warm remount without flashing skeleton', async () => {
+    const router = await createMembersRouter();
+    apiGetMock.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          member: {
+            id: 'usr-cached',
+            email: 'cached@example.com',
+            enable: true,
+            up: 0,
+            down: 0,
+            totalGB: 0,
+            expiryTime: 0,
+          },
+          profiles: [],
+        },
+      ],
+    });
+
+    const first = mountWithPlugins(MembersView, {
+      router,
+      queryClient: true,
+      stubs: { ...DIALOG_STUBS, Teleport: TeleportStub },
+    });
+    await flushPromises();
+    expect(first.wrapper.text()).toContain('cached@example.com');
+    const sharedQueryClient = first.queryClient;
+    first.wrapper.unmount();
+
+    // Remount under same QueryClient: immediate render, 0 skeleton, 0 extra /api/members fetch within TTL
+    const second = mountWithPlugins(MembersView, {
+      router,
+      queryClient: sharedQueryClient,
+      stubs: { ...DIALOG_STUBS, Teleport: TeleportStub },
+    });
+    expect(second.wrapper.find('[data-testid="members-view-loading"]').exists()).toBe(false);
+    expect(second.wrapper.text()).toContain('cached@example.com');
+    await flushPromises();
+    expect(apiGetMock).toHaveBeenCalledTimes(1);
+    second.wrapper.unmount();
+  });
 });

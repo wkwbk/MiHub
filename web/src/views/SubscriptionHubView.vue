@@ -1,3 +1,14 @@
+<script lang="ts">
+import { defineAsyncPanel } from '@/utils/async-panel.js';
+
+const loadMySubscriptionsView = () => import('@/views/MySubscriptionsView.vue');
+const MySubscriptionsView = defineAsyncPanel(loadMySubscriptionsView, {
+  skeleton: 'cards',
+  columns: 2,
+  filterRows: 1,
+});
+</script>
+
 <script lang="ts" setup>
 import type { Component } from 'vue';
 import { computed, markRaw, onMounted, onUnmounted } from 'vue';
@@ -7,12 +18,8 @@ import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
 import { SUBSCRIPTION_HUB_TABS, type SubscriptionHubTab } from '@/constants/navigation.js';
 import { useI18n } from '@/i18n/index.js';
 import MembersView from '@/views/MembersView.vue';
-import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
 import { SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
-
-const loadMySubscriptionsView = () => import('@/views/MySubscriptionsView.vue');
-const MySubscriptionsView = defineAsyncPanel(loadMySubscriptionsView);
 
 const TAB_ICONS: Record<SubscriptionHubTab, Component> = {
   users: markRaw(Users),
@@ -27,12 +34,12 @@ const { t } = useI18n();
 const tabsWithIcons = computed(() => SUBSCRIPTION_HUB_TABS.map((tab) => ({ ...tab, icon: TAB_ICONS[tab.id] })));
 
 const { activeTab, setTabsWrapperRef, handleTabChange, prefetchTab } = useWorkspaceTabs<SubscriptionHubTab>({
-    tabs: ['users', 'profiles'],
-    defaultTab: 'users',
-    storageKey: SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
-    loaders: TAB_LOADERS,
-    clearSubQueryOnSwitch: true,
-  });
+  tabs: ['users', 'profiles'],
+  defaultTab: 'users',
+  storageKey: SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
+  loaders: TAB_LOADERS,
+  clearSubQueryOnSwitch: true,
+});
 
 let cancelTabsPrefetch: () => void = () => {};
 

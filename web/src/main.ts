@@ -1,6 +1,8 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
+import { polyfillCountryFlagEmojis } from 'country-flag-emoji-polyfill';
+import twemojiCountryFlagsFontUrl from 'country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2';
 import '@/assets/main.css';
 import App from '@/App.vue';
 import router from '@/router';
@@ -18,12 +20,11 @@ import { readBootstrappedPublicData } from '@/utils/public-bootstrap.js';
 
 // 全局错误处理
 if (typeof window !== 'undefined') {
-  void Promise.all([
-    import('country-flag-emoji-polyfill'),
-    import('country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2'),
-  ]).then(([{ polyfillCountryFlagEmojis }, { default: twemojiCountryFlagsFontUrl }]) => {
-    polyfillCountryFlagEmojis('Twemoji Country Flags', twemojiCountryFlagsFontUrl);
-  });
+  if (polyfillCountryFlagEmojis('Twemoji Country Flags', twemojiCountryFlagsFontUrl)) {
+    if (typeof document !== 'undefined' && typeof document.fonts?.load === 'function') {
+      void document.fonts.load('1em "Twemoji Country Flags"', '\u{1F1FA}\u{1F1F8}').catch(() => undefined);
+    }
+  }
   // 处理未捕获的Promise拒绝
   window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
     const reason = event.reason as { message?: unknown } | null | undefined;

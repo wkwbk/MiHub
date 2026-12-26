@@ -80,6 +80,7 @@ import { type LocationQueryRaw, useRoute, useRouter } from 'vue-router';
 import { Loader2, Save } from '@lucide/vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import SettingsSidebar from '@/components/settings/SettingsSidebar.vue';
+import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import { useSettingsLogic } from '@/composables/useSettingsLogic.js';
 import { useI18n } from '@/i18n/index.js';
 import {
@@ -385,12 +386,12 @@ defineExpose({
 
     <div class="app-page-container app-page-top min-w-0 relative">
       <div class="contain-[layout_style]">
-        <div v-if="showLoadingCard" class="bezel-card" data-testid="settings-loading-card">
-          <div class="bezel-card-inner text-center p-12">
-            <Loader2 class="animate-spin h-6 w-6 text-fg-muted mx-auto mb-3" />
-            <p class="text-xs text-fg-subtle">{{ t('settings.loading') }}</p>
-          </div>
-        </div>
+        <TabSkeleton
+          v-if="showLoadingCard"
+          :label="t('settings.loading')"
+          data-testid="settings-loading-card"
+          variant="settings"
+        />
 
         <div v-else-if="hasActiveTabLoadError" class="bezel-card" data-testid="settings-load-error-card">
           <div class="bezel-card-inner text-center p-12">

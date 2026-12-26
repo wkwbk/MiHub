@@ -7,6 +7,7 @@ import type {
   SubscriptionItem,
   SubscriptionUserInfo,
 } from '@/core/types.js';
+import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { api, request } from '@/lib/http.js';
 import { t } from '@/i18n/index.js';
@@ -506,4 +507,63 @@ export async function previewOperators(payload: OperatorsPreviewPayload): Promis
     { timeoutMs: 45000 },
   );
   return res?.trace ?? null;
+}
+
+export interface ManualNodesPageParams {
+  page: number;
+  pageSize: number;
+  q?: string;
+  tags?: string[];
+  protocol?: string;
+  country?: string;
+  network?: string;
+}
+
+export interface ManualNodesPageFacets {
+  protocols: Array<{ value: string; label: string; count: number }>;
+  networks: Array<{ value: string; count: number }>;
+  countries: Array<{ value: string; count: number }>;
+}
+
+export interface ManualNodesPageData {
+  items: StoreResourceItem[];
+  total: number;
+  filteredTotal: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  tags: string[];
+  facets: ManualNodesPageFacets;
+}
+
+export async function fetchManualNodesPage(params: ManualNodesPageParams): Promise<ApiResult<ManualNodesPageData>> {
+  try {
+    const query = new URLSearchParams();
+    query.set('page', String(params.page));
+    query.set('pageSize', String(params.pageSize));
+    if (params.q && params.q.trim()) {
+      query.set('q', params.q.trim());
+    }
+    if (Array.isArray(params.tags) && params.tags.length > 0) {
+      query.set('tags', params.tags.join(','));
+    }
+    if (params.protocol && params.protocol.trim()) {
+      query.set('protocol', params.protocol.trim());
+    }
+    if (params.country && params.country.trim()) {
+      query.set('country', params.country.trim());
+    }
+    if (params.network && params.network.trim()) {
+      query.set('network', params.network.trim());
+    }
+    const res = await api.get<{ success?: boolean; data?: ManualNodesPageData; error?: string }>(
+      `${API_ENDPOINTS.NODES}?${query.toString()}`,
+    );
+    if (res?.success && res.data) {
+      return { success: true, data: res.data };
+    }
+    return normalizeApiFailure(res as Record<string, unknown> | undefined, t('settings.operationFailed'));
+  } catch (error: unknown) {
+    return handleApiError(error, 'fetchManualNodesPage');
+  }
 }

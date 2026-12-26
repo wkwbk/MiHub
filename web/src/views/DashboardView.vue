@@ -1,3 +1,12 @@
+<script lang="ts">
+import { defineAsyncPanel } from '@/utils/async-panel.js';
+
+const loadAnalyticsPanel = () => import('@/components/analytics/DashboardAnalyticsPanel.vue');
+const DashboardAnalyticsPanel = defineAsyncPanel(loadAnalyticsPanel, { skeleton: 'analytics' });
+const loadLogsCenterView = () => import('@/views/LogsCenterView.vue');
+const LogsCenterView = defineAsyncPanel(loadLogsCenterView, { skeleton: 'logs' });
+</script>
+
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, markRaw, onMounted, ref } from 'vue';
 import { BarChart3, FileText, LayoutDashboard, Plus, RefreshCw, ScrollText, Upload, Wrench, X } from '@lucide/vue';
@@ -10,7 +19,8 @@ import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
 import { storeToRefs } from 'pinia';
 import WorkspaceTabsTopBar from '@/components/layout/WorkspaceTabsTopBar.vue';
 import { Badge } from '@/components/ui/badge/index.js';
-import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue';
+import { Button } from '@/components/ui/button/index.js';
+import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import RightPanel from '@/components/profiles/RightPanel.vue';
 import { useSubscriptions } from '@/composables/useSubscriptions.js';
 import { useRouter } from 'vue-router';
@@ -27,15 +37,10 @@ import {
 import { getDashboardHealthItems, resolveHealthItemCopy, shouldShowFullGuide } from '@/utils/dashboard-health.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
-import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { prefetchLoader } from '@/utils/prefetch.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { DASHBOARD_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
-const loadAnalyticsPanel = () => import('@/components/analytics/DashboardAnalyticsPanel.vue');
-const DashboardAnalyticsPanel = defineAsyncPanel(loadAnalyticsPanel);
-const loadLogsCenterView = () => import('@/views/LogsCenterView.vue');
-const LogsCenterView = defineAsyncPanel(loadLogsCenterView);
 const loadImportModal = () => import('@/components/modals/ImportModal.vue');
 const loadProfileModal = () => import('@/components/modals/ProfileModal.vue');
 const loadLogModal = () => import('@/components/modals/LogModal.vue');
@@ -48,9 +53,10 @@ const dataStore = useDataStore();
 const agentStore = useAgentStore();
 const { settings, profiles, activeProfiles, isLoading, isRefreshing, lastUpdated } = storeToRefs(dataStore);
 const agentManagedCerts = ref<ManagedCertInfo[]>([]);
+const dashboardWorkers = ref<WorkerInfo[]>([]);
 
 async function loadAgentHealthSnapshot(force = false) {
-  const shouldFetchWorkers = force || !agentStore.hasLoaded || agentStore.streamStatus !== 'connected';
+  const shouldFetchWorkers = force || (!agentStore.hasLoaded && dashboardWorkers.value.length === 0);
   try {
     const [wkRes, certRes] = await Promise.all([
       shouldFetchWorkers
@@ -59,7 +65,7 @@ async function loadAgentHealthSnapshot(force = false) {
       Promise.resolve(fetchAgentCerts<{ success?: boolean; certs?: ManagedCertInfo[] }>()).catch(() => null),
     ]);
     if (wkRes && Array.isArray(wkRes.workers)) {
-      agentStore.workers = wkRes.workers;
+      dashboardWorkers.value = wkRes.workers;
     }
     if (certRes && Array.isArray(certRes.certs)) {
       agentManagedCerts.value = certRes.certs;
@@ -168,7 +174,7 @@ const allHealthItems = computed(() =>
     profiles: profiles.value || [],
     settings: settings.value || {},
     totalNodesCount: totalNodesCount.value,
-    workers: agentStore.workers || [],
+    workers: agentStore.hasLoaded ? agentStore.workers : dashboardWorkers.value,
     managedCerts: agentManagedCerts.value || [],
     backupFailedTargets: backupFailedTargets.value,
   }).map((item) => resolveHealthItemCopy(item, t)),
@@ -360,7 +366,7 @@ const lazyModals = useLazyModals({
       <LogsCenterView v-else-if="activeTab === 'logs'" />
       <div v-else class="space-y-4 text-fg">
         <div v-if="isLoading">
-          <DashboardSkeleton />
+          <TabSkeleton :label="t('common.loading')" data-testid="dashboard-initial-loading" variant="overview" />
         </div>
 
         <template v-else>
@@ -386,33 +392,39 @@ const lazyModals = useLazyModals({
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto lg:shrink-0">
-                  <button
-                    class="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 bg-transparent text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong rounded-md transition-colors border border-line shadow-none"
+                  <Button
+                    class="min-h-10 h-auto px-3.5 py-2 text-xs sm:text-sm shrink-0"
+                    type="button"
+                    variant="secondary"
                     @click="showLogModal = true"
                     @focus="prefetchLoader(loadLogModal)"
                     @mouseenter="prefetchLoader(loadLogModal)"
                   >
                     <FileText class="h-4 w-4 shrink-0" stroke-width="1.5" />
                     {{ t('dashboard.actions.viewLog') }}
-                  </button>
-                  <button
-                    class="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 bg-transparent text-fg-muted hover:bg-hover hover:text-fg hover:border-line-strong rounded-md transition-colors border border-line shadow-none"
+                  </Button>
+                  <Button
+                    class="min-h-10 h-auto px-3.5 py-2 text-xs sm:text-sm shrink-0"
+                    type="button"
+                    variant="secondary"
                     @click="openBulkImportModal"
                     @focus="prefetchLoader(loadImportModal)"
                     @mouseenter="prefetchLoader(loadImportModal)"
                   >
                     <Upload class="h-4 w-4 shrink-0" stroke-width="1.5" />
                     {{ t('dashboard.actions.bulkImport') }}
-                  </button>
-                  <button
-                    class="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 text-fg bg-active hover:bg-hover rounded-md transition-colors border border-line-strong shadow-none"
+                  </Button>
+                  <Button
+                    class="min-h-10 h-auto px-3.5 py-2 text-xs sm:text-sm shrink-0"
+                    type="button"
+                    variant="default"
                     @click="handleAddProfile"
                     @focus="prefetchLoader(loadProfileModal)"
                     @mouseenter="prefetchLoader(loadProfileModal)"
                   >
                     <Plus class="h-4 w-4 shrink-0" stroke-width="2" />
                     {{ t('dashboard.actions.addProfile') }}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>

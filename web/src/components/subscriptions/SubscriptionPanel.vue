@@ -1,16 +1,19 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import { Loader2, Plus, Upload } from '@lucide/vue';
+import { Plus, Upload } from '@lucide/vue';
 import Card from '@/components/subscriptions/Card.vue';
 import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import PanelHeaderCard from '@/components/shared/PanelHeaderCard.vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
+import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import { Badge } from '@/components/ui/badge/index.js';
+import { Button } from '@/components/ui/button/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { useListPagination } from '@/composables/useListPagination.js';
@@ -296,185 +299,209 @@ const handleItemsPerPageChange = (value: unknown) => {
 
 <template>
   <div>
-    <div class="bezel-card mb-4 min-w-0">
-      <div class="bezel-card-inner p-3.5 sm:p-4">
-        <div class="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div class="min-w-0 flex-1">
-            <div class="flex min-w-0 flex-wrap items-center gap-3 shrink-0">
-              <h2 class="text-lg font-semibold text-fg">
-                {{ t('subscriptions.title') }}
-              </h2>
-              <span
-                class="rounded-sm border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
-                >{{ visibleCount }}/{{ subscriptions.length }}</span
-              >
-              <Badge
-                v-if="isRefreshing || refreshError || refreshTime"
-                :variant="refreshError ? 'danger' : isRefreshing ? 'info' : 'muted'"
-                aria-live="polite"
-                class="gap-1.5 px-2"
-                data-testid="subscriptions-refresh-status"
-                size="sm"
-              >
-                <span
-                  v-if="isRefreshing"
-                  aria-hidden="true"
-                  class="h-1.5 w-1.5 rounded-full bg-sky-400 animate-pulse"
-                ></span>
-                <span v-if="isRefreshing">{{ t('subscriptions.refreshing', { count: refreshingCount }) }}</span>
-                <span v-else-if="refreshError">{{ t('subscriptions.refreshFailedShort') }}</span>
-                <span v-else-if="refreshTime">{{ t('subscriptions.lastRefreshed', { time: refreshTime }) }}</span>
-              </Badge>
-            </div>
-            <p :title="t('subscriptions.subtitle')" class="mt-1 truncate text-xs text-fg-muted">
-              {{ t('subscriptions.subtitle') }}
-            </p>
-          </div>
-          <div class="flex flex-wrap items-center justify-end gap-2 sm:w-auto lg:shrink-0">
-            <button
-              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg shadow-none"
-              @click="handleImport"
-            >
-              <Upload class="h-3.5 w-3.5 shrink-0" stroke-width="1.5" />
-              {{ t('actions.bulkImport') }}
-            </button>
-            <button
-              class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
-              @click="handleAdd"
-            >
-              <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
-              {{ t('actions.add') }}
-            </button>
-            <MoreActionsMenu menu-width-class="w-44">
-              <template #menu>
-                <DropdownMenuItem
-                  :class="isSelectionMode ? 'font-semibold' : ''"
-                  data-testid="subscription-bulk-actions-toggle"
-                  @select="toggleSelectionMode()"
-                >
-                  {{ isSelectionMode ? t('actions.exitBatch') : t('actions.bulkActions') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  :disabled="subscriptions.length === 0"
-                  data-testid="export-subscriptions-btn"
-                  @select="openExportModal()"
-                >
-                  {{ t('resourceExport.subscriptionTitle') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  :disabled="subscriptions.length === 0"
-                  data-testid="batch-rename-subscriptions-btn"
-                  @select="openBatchRenameModal()"
-                >
-                  {{ t('actions.batchRename') }}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem :disabled="isRefreshing" @select="handleRefreshAll()">
-                  {{ t('actions.refreshAll') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  :disabled="dataStore.isRefreshing"
-                  data-testid="sync-subscriptions-btn"
-                  @select="handleSyncPanelData()"
-                >
-                  {{ t('actions.syncData') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem @select="handleToggleSort()">
-                  {{ isSorting ? t('actions.finishSort') : t('actions.manualSort') }}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  v-if="availableTags.length > 0"
-                  data-testid="manage-subscription-tags"
-                  @select="emit('manage-tags')"
-                >
-                  {{ t('actions.manageTags') }}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" @select="handleDeleteAll()">
-                  {{ t('actions.clearAll') }}
-                </DropdownMenuItem>
-              </template>
-            </MoreActionsMenu>
-          </div>
-        </div>
-      </div>
-
-      <div
-        v-if="searchable || availableTags.length > 0 || currentTagFilters.length > 0 || statusFilter"
-        class="bezel-card-filter-tray"
-      >
-        <SearchInput
-          v-if="searchable"
-          v-model="searchModel"
-          :aria-label="t('subscriptions.searchPlaceholder')"
-          :clear-label="t('actions.clearSearch')"
-          :count-text="`${visibleCount}/${subscriptions.length}`"
-          :disabled="isSorting"
-          :placeholder="t('subscriptions.listSearchPlaceholder')"
-          clear-test-id="clear-subscription-search"
-          input-test-id="subscription-search"
-        />
-
-        <div v-if="availableTags.length > 0 || currentTagFilters.length > 0">
-          <TagFilterBar
-            :active-filters="currentTagFilters"
-            :tags="availableTags"
-            test-id-prefix="subscription-tag"
-            @update:active-filters="setTagFilters"
-          />
-        </div>
-
-        <div
-          v-if="statusFilter"
-          class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line-strong bg-elevated-card px-3 py-2 text-xs text-fg"
-          data-testid="subscription-status-filter-banner"
-        >
-          <div class="flex items-center gap-2">
-            <span class="font-medium">{{ statusFilterLabel }}</span>
-            <span class="font-mono text-fg-muted">{{ visibleCount }}/{{ subscriptions.length }}</span>
-          </div>
-          <button
-            class="h-6 inline-flex items-center justify-center rounded-sm border border-line-strong px-2 text-xs text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
-            data-testid="clear-subscription-status-filter"
-            type="button"
-            @click="emit('clearStatusFilter')"
-          >
-            {{ t('subscriptions.clearStatusFilter') }}
-          </button>
-        </div>
-      </div>
-    </div>
-    <BulkOperationsBar
-      :is-all-selected="isAllSelected"
-      :is-selection-mode="isSelectionMode"
-      :selected-count="selectedCount"
-      @exit="clearSelection"
-      @toggle-select-all="toggleSelectAll"
-      @batch-tag="handleBatchTag"
-      @batch-rename="openBatchRenameModal('selected')"
-      @batch-export="openExportModal('selected')"
-      @batch-delete="handleBatchDelete"
+    <TabSkeleton
+      v-if="subscriptions.length === 0 && dataStore.isLoading"
+      :columns="2"
+      :filter-rows="1"
+      :label="t('common.loading')"
+      data-testid="subscription-panel-initial-loading"
+      variant="cards"
     />
-    <div v-if="matchedSubscriptions.length > 0 && isSorting">
-      <SortingBanner
-        :hint="t('subscriptions.sortingHint')"
-        banner-test-id="subscription-sorting-banner"
-        button-test-id="subscription-finish-sort"
-        @finish="handleToggleSort"
+
+    <template v-else>
+      <PanelHeaderCard :subtitle="t('subscriptions.subtitle')" :title="t('subscriptions.title')" class="mb-4">
+        <template #meta>
+          <Badge class="px-2 font-mono" size="sm" variant="default">
+            {{ visibleCount }}/{{ subscriptions.length }}
+          </Badge>
+          <Badge
+            v-if="isRefreshing || refreshError || refreshTime"
+            :variant="refreshError ? 'danger' : isRefreshing ? 'info' : 'muted'"
+            aria-live="polite"
+            class="gap-1.5 px-2"
+            data-testid="subscriptions-refresh-status"
+            size="sm"
+          >
+            <span
+              v-if="isRefreshing"
+              aria-hidden="true"
+              class="h-1.5 w-1.5 rounded-full bg-sky-400 animate-pulse"
+            ></span>
+            <span v-if="isRefreshing">{{ t('subscriptions.refreshing', { count: refreshingCount }) }}</span>
+            <span v-else-if="refreshError">{{ t('subscriptions.refreshFailedShort') }}</span>
+            <span v-else-if="refreshTime">{{ t('subscriptions.lastRefreshed', { time: refreshTime }) }}</span>
+          </Badge>
+        </template>
+
+        <template #actions>
+          <Button class="shrink-0" size="sm" type="button" variant="secondary" @click="handleImport">
+            <Upload class="h-3.5 w-3.5 shrink-0" stroke-width="1.5" />
+            {{ t('actions.bulkImport') }}
+          </Button>
+          <Button class="shrink-0" size="sm" type="button" variant="default" @click="handleAdd">
+            <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
+            {{ t('actions.add') }}
+          </Button>
+          <MoreActionsMenu menu-width-class="w-44">
+            <template #menu>
+              <DropdownMenuItem
+                :class="isSelectionMode ? 'font-semibold' : ''"
+                data-testid="subscription-bulk-actions-toggle"
+                @select="toggleSelectionMode()"
+              >
+                {{ isSelectionMode ? t('actions.exitBatch') : t('actions.bulkActions') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                :disabled="subscriptions.length === 0"
+                data-testid="export-subscriptions-btn"
+                @select="openExportModal()"
+              >
+                {{ t('resourceExport.subscriptionTitle') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                :disabled="subscriptions.length === 0"
+                data-testid="batch-rename-subscriptions-btn"
+                @select="openBatchRenameModal()"
+              >
+                {{ t('actions.batchRename') }}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem :disabled="isRefreshing" @select="handleRefreshAll()">
+                {{ t('actions.refreshAll') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                :disabled="dataStore.isRefreshing"
+                data-testid="sync-subscriptions-btn"
+                @select="handleSyncPanelData()"
+              >
+                {{ t('actions.syncData') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem @select="handleToggleSort()">
+                {{ isSorting ? t('actions.finishSort') : t('actions.manualSort') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-if="availableTags.length > 0"
+                data-testid="manage-subscription-tags"
+                @select="emit('manage-tags')"
+              >
+                {{ t('actions.manageTags') }}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" @select="handleDeleteAll()">
+                {{ t('actions.clearAll') }}
+              </DropdownMenuItem>
+            </template>
+          </MoreActionsMenu>
+        </template>
+
+        <template #tray>
+          <div
+            v-if="searchable || availableTags.length > 0 || currentTagFilters.length > 0 || statusFilter"
+            class="bezel-card-filter-tray"
+          >
+            <SearchInput
+              v-if="searchable"
+              v-model="searchModel"
+              :aria-label="t('subscriptions.searchPlaceholder')"
+              :clear-label="t('actions.clearSearch')"
+              :count-text="`${visibleCount}/${subscriptions.length}`"
+              :disabled="isSorting"
+              :placeholder="t('subscriptions.listSearchPlaceholder')"
+              clear-test-id="clear-subscription-search"
+              input-test-id="subscription-search"
+            />
+
+            <div v-if="availableTags.length > 0 || currentTagFilters.length > 0">
+              <TagFilterBar
+                :active-filters="currentTagFilters"
+                :tags="availableTags"
+                test-id-prefix="subscription-tag"
+                @update:active-filters="setTagFilters"
+              />
+            </div>
+
+            <div
+              v-if="statusFilter"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line-strong bg-elevated-card px-3 py-2 text-xs text-fg"
+              data-testid="subscription-status-filter-banner"
+            >
+              <div class="flex items-center gap-2">
+                <span class="font-medium">{{ statusFilterLabel }}</span>
+                <span class="font-mono text-fg-muted">{{ visibleCount }}/{{ subscriptions.length }}</span>
+              </div>
+              <button
+                class="h-6 inline-flex items-center justify-center rounded-sm border border-line-strong px-2 text-xs text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+                data-testid="clear-subscription-status-filter"
+                type="button"
+                @click="emit('clearStatusFilter')"
+              >
+                {{ t('subscriptions.clearStatusFilter') }}
+              </button>
+            </div>
+          </div>
+        </template>
+      </PanelHeaderCard>
+      <BulkOperationsBar
+        :is-all-selected="isAllSelected"
+        :is-selection-mode="isSelectionMode"
+        :selected-count="selectedCount"
+        @exit="clearSelection"
+        @toggle-select-all="toggleSelectAll"
+        @batch-tag="handleBatchTag"
+        @batch-rename="openBatchRenameModal('selected')"
+        @batch-export="openExportModal('selected')"
+        @batch-delete="handleBatchDelete"
       />
-      <draggable
-        v-model="draggableSubscriptions"
-        :item-key="(item: PanelSubscription) => item.id"
-        animation="300"
-        class="grid grid-cols-1 md:grid-cols-2 gap-4"
-        tag="div"
-        @end="handleDragEnd"
+      <div v-if="matchedSubscriptions.length > 0 && isSorting">
+        <SortingBanner
+          :hint="t('subscriptions.sortingHint')"
+          banner-test-id="subscription-sorting-banner"
+          button-test-id="subscription-finish-sort"
+          @finish="handleToggleSort"
+        />
+        <draggable
+          v-model="draggableSubscriptions"
+          :item-key="(item: PanelSubscription) => item.id"
+          animation="300"
+          class="grid grid-cols-1 md:grid-cols-2 gap-4"
+          tag="div"
+          @end="handleDragEnd"
+        >
+          <template #item="{ element: subscription }">
+            <div class="cursor-move rounded-md border-2 border-dashed border-sky-500/40">
+              <Card
+                :subscription="subscription"
+                class="pointer-events-none select-none"
+                @applyDetectedName="(name) => handleApplyDetectedName(subscription, name)"
+                @change="(val) => handleToggleEnabled(subscription, val)"
+                @delete="handleDelete(subscription.id)"
+                @edit="handleEdit(subscription.id)"
+                @preview="handlePreview(subscription.id)"
+                @qrcode="handleQRCode(subscription.id)"
+                @update="handleUpdate(subscription.id)"
+                @filter-tag="toggleTag"
+              />
+            </div>
+          </template>
+        </draggable>
+      </div>
+      <div
+        v-else-if="visibleSubscriptions.length > 0"
+        ref="listStartRef"
+        :class="{ 'pb-48': isSelectionMode }"
+        class="space-y-4"
       >
-        <template #item="{ element: subscription }">
-          <div class="cursor-move rounded-md border-2 border-dashed border-sky-500/40">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div
+            v-for="(subscription, index) in visibleSubscriptions"
+            :key="subscription.id"
+            :style="{ '--delay-index': index }"
+            class="list-item-animation"
+          >
             <Card
+              :is-selected="selectedSubscriptionIds.has(subscription.id)"
+              :is-selection-mode="isSelectionMode"
               :subscription="subscription"
-              class="pointer-events-none select-none"
               @applyDetectedName="(name) => handleApplyDetectedName(subscription, name)"
               @change="(val) => handleToggleEnabled(subscription, val)"
               @delete="handleDelete(subscription.id)"
@@ -482,107 +509,67 @@ const handleItemsPerPageChange = (value: unknown) => {
               @preview="handlePreview(subscription.id)"
               @qrcode="handleQRCode(subscription.id)"
               @update="handleUpdate(subscription.id)"
+              @toggle-select="toggleSubscriptionSelection(subscription.id)"
               @filter-tag="toggleTag"
             />
           </div>
-        </template>
-      </draggable>
-    </div>
-    <div
-      v-else-if="visibleSubscriptions.length > 0"
-      ref="listStartRef"
-      :class="{ 'pb-48': isSelectionMode }"
-      class="space-y-4"
-    >
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div
-          v-for="(subscription, index) in visibleSubscriptions"
-          :key="subscription.id"
-          :style="{ '--delay-index': index }"
-          class="list-item-animation"
-        >
-          <Card
-            :is-selected="selectedSubscriptionIds.has(subscription.id)"
-            :is-selection-mode="isSelectionMode"
-            :subscription="subscription"
-            @applyDetectedName="(name) => handleApplyDetectedName(subscription, name)"
-            @change="(val) => handleToggleEnabled(subscription, val)"
-            @delete="handleDelete(subscription.id)"
-            @edit="handleEdit(subscription.id)"
-            @preview="handlePreview(subscription.id)"
-            @qrcode="handleQRCode(subscription.id)"
-            @update="handleUpdate(subscription.id)"
-            @toggle-select="toggleSubscriptionSelection(subscription.id)"
-            @filter-tag="toggleTag"
+        </div>
+        <PanelPagination
+          :current-page="effectiveCurrentPage"
+          :items-per-page="effectiveItemsPerPage"
+          :show-items-per-page="true"
+          :show-total-items="true"
+          :total-items="visibleCount"
+          :total-pages="totalPages"
+          variant="panel"
+          @change-page="handleChangePage"
+          @update:items-per-page="handleItemsPerPageChange"
+        />
+      </div>
+      <div
+        v-else-if="subscriptions.length > 0 && (searchQuery || currentTagFilters.length > 0) && visibleCount === 0"
+        class="bezel-card"
+        data-testid="subscription-no-search-results"
+      >
+        <div class="bezel-card-inner py-2">
+          <EmptyState :title="t('subscriptions.noSearchResults')" icon="search">
+            <Button
+              v-if="searchQuery"
+              data-testid="clear-subscription-search"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="searchModel = ''"
+            >
+              {{ t('actions.clearSearch') }}
+            </Button>
+            <Button
+              v-if="currentTagFilters.length > 0"
+              data-testid="clear-subscription-tag-filter"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="setTagFilters([])"
+            >
+              {{ t('tags.clearFilter') }}
+            </Button>
+          </EmptyState>
+        </div>
+      </div>
+      <div v-else-if="subscriptions.length === 0" class="bezel-card">
+        <div class="bezel-card-inner py-2">
+          <EmptyState
+            :description="t('subscriptions.emptyDesc')"
+            :primary-action-label="t('subscriptions.createFirst')"
+            :title="t('subscriptions.empty')"
+            :total-count="0"
+            icon="folder"
+            @primary-action="handleAdd"
+            @refresh="dataStore.fetchData(true)"
           />
         </div>
       </div>
-      <PanelPagination
-        :current-page="effectiveCurrentPage"
-        :items-per-page="effectiveItemsPerPage"
-        :show-items-per-page="true"
-        :show-total-items="true"
-        :total-items="visibleCount"
-        :total-pages="totalPages"
-        variant="panel"
-        @change-page="handleChangePage"
-        @update:items-per-page="handleItemsPerPageChange"
-      />
-    </div>
-    <div
-      v-else-if="subscriptions.length > 0 && (searchQuery || currentTagFilters.length > 0) && visibleCount === 0"
-      class="bezel-card"
-      data-testid="subscription-no-search-results"
-    >
-      <div class="bezel-card-inner px-6 py-12 text-center">
-        <p class="text-sm font-medium text-fg">
-          {{ t('subscriptions.noSearchResults') }}
-        </p>
-        <div class="mt-3 flex items-center justify-center gap-2">
-          <button
-            v-if="searchQuery"
-            class="h-8 inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
-            data-testid="clear-subscription-search"
-            type="button"
-            @click="searchModel = ''"
-          >
-            {{ t('actions.clearSearch') }}
-          </button>
-          <button
-            v-if="currentTagFilters.length > 0"
-            class="inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
-            data-testid="clear-subscription-tag-filter"
-            type="button"
-            @click="setTagFilters([])"
-          >
-            {{ t('tags.clearFilter') }}
-          </button>
-        </div>
-      </div>
-    </div>
-    <div
-      v-else-if="subscriptions.length === 0 && dataStore.isLoading"
-      class="bezel-card"
-      data-testid="subscription-panel-initial-loading"
-    >
-      <div class="bezel-card-inner px-6 py-12 text-center text-xs text-fg-muted">
-        <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
-        <span>{{ t('common.loading') }}</span>
-      </div>
-    </div>
-    <div v-else-if="subscriptions.length === 0" class="bezel-card">
-      <div class="bezel-card-inner py-2">
-        <EmptyState
-          :description="t('subscriptions.emptyDesc')"
-          :primary-action-label="t('subscriptions.createFirst')"
-          :title="t('subscriptions.empty')"
-          :total-count="0"
-          icon="folder"
-          @primary-action="handleAdd"
-          @refresh="dataStore.fetchData(true)"
-        />
-      </div>
-    </div>
+    </template>
 
     <ResourceBatchRenameModal
       v-if="lazyModals.batchRename"

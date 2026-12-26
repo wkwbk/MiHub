@@ -1,12 +1,23 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from '@/i18n/index.js';
+import { useSwrCache } from '@/composables/useSwrCache.js';
+import { QUERY_KEYS } from '@/lib/query-client.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import type { DomainsSubTab } from './types.js';
 import { useAgentCertsTab } from './useAgentCertsTab.js';
 import { useAgentDnsTab } from './useAgentDnsTab.js';
-import type { WorkerInfo } from '../types.js';
+import type { DnsProviderInfo, DnsRecord, DnsZone, ManagedCertInfo, WorkerInfo } from '../types.js';
+
+interface DomainsCertsCacheSnapshot {
+  dnsProviders: DnsProviderInfo[];
+  selectedProviderId: string;
+  certs: ManagedCertInfo[];
+  zones: DnsZone[];
+  selectedZoneId: string;
+  records: DnsRecord[];
+}
 
 export interface DomainsCertsTabProps {
   workers: WorkerInfo[];
@@ -91,6 +102,33 @@ export function useDomainsCertsTab(props: DomainsCertsTabProps, emit: DomainsCer
       (activeTab.value === 'certs' ? certsTab.unifiedCerts.value.length > 0 : dns.hasDnsProviders.value),
   );
 
+  const swr = useSwrCache<DomainsCertsCacheSnapshot>(QUERY_KEYS.agentDomainsCerts);
+  const initialCache = swr.read();
+
+  if (initialCache) {
+    dns.dnsProviders.value = initialCache.dnsProviders;
+    dns.selectedProviderId.value = initialCache.selectedProviderId;
+    certsTab.certs.value = initialCache.certs;
+    certsTab.certsLoaded.value = true;
+    dns.zones.value = initialCache.zones;
+    dns.selectedZoneId.value = initialCache.selectedZoneId;
+    dns.records.value = initialCache.records;
+    loadingInitial.value = false;
+    statusLoaded.value = true;
+  }
+
+  function syncCacheSnapshot() {
+    if (!statusLoaded.value) return;
+    swr.write({
+      dnsProviders: dns.dnsProviders.value,
+      selectedProviderId: dns.selectedProviderId.value,
+      certs: certsTab.certs.value,
+      zones: dns.zones.value,
+      selectedZoneId: dns.selectedZoneId.value,
+      records: dns.records.value,
+    });
+  }
+
   async function initTab() {
     const seq = ++loadSeq;
     loadingInitial.value = true;
@@ -101,8 +139,13 @@ export function useDomainsCertsTab(props: DomainsCertsTabProps, emit: DomainsCer
       const [configured] = await Promise.all([dns.loadDnsProviders(seq), certsTab.loadMasterCerts(seq)]);
       if (seq !== loadSeq || unmounted) return;
       statusLoaded.value = true;
+      syncCacheSnapshot();
       if (configured) {
-        void dns.loadZones(seq);
+        void dns.loadZones(seq).then(() => {
+          if (seq === loadSeq && !unmounted) {
+            syncCacheSnapshot();
+          }
+        });
       }
     } finally {
       if (seq === loadSeq && !unmounted) {
@@ -111,13 +154,36 @@ export function useDomainsCertsTab(props: DomainsCertsTabProps, emit: DomainsCer
     }
   }
 
+  async function revalidateInBackground() {
+    const seq = ++loadSeq;
+    const [configured] = await Promise.all([
+      dns.loadDnsProviders(seq),
+      certsTab.loadMasterCerts(seq, { silent: true }),
+    ]);
+    if (seq !== loadSeq || unmounted) return;
+    statusLoaded.value = true;
+    if (configured) {
+      await dns.loadZones(seq, undefined, { silent: true });
+    }
+    if (seq === loadSeq && !unmounted) {
+      syncCacheSnapshot();
+    }
+  }
+
   onMounted(() => {
     unmounted = false;
-    void initTab();
+    if (!initialCache) {
+      void initTab();
+      return;
+    }
+    if (!swr.isFresh()) {
+      void revalidateInBackground();
+    }
   });
 
   onUnmounted(() => {
     unmounted = true;
+    syncCacheSnapshot();
     loadSeq += 1;
     dns.bumpRecordsLoadSeq();
     if (delayedWorkerRefreshTimer) {

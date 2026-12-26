@@ -7,9 +7,12 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { createI18n } from '@/i18n/index.js';
 import { buildPanelRoutes } from '@/router/index.js';
 import { defineAsyncPanel } from '@/utils/async-panel.js';
-import { SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
+import {
+  NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY,
+  SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY,
+} from '@/utils/workspace-tab-memory.js';
 
-const { createDeferred, profilesDeferred, analyticsDeferred } = vi.hoisted(() => {
+const { createDeferred, profilesDeferred, analyticsDeferred, subGroupsDeferred } = vi.hoisted(() => {
   const makeDeferred = () => {
     let resolve;
     let reject;
@@ -23,6 +26,7 @@ const { createDeferred, profilesDeferred, analyticsDeferred } = vi.hoisted(() =>
     createDeferred: makeDeferred,
     profilesDeferred: makeDeferred(),
     analyticsDeferred: makeDeferred(),
+    subGroupsDeferred: makeDeferred(),
   };
 });
 
@@ -38,11 +42,14 @@ vi.mock('@/views/ManualNodesView.vue', () => ({
   default: { name: 'ManualNodesView', template: '<div data-testid="sync-manual-nodes">Manual Nodes</div>' },
 }));
 
-vi.mock('@/views/SubscriptionGroupsView.vue', () => ({
-  __esModule: true,
-  __isTeleport: false,
-  default: { name: 'SubscriptionGroupsView', template: '<div data-testid="async-sub-groups">Sub Groups</div>' },
-}));
+vi.mock('@/views/SubscriptionGroupsView.vue', async () => {
+  await subGroupsDeferred.promise;
+  return {
+    __esModule: true,
+    __isTeleport: false,
+    default: { name: 'SubscriptionGroupsView', template: '<div data-testid="async-sub-groups">Sub Groups</div>' },
+  };
+});
 
 vi.mock('@/views/MySubscriptionsView.vue', async () => {
   await profilesDeferred.promise;
@@ -72,6 +79,7 @@ vi.mock('@/lib/agent-api.js', async (importOriginal) => {
 });
 
 import SubscriptionHubView from '@/views/SubscriptionHubView.vue';
+import NodeSourcesView from '@/views/NodeSourcesView.vue';
 import DashboardView from '@/views/DashboardView.vue';
 
 describe('defineAsyncPanel & async workspace tab loading states', () => {
@@ -181,7 +189,6 @@ describe('defineAsyncPanel & async workspace tab loading states', () => {
     const wrapper = mountWithPlugins(DashboardView, {
       router,
       stubs: {
-        DashboardSkeleton: true,
         StatCards: true,
         RightPanel: true,
       },
@@ -226,5 +233,29 @@ describe('defineAsyncPanel & async workspace tab loading states', () => {
     vi.doUnmock('@/views/SubscriptionHubView.vue');
     vi.doUnmock('@/views/MySubscriptionsView.vue');
     vi.resetModules();
+  });
+
+  it('NodeSourcesView reuses module-level SubscriptionGroupsView singleton across first-level remounts without re-showing skeleton', async () => {
+    sessionStorage.setItem(NODE_SOURCES_ACTIVE_TAB_STORAGE_KEY, 'airports');
+    const router1 = await createTestRouter('/panel/sources');
+    const firstMount = mountWithPlugins(NodeSourcesView, { router: router1 });
+    await firstMount.vm.$nextTick();
+
+    expect(firstMount.find('[data-testid="async-panel-loading"]').exists()).toBe(true);
+    subGroupsDeferred.resolve();
+    await flushPromises();
+
+    expect(firstMount.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+    expect(firstMount.find('[data-testid="async-sub-groups"]').exists()).toBe(true);
+    firstMount.unmount();
+
+    // Simulate switching away to another 1st-level route and coming back to /panel/sources (airports tab)
+    const router2 = await createTestRouter('/panel/sources');
+    const secondMount = mountWithPlugins(NodeSourcesView, { router: router2 });
+    await secondMount.vm.$nextTick();
+
+    expect(secondMount.find('[data-testid="async-panel-loading"]').exists()).toBe(false);
+    expect(secondMount.find('[data-testid="async-sub-groups"]').exists()).toBe(true);
+    secondMount.unmount();
   });
 });

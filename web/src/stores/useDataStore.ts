@@ -8,7 +8,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { api } from '@/lib/http.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { TIMING } from '@/constants/timing.js';
-import { resolvePiniaQueryClient } from '@/lib/query-client.js';
+import { QUERY_KEYS, resolvePiniaQueryClient } from '@/lib/query-client.js';
 import { runCacheResetHooks } from '@/lib/cache-reset.js';
 import { clearRememberedWorkspaceTabs } from '@/utils/workspace-tab-memory.js';
 import {
@@ -146,6 +146,10 @@ export const useDataStore = defineStore('data', () => {
     staleVersion.value += 1;
   }
 
+  function invalidateManualNodesCache(): void {
+    void resolvePiniaQueryClient().invalidateQueries({ queryKey: QUERY_KEYS.manualNodesRoot, refetchType: 'none' });
+  }
+
   function applyNormalizedSnapshot(
     snapshot: AppDataSnapshot | null | undefined,
     staleVersionAtStart = staleVersion.value,
@@ -162,6 +166,7 @@ export const useDataStore = defineStore('data', () => {
     lastFetchedAt.value = Date.now();
     manualDirty.value = false;
     syncedStaleVersion.value = staleVersionAtStart;
+    invalidateManualNodesCache();
     return true;
   }
 
@@ -472,6 +477,7 @@ export const useDataStore = defineStore('data', () => {
       const created = unwrapApiData<T>(response);
       const normalized = adapter.normalize(created);
       adapter.listRef.value = upsertItemInList(adapter.listRef.value, normalized, true);
+      if (adapter.kind === 'node') invalidateManualNodesCache();
       return normalized;
     }, options);
   }
@@ -493,6 +499,7 @@ export const useDataStore = defineStore('data', () => {
       const normalized = createdList.map(normalizeResourceItem);
       const createdIds = new Set(normalized.map((item) => item.id));
       subscriptions.value = [...normalized, ...subscriptions.value.filter((item) => !createdIds.has(item.id))];
+      if (kind === 'node') invalidateManualNodesCache();
       return normalized;
     }, options);
   }
@@ -539,6 +546,7 @@ export const useDataStore = defineStore('data', () => {
             baselineFieldsByKey.delete(key);
           }
           adapter.listRef.value = upsertItemInList(adapter.listRef.value, normalized);
+          if (adapter.kind === 'node') invalidateManualNodesCache();
           return normalized;
         },
         {
@@ -578,6 +586,7 @@ export const useDataStore = defineStore('data', () => {
           notifyShortLinkSync(response, showToast, Boolean(options.silent));
           const result = unwrapApiData<DeleteRecordPayload>(response) || { id: targetId };
           mergeUpdatedProfiles(result.updatedProfiles);
+          if (adapter.kind === 'node') invalidateManualNodesCache();
           return result;
         },
         {
@@ -634,6 +643,7 @@ export const useDataStore = defineStore('data', () => {
           const confirmedDeleted = new Set(result.deletedIds || targetIds);
           adapter.listRef.value = adapter.listRef.value.filter((item) => !confirmedDeleted.has(item.id));
           mergeUpdatedProfiles(result.updatedProfiles);
+          if (adapter.kind === 'node') invalidateManualNodesCache();
           return result;
         },
         {
@@ -675,6 +685,7 @@ export const useDataStore = defineStore('data', () => {
         const updatedList = (unwrapApiData<T[]>(response) || []).map(adapter.normalize);
         const updatedById = new Map(updatedList.map((item) => [item.id, item]));
         adapter.listRef.value = adapter.listRef.value.map((item) => updatedById.get(item.id) || item);
+        if (adapter.kind === 'node') invalidateManualNodesCache();
         return updatedList;
       },
       {
@@ -713,6 +724,7 @@ export const useDataStore = defineStore('data', () => {
         const updatedList = (unwrapApiData<T[]>(response) || []).map(adapter.normalize);
         const updatedById = new Map(updatedList.map((item) => [item.id, item]));
         adapter.listRef.value = adapter.listRef.value.map((item) => updatedById.get(item.id) || item);
+        if (adapter.kind === 'node') invalidateManualNodesCache();
         return updatedList;
       },
       {
@@ -793,6 +805,7 @@ export const useDataStore = defineStore('data', () => {
               reordered.map((item) => item.id),
             );
           }
+          if (adapter.kind === 'node') invalidateManualNodesCache();
           return reordered;
         },
         {

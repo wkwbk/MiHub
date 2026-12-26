@@ -1,3 +1,21 @@
+<script lang="ts">
+import { defineAsyncPanel } from '@/utils/async-panel.js';
+
+const loadHostDetailPanel = () => import('@/components/agents/HostDetailPanel.vue');
+const loadInboundListTab = () => import('@/components/agents/InboundListTab.vue');
+const loadDomainsCertsTab = () => import('@/components/agents/DomainsCertsTab.vue');
+const loadHostOverridesTab = () => import('@/components/agents/HostOverridesTab.vue');
+const loadGlobalOutboundsTab = () => import('@/components/agents/GlobalOutboundsTab.vue');
+const loadRoutingProfilesTab = () => import('@/components/agents/RoutingProfilesTab.vue');
+
+const HostDetailPanel = defineAsyncPanel(loadHostDetailPanel, { skeleton: 'overview' });
+const InboundListTab = defineAsyncPanel(loadInboundListTab, { skeleton: 'table' });
+const HostOverridesTab = defineAsyncPanel(loadHostOverridesTab, { skeleton: 'table' });
+const GlobalOutboundsTab = defineAsyncPanel(loadGlobalOutboundsTab, { skeleton: 'table' });
+const RoutingProfilesTab = defineAsyncPanel(loadRoutingProfilesTab, { skeleton: 'table' });
+const DomainsCertsTab = defineAsyncPanel(loadDomainsCertsTab, { skeleton: 'table' });
+</script>
+
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch, type Component } from 'vue';
 import { storeToRefs } from 'pinia';
@@ -32,17 +50,17 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import WorkspaceTopBar from '@/components/layout/WorkspaceTopBar.vue';
 import HostSidebar from '@/components/agents/HostSidebar.vue';
-import HostTelemetryBar from '@/components/agents/HostTelemetryBar.vue';
-import HostNetDiagCard from '@/components/agents/HostNetDiagCard.vue';
-import HostOverviewCard from '@/components/agents/HostOverviewCard.vue';
-import InboundListTab from '@/components/agents/InboundListTab.vue';
 import { HIDE_IP_STORAGE_KEY } from '@/components/agents/constants.js';
-import { useAgentHubData, type AgentRefreshDomain } from '@/composables/useAgentHubData.js';
+import {
+  AGENT_TAB_DOMAINS,
+  HOST_DETAIL_DOMAINS,
+  useAgentHubData,
+  type AgentRefreshDomain,
+} from '@/composables/useAgentHubData.js';
 import { useAgentHubActions } from '@/composables/useAgentHubActions.js';
 import { useAgentHubModals } from '@/composables/useAgentHubModals.js';
 import { useLiveStreamIndicator } from '@/composables/useLiveStreamIndicator.js';
 import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
-import { defineAsyncPanel } from '@/utils/async-panel.js';
 import { scrollPrimaryContainerToTop, scrollPrimaryContainerToTopIfScrolled } from '@/utils/desktop.js';
 import { prefetchLoader, scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
 import { writeRawPreference, readRawPreference, writeSessionPreference } from '@/utils/local-preference.js';
@@ -66,10 +84,6 @@ const loadOnboardHostModal = () => import('@/components/agents/modals/OnboardHos
 const loadHostTagsModal = () => import('@/components/agents/modals/HostTagsModal.vue');
 const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsModal.vue');
 const loadMasterOpsModals = () => import('@/components/agents/modals/MasterOpsModals.vue');
-const loadDomainsCertsTab = () => import('@/components/agents/DomainsCertsTab.vue');
-const loadHostOverridesTab = () => import('@/components/agents/HostOverridesTab.vue');
-const loadGlobalOutboundsTab = () => import('@/components/agents/GlobalOutboundsTab.vue');
-const loadRoutingProfilesTab = () => import('@/components/agents/RoutingProfilesTab.vue');
 const loadDeleteWorkerModal = () => import('@/components/agents/modals/DeleteWorkerModal.vue');
 const loadQuickBindDnsModal = () => import('@/components/agents/modals/QuickBindDnsModal.vue');
 
@@ -85,13 +99,10 @@ const HostTagsModal = defineAsyncComponent(loadHostTagsModal);
 const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
 const MasterOpsModals = defineAsyncComponent(loadMasterOpsModals);
 const DeleteWorkerModal = defineAsyncComponent(loadDeleteWorkerModal);
-const HostOverridesTab = defineAsyncPanel(loadHostOverridesTab);
-const GlobalOutboundsTab = defineAsyncPanel(loadGlobalOutboundsTab);
-const RoutingProfilesTab = defineAsyncPanel(loadRoutingProfilesTab);
-const DomainsCertsTab = defineAsyncPanel(loadDomainsCertsTab);
 const QuickBindDnsModal = defineAsyncComponent(loadQuickBindDnsModal);
 
 const MAIN_TAB_PREFETCH_LOADERS: Partial<Record<AgentMainTab, PrefetchLoader>> = {
+  inbounds: loadInboundListTab,
   endpoints: loadHostOverridesTab,
   outbounds: loadGlobalOutboundsTab,
   routing: loadRoutingProfilesTab,
@@ -106,7 +117,6 @@ const {
   loadingData,
   isRevalidating,
   hasLoaded: initialLoaded,
-  secondaryLoaded,
   health,
   workers,
   workersLoaded,
@@ -156,7 +166,6 @@ const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Compone
   { id: 'domains', label: t('agents.hub.domainCerts'), icon: Globe },
 ]);
 
-const domainsTabMounted = ref(activeMainTab.value === 'domains');
 const domainsTabRef = ref<{ refresh: () => Promise<void>; refreshDnsRecords?: () => Promise<void> } | null>(null);
 
 const selectedWorker = computed(
@@ -274,13 +283,26 @@ watch(activeMainTab, (tab) => {
     hostDetailOpen.value = false;
   }
   if (tab === 'domains') {
-    domainsTabMounted.value = true;
     abortInFlightResourceRefresh();
     return;
   }
   abortInFlightResourceRefresh();
-  if (initialLoaded.value && endpoint.value && isPageVisible.value && !anyModalOpen.value) {
+  if (!initialLoaded.value || !endpoint.value) {
+    return;
+  }
+  const needed = AGENT_TAB_DOMAINS[tab];
+  if (!agentStore.areDomainsLoaded(needed)) {
+    void ensureDomainsLoaded(needed);
+    return;
+  }
+  if (isPageVisible.value && !anyModalOpen.value) {
     void silentRefreshResources(true);
+  }
+});
+
+watch(hostDetailOpen, (open) => {
+  if (open && initialLoaded.value && endpoint.value && !agentStore.areDomainsLoaded(HOST_DETAIL_DOMAINS)) {
+    void ensureDomainsLoaded(HOST_DETAIL_DOMAINS);
   }
 });
 const probeCoreSummary = computed(() => {
@@ -300,12 +322,12 @@ function setFlash(msg: string, isError = false) {
 const {
   scheduleDelayedRefresh,
   abortInFlightResourceRefresh,
-  startSecondaryRefresh,
   cleanupPendingDataTasks,
   refreshHealthOnly,
   loadConfig,
   loadWorkerNetworkConfig,
   refreshDomains,
+  ensureDomainsLoaded,
   refreshAll,
   silentRefreshResources,
   revalidateOnReturn,
@@ -315,7 +337,6 @@ const {
   liveEnabled,
   loadingData,
   isRevalidating,
-  secondaryLoaded,
   activeMainTab,
   hostDetailOpen,
   anyModalOpen,
@@ -366,7 +387,6 @@ const {
   selectedWorkerId,
   hostDetailOpen,
   activeMainTab,
-  domainsTabMounted,
   domainsTabRef,
   editingDialWorker,
   upgradeModalOpen,
@@ -374,6 +394,7 @@ const {
   inboundFilterWorkerId,
   isAgentStreamConnected,
   refreshDomains,
+  ensureDomainsLoaded,
   refreshAll,
   refreshHealthOnly,
   loadWorkerNetworkConfig,
@@ -422,6 +443,8 @@ function scheduleModalPrefetchIfMounted() {
     loadBalancerEditorModal,
     loadMasterOpsModals,
     loadDeleteWorkerModal,
+    loadHostDetailPanel,
+    loadInboundListTab,
     loadHostOverridesTab,
     loadGlobalOutboundsTab,
     loadRoutingProfilesTab,
@@ -453,8 +476,15 @@ onMounted(async () => {
   if (initialLoaded.value) {
     loadingData.value = false;
     updateTabsScrollHints();
+    const needed =
+      activeMainTab.value === 'hosts' && hostDetailOpen.value
+        ? HOST_DETAIL_DOMAINS
+        : AGENT_TAB_DOMAINS[activeMainTab.value];
+    if (endpoint.value && !agentStore.areDomainsLoaded(needed)) {
+      void ensureDomainsLoaded(needed);
+    }
     const streamHealthy = liveEnabled.value && streamStatus.value === 'connected';
-    if (!streamHealthy || resourcesDirty.value || !secondaryLoaded.value || hostDetailOpen.value) {
+    if (!streamHealthy || resourcesDirty.value || hostDetailOpen.value) {
       void revalidateOnReturn();
     }
     scheduleModalPrefetchIfMounted();
@@ -472,23 +502,30 @@ onMounted(async () => {
     if (endpoint.value) {
       bootAbortController = new AbortController();
 
-      const tab = activeMainTab.value;
-      const criticalDomains: AgentRefreshDomain[] = ['workers', 'inbounds', 'health'];
-      if (tab === 'endpoints') {
-        criticalDomains.push('hosts');
-      } else if (tab === 'outbounds') {
-        criticalDomains.push('outbounds');
-      } else if (tab === 'routing') {
-        criticalDomains.push('routing', 'balancers', 'observatory');
-      }
+      const tabDomains =
+        activeMainTab.value === 'hosts' && hostDetailOpen.value
+          ? HOST_DETAIL_DOMAINS
+          : AGENT_TAB_DOMAINS[activeMainTab.value];
+      const criticalDomains: AgentRefreshDomain[] = Array.from(
+        new Set<AgentRefreshDomain>(['workers', 'health', ...tabDomains]),
+      );
 
-      void startSecondaryRefresh(new Set(criticalDomains));
       await refreshDomains(criticalDomains, { showMainLoading: true, signal: bootAbortController.signal });
       if (!unmounted && !bootAbortController.signal.aborted) {
         initialLoaded.value = true;
       }
     } else if (!unmounted) {
       initialLoaded.value = true;
+      agentStore.markDomainsLoaded([
+        'workers',
+        'inbounds',
+        'hosts',
+        'outbounds',
+        'routing',
+        'balancers',
+        'observatory',
+        'health',
+      ]);
     }
   } finally {
     loadingData.value = false;
@@ -517,7 +554,7 @@ onUnmounted(() => {
         <!-- Left Zone: Detail Focus Breadcrumb OR 6-Domain Underline Tabs -->
         <div
           v-if="isHostDetailMode && selectedWorker"
-          class="flex basis-full md:basis-auto md:flex-1 min-w-0 items-center justify-between md:justify-start gap-2 py-1.5"
+          class="flex h-(--mihub-nav-track-height) basis-full md:basis-auto md:flex-1 min-w-0 items-center justify-between md:justify-start gap-2"
           data-testid="agent-hub-detail-back-bar"
         >
           <div class="flex min-w-0 items-center gap-1">
@@ -588,7 +625,7 @@ onUnmounted(() => {
             </DropdownMenu>
             <div
               v-else
-              class="inline-flex min-w-0 items-center gap-1.5 px-1.5 sm:px-2 py-1 text-xs sm:text-sm font-semibold text-fg"
+              class="h-7 inline-flex min-w-0 items-center gap-1.5 px-1.5 sm:px-2 text-xs sm:text-sm font-semibold text-fg"
             >
               <Wifi
                 v-if="selectedWorker.online"
@@ -635,11 +672,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div
-          v-else
-          :ref="setMainTabsWrapperRef"
-          class="relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1"
-        >
+        <div v-else :ref="setMainTabsWrapperRef" class="relative basis-full md:basis-auto min-w-0 max-w-full md:flex-1">
           <Tabs v-model="activeMainTab">
             <TabsList
               class="flex-nowrap justify-start"
@@ -748,7 +781,9 @@ onUnmounted(() => {
           </Popover>
 
           <!-- Combined Live WebSocket Push + Refresh Pill -->
-          <div class="inline-flex h-(--mihub-nav-track-height) items-center rounded-md border border-line bg-surface/80 p-1 gap-1 shrink-0">
+          <div
+            class="inline-flex h-(--mihub-nav-track-height) items-center rounded-md border border-line bg-surface/80 p-1 gap-1 shrink-0"
+          >
             <Tooltip>
               <TooltipTrigger as-child>
                 <button
@@ -855,78 +890,54 @@ onUnmounted(() => {
           @quick-bind-dns="handleHostQuickBindDns"
         />
 
-        <main v-if="hostDetailOpen" class="w-full space-y-4">
-          <div v-if="!initialLoaded && !selectedWorker" class="bezel-card" data-testid="agent-hub-loading">
-            <div class="bezel-card-inner p-8 flex flex-col items-center justify-center gap-2 text-xs text-fg-muted">
-              <Loader2 class="h-5 w-5 animate-spin" />
-              <span>{{ t('agents.hub.loadingCluster') }}</span>
-            </div>
-          </div>
-
-          <div v-else-if="!selectedWorker" class="bezel-card">
-            <div class="bezel-card-inner p-8 text-center text-xs text-fg-muted">
-              {{ t('agents.hub.emptyWorkersPrefix') }}<code class="px-1 py-0.5 rounded-sm bg-hover">mihub-worker</code
-              >{{ t('agents.hub.emptyWorkersSuffix') }}
-            </div>
-          </div>
-
-          <template v-else>
-            <HostTelemetryBar
-              :command-busy="commandBusyWorker === selectedWorker.id"
-              :hide-ip="hidePublicIp"
-              :worker="selectedWorker"
-              @delete="openDeleteWorkerModal(selectedWorker)"
-              @logs="
-                logsModalWorker = selectedWorker;
-                logsModalOpen = true;
-              "
-              @preview="
-                configPreviewWorker = selectedWorker;
-                configPreviewModalOpen = true;
-              "
-              @reconnect="handleReconnectWorker(selectedWorker)"
-              @restart="(action) => sendWorkerCommand(selectedWorker, action)"
-              @retry-sync="sendWorkerCommand(selectedWorker, 'retry_config_sync')"
-              @upgrade="
-                upgradeTargetWorker = selectedWorker;
-                upgradeModalOpen = true;
-              "
-              @edit-dial="openEditDialWorker(selectedWorker)"
-              @quick-bind-dns="handleHostQuickBindDns(selectedWorker)"
-              @ddns-synced="refreshDomains(['workers'])"
-              @flash="setFlash"
-            />
-
-            <HostNetDiagCard
-              :worker="selectedWorker"
-              @flash="setFlash"
-            />
-
-            <HostOverviewCard
-              :inbounds="inbounds"
-              :outbounds="outbounds"
-              :routing-profiles="routingProfiles"
-              :worker="selectedWorker"
-              @flash="setFlash"
-              @refresh="refreshDomains(['workers', 'routing', 'workerOutbounds'])"
-              @update:outbounds="
-                (list) => {
-                  if (selectedWorker) {
-                    agentStore.setWorkerOutbounds(selectedWorker.id, list);
-                  }
-                }
-              "
-              @manage-inbounds="jumpToInboundsForWorker"
-              @deploy-template="openDeployTemplate"
-              @manage-outbounds="activeMainTab = 'outbounds'"
-              @manage-routing="activeMainTab = 'routing'"
-              @preview-config="
-                configPreviewWorker = selectedWorker;
-                configPreviewModalOpen = true;
-              "
-            />
-          </template>
-        </main>
+        <HostDetailPanel
+          v-if="hostDetailOpen"
+          :command-busy="Boolean(selectedWorker && commandBusyWorker === selectedWorker.id)"
+          :hide-ip="hidePublicIp"
+          :inbounds="inbounds"
+          :loading="!initialLoaded || !agentStore.areDomainsLoaded(HOST_DETAIL_DOMAINS)"
+          :outbounds="outbounds"
+          :routing-profiles="routingProfiles"
+          :worker="selectedWorker"
+          @ddns-synced="refreshDomains(['workers'])"
+          @delete="selectedWorker && openDeleteWorkerModal(selectedWorker)"
+          @deploy-template="openDeployTemplate"
+          @edit-dial="selectedWorker && openEditDialWorker(selectedWorker)"
+          @flash="setFlash"
+          @logs="
+            if (selectedWorker) {
+              logsModalWorker = selectedWorker;
+              logsModalOpen = true;
+            }
+          "
+          @manage-inbounds="jumpToInboundsForWorker"
+          @manage-outbounds="activeMainTab = 'outbounds'"
+          @manage-routing="activeMainTab = 'routing'"
+          @preview="
+            if (selectedWorker) {
+              configPreviewWorker = selectedWorker;
+              configPreviewModalOpen = true;
+            }
+          "
+          @quick-bind-dns="selectedWorker && handleHostQuickBindDns(selectedWorker)"
+          @reconnect="selectedWorker && handleReconnectWorker(selectedWorker)"
+          @refresh-overview="refreshDomains(['workers', 'routing', 'workerOutbounds'])"
+          @restart="(action) => selectedWorker && sendWorkerCommand(selectedWorker, action)"
+          @retry-sync="selectedWorker && sendWorkerCommand(selectedWorker, 'retry_config_sync')"
+          @update:outbounds="
+            (list) => {
+              if (selectedWorker) {
+                agentStore.setWorkerOutbounds(selectedWorker.id, list);
+              }
+            }
+          "
+          @upgrade="
+            if (selectedWorker) {
+              upgradeTargetWorker = selectedWorker;
+              upgradeModalOpen = true;
+            }
+          "
+        />
       </div>
 
       <!-- 2. Global Inbounds Table -->
@@ -934,6 +945,7 @@ onUnmounted(() => {
         <InboundListTab
           :filter-worker-id="inboundFilterWorkerId"
           :inbounds="inbounds"
+          :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.inbounds)"
           :workers="workers"
           @clone="openCloneInbound"
           @create="openCreateInbound"
@@ -955,6 +967,7 @@ onUnmounted(() => {
         <HostOverridesTab
           :hosts="hostOverrides"
           :inbounds="inbounds"
+          :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.endpoints)"
           :workers="workers"
           @create="openCreateHostOverride"
           @edit="openEditHostOverride"
@@ -966,6 +979,7 @@ onUnmounted(() => {
       <!-- 5. Global Reusable Outbounds Library -->
       <section v-else-if="activeMainTab === 'outbounds'" class="w-full">
         <GlobalOutboundsTab
+          :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.outbounds)"
           :outbounds="globalOutbounds"
           :workers="workers"
           @create="openCreateGlobalOutbound"
@@ -982,6 +996,7 @@ onUnmounted(() => {
         <RoutingProfilesTab
           :balancers="balancers"
           :inbounds="inbounds"
+          :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.routing)"
           :observatory="observatory"
           :profiles="routingProfiles"
           :workers="workers"
@@ -995,8 +1010,8 @@ onUnmounted(() => {
         />
       </section>
 
-      <!-- 7. Cloudflare Domains & DNS-01 Certificates (Lazy-mounted & state-preserved) -->
-      <section v-if="domainsTabMounted" v-show="activeMainTab === 'domains'" class="w-full">
+      <!-- 7. Cloudflare Domains & DNS-01 Certificates (SWR-cached) -->
+      <section v-else-if="activeMainTab === 'domains'" class="w-full">
         <DomainsCertsTab
           ref="domainsTabRef"
           v-model:sub-tab="activeDomainsSubTab"

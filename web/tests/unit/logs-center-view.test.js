@@ -405,10 +405,8 @@ describe('LogsCenterView', () => {
       const dotEl = () => wrapper.get('[data-testid="system-logs-stream-dot"]');
       const refreshIcon = () => wrapper.get('[data-testid="system-logs-refresh-btn"] svg');
 
-      // Initial load: label stays "实时", dot is green within 500ms grace, refresh icon does NOT spin
-      expect(statusEl().text()).toBe('实时');
-      expect(dotEl().classes()).toContain('bg-emerald-500');
-      expect(refreshIcon().classes()).not.toContain('animate-spin');
+      // Initial load: full-panel logs skeleton is shown and WS has not connected yet
+      expect(wrapper.find('[data-testid="system-logs-loading"]').exists()).toBe(true);
       expect(MockWebSocket.instances).toHaveLength(0);
 
       resolveInitialFetch({
@@ -424,10 +422,11 @@ describe('LogsCenterView', () => {
       });
       await flushPromises();
 
-      // Within 500ms before WS ready: label stays "实时", dot still optimistically green
+      // Within 500ms before WS ready: label stays "实时", dot is optimistically green, refresh icon does NOT spin
       expect(MockWebSocket.instances).toHaveLength(1);
       expect(statusEl().text()).toBe('实时');
       expect(dotEl().classes()).toContain('bg-emerald-500');
+      expect(refreshIcon().classes()).not.toContain('animate-spin');
 
       // Exceeding 500ms without ready turns dot amber while keeping label stable
       await vi.advanceTimersByTimeAsync(500);

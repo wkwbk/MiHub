@@ -1,6 +1,7 @@
 <script lang="ts" setup>
-import { type Component, computed } from 'vue';
+import { type Component, computed, useSlots } from 'vue';
 import { Folder, Inbox, Plus, RefreshCw, Search, Zap } from '@lucide/vue';
+import { Button } from '@/components/ui/button/index.js';
 import { useI18n } from '@/i18n/index.js';
 
 const props = withDefaults(
@@ -12,6 +13,8 @@ const props = withDefaults(
     icon?: string;
     primaryActionLabel?: string;
     showRefresh?: boolean;
+    hideTitle?: boolean;
+    hideActions?: boolean;
   }>(),
   {
     filteredCount: 0,
@@ -21,6 +24,8 @@ const props = withDefaults(
     icon: 'search',
     primaryActionLabel: '',
     showRefresh: undefined,
+    hideTitle: false,
+    hideActions: false,
   },
 );
 
@@ -30,8 +35,10 @@ const emit = defineEmits<{
   'primary-action': [];
 }>();
 const { t } = useI18n();
+const slots = useSlots();
 
 const displayTitle = computed(() => {
+  if (props.hideTitle) return '';
   if (props.title) return props.title;
   if (props.totalCount === 0) {
     return t('common.emptyNoData');
@@ -43,6 +50,8 @@ const displayTitle = computed(() => {
 
 const displayDescription = computed(() => {
   if (props.description) return props.description;
+  if (slots.description) return '';
+  if (props.hideTitle) return '';
   if (props.totalCount === 0) {
     return t('common.emptyNoDataDesc');
   } else if (props.filteredCount === 0) {
@@ -54,6 +63,8 @@ const displayDescription = computed(() => {
 const showResetButton = computed(() => {
   return props.totalCount > 0 && props.filteredCount === 0;
 });
+
+const hasActionArea = computed(() => Boolean(slots.default) || !props.hideActions);
 
 const iconComponents: Record<string, Component> = {
   search: Search,
@@ -70,65 +81,77 @@ const currentIcon = computed(() => iconComponents[props.icon] || iconComponents.
     <div
       class="mb-5 flex h-10 w-10 items-center justify-center rounded-md border border-line bg-transparent text-fg-muted"
     >
-      <component :is="currentIcon" aria-hidden="true" class="h-5 w-5" stroke-width="1.5" />
+      <slot name="icon">
+        <component :is="currentIcon" aria-hidden="true" class="h-5 w-5" stroke-width="1.5" />
+      </slot>
     </div>
 
-    <div class="mb-6 max-w-sm space-y-1.5">
-      <h3 class="text-base font-semibold text-fg">
+    <div :class="hasActionArea ? 'mb-6' : ''" class="max-w-md space-y-1.5">
+      <h3 v-if="displayTitle" class="text-base font-semibold text-fg">
         {{ displayTitle }}
       </h3>
-      <p class="text-xs leading-relaxed text-fg-muted">
-        {{ displayDescription }}
-      </p>
+      <slot name="description">
+        <p v-if="displayDescription" class="text-xs leading-relaxed text-fg-muted">
+          {{ displayDescription }}
+        </p>
+      </slot>
     </div>
 
-    <div class="flex flex-wrap items-center justify-center gap-2.5">
-      <button
-        v-if="showResetButton"
-        :aria-label="t('common.resetFiltersAria')"
-        class="h-9 inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-4 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
-        @click="emit('reset')"
-      >
-        <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
-        {{ t('common.resetFilters') }}
-      </button>
-
-      <template v-else-if="primaryActionLabel">
-        <button
-          class="h-9 inline-flex items-center gap-2 rounded-md bg-accent px-4 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 cursor-pointer"
-          data-testid="empty-state-primary-action"
+    <div v-if="hasActionArea" class="flex flex-wrap items-center justify-center gap-2.5">
+      <slot>
+        <Button
+          v-if="showResetButton"
+          :aria-label="t('common.resetFiltersAria')"
+          size="default"
           type="button"
-          @click="emit('primary-action')"
+          variant="secondary"
+          @click="emit('reset')"
         >
-          <Plus aria-hidden="true" class="h-3.5 w-3.5" stroke-width="2" />
-          {{ primaryActionLabel }}
-        </button>
+          <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
+          {{ t('common.resetFilters') }}
+        </Button>
 
-        <button
-          v-if="showRefresh === true"
+        <template v-else-if="primaryActionLabel">
+          <Button
+            data-testid="empty-state-primary-action"
+            size="default"
+            type="button"
+            variant="default"
+            @click="emit('primary-action')"
+          >
+            <Plus aria-hidden="true" class="h-3.5 w-3.5" stroke-width="2" />
+            {{ primaryActionLabel }}
+          </Button>
+
+          <Button
+            v-if="showRefresh === true"
+            :aria-label="t('common.refreshListAria')"
+            size="default"
+            type="button"
+            variant="secondary"
+            @click="emit('refresh')"
+          >
+            <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
+            {{ t('common.refreshList') }}
+          </Button>
+        </template>
+
+        <Button
+          v-else
           :aria-label="t('common.refreshListAria')"
-          class="h-9 inline-flex items-center gap-2 rounded-md border border-line bg-transparent px-3.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
+          size="default"
           type="button"
+          variant="default"
           @click="emit('refresh')"
         >
           <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
           {{ t('common.refreshList') }}
-        </button>
-      </template>
-
-      <button
-        v-else
-        :aria-label="t('common.refreshListAria')"
-        class="h-9 inline-flex items-center gap-2 rounded-md bg-accent px-4 text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 cursor-pointer"
-        @click="emit('refresh')"
-      >
-        <RefreshCw aria-hidden="true" class="h-3.5 w-3.5" />
-        {{ t('common.refreshList') }}
-      </button>
+        </Button>
+      </slot>
     </div>
 
     <div
-      v-if="totalCount > 0"
+      v-if="totalCount > 0 && !slots.default"
       class="mt-6 rounded-md border border-line bg-transparent px-3 py-1.5 text-xs font-mono text-fg-muted"
     >
       <p>

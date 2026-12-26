@@ -230,9 +230,28 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     expect(requestMock).not.toHaveBeenCalled();
     expect(wrapper.text()).toContain('2/2 在线');
 
-    // 收到 resourcesChanged=true：仅刷新当前 hosts Tab 所需非 worker 资源（inbounds），不重复请求 workers
+    // 收到 resourcesChanged=true（仍在 hosts 列表页，无需额外拉取 inbounds 等其他 Tab 域资源）
     es.emit('update', {
       seq: 3,
+      workersOnline: 2,
+      workersTotal: 2,
+      resourcesChanged: true,
+      workers: [
+        { id: 'w-1', name: 'Node-1', publicHost: '1.1.1.1', online: true, wsConnected: true },
+        { id: 'w-2', name: 'Node-2', publicHost: '2.2.2.2', online: true, wsConnected: true },
+      ],
+    });
+    await flushPromises();
+    expect(requestMock).not.toHaveBeenCalled();
+
+    // 切到 inbounds Tab 按需加载入站后，收到 resourcesChanged=true 仅局部刷新 /api/agent/inbounds
+    await wrapper.find('[data-value="inbounds"]').trigger('click');
+    await flushPromises();
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/inbounds']);
+
+    requestMock.mockClear();
+    es.emit('update', {
+      seq: 4,
       workersOnline: 2,
       workersTotal: 2,
       resourcesChanged: true,
@@ -285,12 +304,16 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     const staleSignal = capturedSignals[0].signal;
     expect(staleSignal.aborted).toBe(false);
 
-    // 尚未返回时切换到 routing Tab -> 立即 abort 上一轮信号，并仅请求 routing-profiles + balancers
+    // 尚未返回时切换到 routing Tab -> 立即 abort 上一轮信号，并仅按需请求 routing 域资源
     requestMock.mockClear();
     await tabs.vm.$emit('update:modelValue', 'routing');
     await nextTick();
     expect(staleSignal.aborted).toBe(true);
-    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/routing-profiles', '/api/agent/balancers']);
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/agent/routing-profiles',
+      '/api/agent/balancers',
+      '/api/agent/observatory',
+    ]);
 
     firstHostsDeferred.resolve({ success: true, hosts: [{ id: 'stale-h', remark: 'stale' }] });
     await flushPromises();
@@ -405,6 +428,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
 
     // 点击主机进入详情：HostSidebar 使用 v-show 隐藏，HostTelemetryBar 正式挂载
     await wrapper.findComponent(HostSidebarStub).vm.$emit('select', 'w-1');
+    await vi.dynamicImportSettled();
     await flushPromises();
 
     expect(sidebar.attributes('style') ?? '').toContain('display: none');
@@ -462,7 +486,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     await flushPromises();
     expect(requestMock).not.toHaveBeenCalled();
 
-    // 4. 再次离开期间收到 resourcesChanged=true：标记脏状态，切回时触发一次静默补齐刷新
+    // 4. 再次离开期间收到 resourcesChanged=true：标记脏状态，切回 hosts 列表时按需仅校验 health，切至 inbounds 时按需拉取 inbounds
     wrapper2.unmount();
     es.emit('update', {
       seq: 3,
@@ -478,9 +502,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     const wrapper3 = mountAgentHub();
     await flushPromises();
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(
-      expect.arrayContaining(['/api/agent/inbounds', '/api/agent/health']),
-    );
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/health']);
     expect(useAgentStore().resourcesDirty).toBe(false);
 
     wrapper3.unmount();

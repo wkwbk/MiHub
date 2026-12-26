@@ -1320,6 +1320,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
 
     agentStore.selectedWorkerId = 'w-1';
     agentStore.hostDetailOpen = true;
+    await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
 

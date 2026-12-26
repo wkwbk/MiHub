@@ -2,6 +2,8 @@
 import type { Component } from 'vue';
 import { markRaw, ref } from 'vue';
 import { Activity, AlertTriangle, Download, Loader2, Server, ShieldCheck } from '@lucide/vue';
+import { Button } from '@/components/ui/button/index.js';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import SystemLogsPanel from '@/components/log-center/SystemLogsPanel.vue';
 import WorkerLogsPanel from '@/components/log-center/WorkerLogsPanel.vue';
 import AuditLogsPanel from '@/components/log-center/AuditLogsPanel.vue';
@@ -123,46 +125,40 @@ async function handleExportDiagnostics(): Promise<void> {
     <div class="bezel-card" data-testid="logs-embedded-subbar">
       <div class="bezel-card-inner flex flex-nowrap items-center gap-2 p-1.5 sm:p-2">
         <div :ref="setTabsWrapperRef" class="relative min-w-0 flex-1">
-          <div
-            :aria-label="t('logsCenter.navLabel')"
-            :class="embeddedScrollFadeClass"
-            class="flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar"
-            data-slot="tabs-list"
-            data-testid="logs-embedded-tablist"
-            role="tablist"
-            @wheel="handleHorizontalWheelScroll"
-          >
-            <button
-              v-for="tab in logTabs"
-              :key="tab.id"
-              :aria-selected="activeTab === tab.id"
-              :class="
-                activeTab === tab.id
-                  ? 'border-line-strong bg-active text-fg font-semibold'
-                  : 'border-transparent bg-transparent text-fg-muted hover:text-fg hover:bg-hover'
-              "
-              :data-state="activeTab === tab.id ? 'active' : 'inactive'"
-              :data-testid="`logs-tab-${tab.id}`"
-              :title="t(tab.labelKey)"
-              class="inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs transition-colors cursor-pointer"
-              role="tab"
-              type="button"
-              @click="handleTabChange(tab.id)"
+          <Tabs :model-value="activeTab" @update:model-value="(val) => handleTabChange(String(val) as LogsTab)">
+            <TabsList
+              :aria-label="t('logsCenter.navLabel')"
+              :class="embeddedScrollFadeClass"
+              class="flex flex-nowrap items-center gap-1 overflow-x-auto no-scrollbar border-0 bg-transparent p-0"
+              data-testid="logs-embedded-tablist"
+              @wheel="handleHorizontalWheelScroll"
             >
-              <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
-              <span class="sm:hidden truncate">{{ t(tab.shortLabelKey) }}</span>
-              <span class="hidden sm:inline truncate">{{ t(tab.labelKey) }}</span>
-            </button>
-          </div>
+              <TabsTrigger
+                v-for="tab in logTabs"
+                :key="tab.id"
+                :data-testid="`logs-tab-${tab.id}`"
+                :title="t(tab.labelKey)"
+                :value="tab.id"
+                class="h-7 min-h-0 px-2.5 py-0 data-[state=active]:font-semibold"
+                @click="handleTabChange(tab.id)"
+              >
+                <component :is="tab.icon" class="hidden sm:block h-3.5 w-3.5 shrink-0" stroke-width="1.75" />
+                <span class="sm:hidden truncate">{{ t(tab.shortLabelKey) }}</span>
+                <span class="hidden sm:inline truncate">{{ t(tab.labelKey) }}</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
 
         <div class="shrink-0 pl-2 border-l border-line">
-          <button
+          <Button
             :disabled="exportingBundle"
             :title="t('logsCenter.diagnostics.exportHint')"
-            class="h-7 px-2 sm:px-2.5 rounded-md text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5 border whitespace-nowrap bg-surface border-line text-fg hover:bg-hover hover:border-line-strong shadow-[0_1px_2px_rgba(0,0,0,0.04)] disabled:bg-active disabled:text-fg-subtle disabled:cursor-not-allowed cursor-pointer"
+            class="bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
             data-testid="export-diagnostics-bundle-btn"
+            size="xs"
             type="button"
+            variant="outline"
             @click="handleExportDiagnostics"
           >
             <Loader2 v-if="exportingBundle" class="h-3.5 w-3.5 animate-spin shrink-0" />
@@ -173,7 +169,7 @@ async function handleExportDiagnostics(): Promise<void> {
             <span class="hidden sm:inline">{{
               exportingBundle ? t('logsCenter.diagnostics.exporting') : t('logsCenter.diagnostics.exportBtn')
             }}</span>
-          </button>
+          </Button>
         </div>
       </div>
     </div>

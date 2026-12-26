@@ -15,11 +15,12 @@ import type { ManualNodeItem } from '@/core/types.js';
 import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';
 import NodeActions from '@/components/nodes/ManualNodePanel/NodeActions.vue';
 import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
+import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import { MANUAL_NODE_PANEL_CTX, type ManualNodePanelContext } from '@/components/nodes/ManualNodePanel/context.js';
+import { useI18n } from '@/i18n/index.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { useSelectionMode } from '@/composables/useSelectionMode.js';
 import { scheduleIdlePrefetch } from '@/utils/prefetch.js';
-import { collectNodeAttributeOptions, filterManualNodes } from '@/composables/manual-nodes/filters.js';
 import type { NodeExportScope } from '@/composables/manual-nodes/export.js';
 import type { NodeRenameUpdate } from '@/stores/data-store/types.js';
 
@@ -31,18 +32,10 @@ const NodeDetailModal = defineAsyncComponent(loadNodeDetailModal);
 const ManualNodeExportModal = defineAsyncComponent(loadManualNodeExportModal);
 const ManualNodeBatchRenameModal = defineAsyncComponent(loadManualNodeBatchRenameModal);
 
+const { t } = useI18n();
 const viewCtx = inject(MANUAL_NODE_PANEL_CTX)!;
 
-const attributeOptions = computed(() => collectNodeAttributeOptions(viewCtx.manualNodes, viewCtx.nodeInspectMap));
-const filteredNodes = computed(() =>
-  filterManualNodes(
-    viewCtx.manualNodes,
-    viewCtx.searchTerm || '',
-    viewCtx.activeTagFilters || [],
-    viewCtx.attrFilters || null,
-    viewCtx.nodeInspectMap || null,
-  ),
-);
+const filteredNodes = computed(() => viewCtx.filteredNodes);
 const paginatedNodes = computed(() => viewCtx.paginatedNodes ?? filteredNodes.value);
 
 const {
@@ -159,11 +152,8 @@ const runProbe = () => {
 
 const panelCtx = reactive({
   ...toRefs(viewCtx),
-  manualNodesCount: computed(() => viewCtx.manualNodes.length),
-  filteredNodesCount: computed(() => filteredNodes.value.length),
   filteredNodes,
   paginatedNodes,
-  attributeOptions,
   isSelectionMode,
   selectedNodeIds,
   draggableManualNodes,
@@ -182,21 +172,32 @@ provide(MANUAL_NODE_PANEL_CTX, panelCtx);
 
 <template>
   <div>
-    <NodeActions />
-
-    <BulkOperationsBar
-      :is-all-selected="isAllSelected"
-      :is-selection-mode="isSelectionMode"
-      :selected-count="selectedCount"
-      @exit="clearSelection"
-      @toggle-select-all="toggleSelectAll"
-      @batch-tag="handleBatchTag"
-      @batch-rename="openBatchRenameModal('selected')"
-      @batch-export="openExportModal('selected')"
-      @batch-delete="handleBatchDelete"
+    <TabSkeleton
+      v-if="viewCtx.isInitialLoading"
+      :columns="3"
+      :filter-rows="2"
+      :label="t('common.loading')"
+      data-testid="manual-nodes-initial-loading"
+      variant="cards"
     />
 
-    <NodeTable />
+    <template v-else>
+      <NodeActions />
+
+      <BulkOperationsBar
+        :is-all-selected="isAllSelected"
+        :is-selection-mode="isSelectionMode"
+        :selected-count="selectedCount"
+        @exit="clearSelection"
+        @toggle-select-all="toggleSelectAll"
+        @batch-tag="handleBatchTag"
+        @batch-rename="openBatchRenameModal('selected')"
+        @batch-export="openExportModal('selected')"
+        @batch-delete="handleBatchDelete"
+      />
+
+      <NodeTable />
+    </template>
 
     <NodeDetailModal
       v-if="lazyModals.detail"

@@ -13,6 +13,7 @@ import { useVersionStore } from '@/stores/useVersionStore.js';
 import { storeToRefs } from 'pinia';
 import Footer from '@/components/layout/Footer.vue';
 import Header from '@/components/layout/Header.vue';
+import NavBar from '@/components/layout/NavBar.vue';
 import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { useContextMenuState } from '@/composables/useContextMenu.js';
 import { ensureAdminLocaleLoaded, useI18n } from '@/i18n/index.js';
@@ -22,7 +23,6 @@ import { readBootstrappedPortalData } from '@/utils/portal-bootstrap.js';
 import { installDesktopAppGuards, isDesktopApp, scrollPrimaryContainerToTop } from '@/utils/desktop.js';
 import { useEverOpened } from '@/composables/useLazyModal.js';
 
-const NavBar = defineAsyncComponent(() => import('@/components/layout/NavBar.vue'));
 const ConfirmDialog = defineAsyncComponent(() => import('@/components/ui/ConfirmDialog.vue'));
 const DesktopContextMenu = defineAsyncComponent(() => import('@/components/ui/DesktopContextMenu.vue'));
 const DesktopTitleBar = defineAsyncComponent(() => import('@/components/layout/DesktopTitleBar.vue'));
@@ -78,9 +78,7 @@ configureAuthGuard(() => ({
 }));
 
 const showFullscreenSessionLoading = computed(
-  () =>
-    isRedirectingFromProtectedRoute.value ||
-    (isSessionLoading.value && !isCustomPublicPageRoute.value),
+  () => isRedirectingFromProtectedRoute.value || (isSessionLoading.value && !isCustomPublicPageRoute.value),
 );
 const showModernNavBar = computed(() => isLoggedIn.value);
 const shouldHidePublicBranding = computed(() => {
@@ -127,7 +125,7 @@ const shouldCenterMain = computed(
     (!isPublicRoute.value || route.name === 'Entrance' || route.name === 'PanelLogin'),
 );
 
-const APP_DATA_ROUTE_NAMES = new Set(['Dashboard', 'SubscriptionHub']);
+const APP_DATA_ROUTE_NAMES = new Set(['Dashboard', 'SubscriptionHub', 'NodeSources']);
 
 const refreshAppDataIfNeeded = () => {
   if (!isLoggedIn.value) return;

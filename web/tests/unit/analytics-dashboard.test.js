@@ -308,7 +308,9 @@ describe('DashboardAnalyticsPanel', () => {
     await wrapper.get('[data-testid="analytics-events-search"]').setValue('Shanghai');
     await vi.waitFor(() => {
       expect(
-        apiGet.mock.calls.some(([url]) => String(url).startsWith('/api/sub-access/records') && String(url).includes('q=Shanghai')),
+        apiGet.mock.calls.some(
+          ([url]) => String(url).startsWith('/api/sub-access/records') && String(url).includes('q=Shanghai'),
+        ),
       ).toBe(true);
     });
 
@@ -326,7 +328,6 @@ describe('DashboardAnalyticsPanel', () => {
       global: {
         plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
         stubs: {
-          DashboardSkeleton: true,
           StatCards: true,
           RightPanel: true,
           ImportModal: true,
@@ -363,7 +364,6 @@ describe('DashboardAnalyticsPanel', () => {
       global: {
         plugins: [pinia, router, createI18n({ initialLocale: 'zh-CN' })],
         stubs: {
-          DashboardSkeleton: true,
           StatCards: true,
           RightPanel: true,
           ImportModal: true,

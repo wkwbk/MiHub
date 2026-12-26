@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { deleteAgentBalancer, saveAgentObservatory, toggleAgentBalancer } from '@/lib/agent-api.js';
 import { Button } from '@/components/ui/button/index.js';
+import EmptyState from '@/components/ui/EmptyState.vue';
 import {
   Dialog,
   DialogBody,
@@ -157,10 +158,12 @@ async function deleteBalancer(b: BalancerSpec) {
             >{{ t('agents.balancers.headerTipSuffix') }}
           </div>
           <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
-            <button
-              class="flex-1 sm:flex-none inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+            <Button
+              class="flex-1 sm:flex-none"
               data-testid="open-observatory-modal-btn"
+              size="sm"
               type="button"
+              variant="secondary"
               @click="openObsModal"
             >
               <Activity class="h-3.5 w-3.5 shrink-0" />
@@ -169,32 +172,35 @@ async function deleteBalancer(b: BalancerSpec) {
                 :class="observatory?.enabled ? 'bg-emerald-500' : 'bg-fg-subtle'"
                 class="h-1.5 w-1.5 rounded-full shrink-0"
               />
-            </button>
-            <button
-              class="flex-1 sm:flex-none inline-flex h-8 px-3 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-active text-xs font-semibold text-fg hover:bg-hover transition-colors cursor-pointer"
+            </Button>
+            <Button
+              class="flex-1 sm:flex-none shrink-0"
+              size="sm"
               type="button"
+              variant="default"
               @click="emit('create')"
             >
               <Plus class="h-3.5 w-3.5" />
               {{ t('agents.balancers.createBalancer') }}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
     </div>
 
     <div v-if="balancers.length === 0" class="bezel-card">
-      <div class="bezel-card-inner py-10 px-4 flex flex-col items-center justify-center text-center gap-3">
-        <div class="h-10 w-10 rounded-full border border-line bg-inset flex items-center justify-center text-fg-muted">
-          <GitFork class="h-5 w-5" />
-        </div>
-        <div class="space-y-1 max-w-md">
-          <p class="text-sm font-medium text-fg">{{ t('agents.balancers.emptyTitle') }}</p>
-          <p class="text-xs text-fg-muted">
-            {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded-sm bg-hover">hk-</code
-            >{{ t('agents.balancers.emptyDescSuffix') }}
-          </p>
-        </div>
+      <div class="bezel-card-inner py-2">
+        <EmptyState :title="t('agents.balancers.emptyTitle')" hide-actions>
+          <template #icon>
+            <GitFork class="h-5 w-5" stroke-width="1.5" />
+          </template>
+          <template #description>
+            <p class="text-xs leading-relaxed text-fg-muted">
+              {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded-sm bg-hover">hk-</code
+              >{{ t('agents.balancers.emptyDescSuffix') }}
+            </p>
+          </template>
+        </EmptyState>
       </div>
     </div>
 

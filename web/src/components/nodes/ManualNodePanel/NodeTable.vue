@@ -1,21 +1,19 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, inject, nextTick, ref } from 'vue';
-import { Loader2 } from '@lucide/vue';
 import type { ManualNodeItem } from '@/core/types.js';
 import ManualNodeCard from '@/components/nodes/ManualNodeCard.vue';
 import { MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
+import { Button } from '@/components/ui/button/index.js';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { useI18n } from '@/i18n/index.js';
-import { useDataStore } from '@/stores/useDataStore.js';
 import { type DragEndEvent, hasDragOrderChanged } from '@/composables/useSortingMode.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 
 const draggable = defineAsyncComponent(() => import('vuedraggable'));
 
 const { t } = useI18n();
-const dataStore = useDataStore();
 const ctx = inject(MANUAL_NODE_PANEL_CTX)!;
 
 const draggableModel = computed({
@@ -49,31 +47,42 @@ const handleDragEnd = (evt: DragEndEvent) => {
 </script>
 
 <template>
-  <div v-if="ctx.manualNodes.length > 0" ref="listStartRef" :class="{ 'pb-48': ctx.isSelectionMode }">
+  <div
+    v-if="ctx.manualNodesCount > 0 || ctx.paginatedNodes.length > 0"
+    ref="listStartRef"
+    :class="{ 'pb-48': ctx.isSelectionMode }"
+  >
     <div
-      v-if="(ctx.searchTerm || hasActiveAttrFilters) && ctx.filteredNodes.length === 0"
+      v-if="
+        (ctx.searchTerm || hasActiveAttrFilters || (ctx.activeTagFilters?.length ?? 0) > 0) &&
+        ctx.filteredNodesCount === 0
+      "
       class="bezel-card"
       data-testid="manual-node-no-search-results"
     >
-      <div class="bezel-card-inner px-6 py-12 text-center">
-        <p class="text-sm font-medium text-fg">
-          {{
+      <div class="bezel-card-inner py-2">
+        <EmptyState
+          :title="
             ctx.searchTerm
               ? t('manualNodes.noSearchResult', { keyword: ctx.searchTerm })
               : t('manualNodes.noFilterResult')
-          }}
-        </p>
-        <button
-          class="h-8 mt-3 inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
-          data-testid="clear-manual-node-search"
-          type="button"
-          @click="
-            ctx.updateSearchTerm('');
-            ctx.clearAttrFilters();
           "
+          icon="search"
         >
-          {{ ctx.searchTerm ? t('actions.clearSearch') : t('manualNodes.clearAttrFilters') }}
-        </button>
+          <Button
+            data-testid="clear-manual-node-search"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="
+              ctx.updateSearchTerm('');
+              ctx.clearAttrFilters();
+              ctx.setTagFilters([]);
+            "
+          >
+            {{ ctx.searchTerm ? t('actions.clearSearch') : t('manualNodes.clearAttrFilters') }}
+          </Button>
+        </EmptyState>
       </div>
     </div>
 
@@ -116,6 +125,7 @@ const handleDragEnd = (evt: DragEndEvent) => {
 
     <div
       v-else
+      :class="{ 'opacity-60 pointer-events-none transition-opacity duration-150': ctx.isPageFetching }"
       class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-3 auto-rows-fr gap-4"
     >
       <div
@@ -148,23 +158,17 @@ const handleDragEnd = (evt: DragEndEvent) => {
     </div>
 
     <PanelPagination
-      v-if="!ctx.isSorting && ctx.filteredNodes.length > 0"
+      v-if="!ctx.isSorting && ctx.filteredNodesCount > 0"
       :current-page="ctx.currentPage"
       :items-per-page="ctx.itemsPerPage"
       :show-items-per-page="true"
       :show-total-items="true"
-      :total-items="ctx.filteredNodes.length"
+      :total-items="ctx.filteredNodesCount"
       :total-pages="ctx.totalPages"
       variant="panel"
       @change-page="handleChangePage"
       @update:items-per-page="ctx.updateItemsPerPage($event)"
     />
-  </div>
-  <div v-else-if="dataStore.isLoading" class="bezel-card" data-testid="node-table-initial-loading">
-    <div class="bezel-card-inner px-6 py-12 text-center text-xs text-fg-muted">
-      <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
-      <span>{{ t('common.loading') }}</span>
-    </div>
   </div>
   <div v-else class="bezel-card">
     <div class="bezel-card-inner py-2">
@@ -175,7 +179,7 @@ const handleDragEnd = (evt: DragEndEvent) => {
         :total-count="0"
         icon="node"
         @primary-action="ctx.add()"
-        @refresh="dataStore.fetchData(true)"
+        @refresh="ctx.refresh()"
       />
     </div>
   </div>

@@ -79,6 +79,7 @@ const DASHBOARD_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
 };
 
 const AGENT_TAB_PREFETCH_LOADERS: Record<string, PrefetchLoader> = {
+  inbounds: () => import('@/components/agents/InboundListTab.vue'),
   endpoints: () => import('@/components/agents/HostOverridesTab.vue'),
   outbounds: () => import('@/components/agents/GlobalOutboundsTab.vue'),
   routing: () => import('@/components/agents/RoutingProfilesTab.vue'),

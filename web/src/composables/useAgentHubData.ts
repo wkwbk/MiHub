@@ -34,18 +34,32 @@ export type AgentRefreshDomain =
   | 'health'
   | 'workerOutbounds';
 
+export type AgentTableDomain = Exclude<AgentRefreshDomain, 'workerOutbounds'>;
+
+export const AGENT_TAB_DOMAINS: Record<AgentMainTab, readonly AgentTableDomain[]> = {
+  hosts: [],
+  inbounds: ['inbounds'],
+  endpoints: ['inbounds', 'hosts'],
+  outbounds: ['outbounds'],
+  routing: ['routing', 'balancers', 'observatory'],
+  domains: [],
+};
+
+export const HOST_DETAIL_DOMAINS: readonly AgentTableDomain[] = ['inbounds', 'routing'];
+
 export interface UseAgentHubDataOptions {
   agentStore: {
     loadConfig: (force?: boolean) => Promise<void>;
     setWorkerOutbounds: (workerId: string, outbounds: OutboundSpec[]) => void;
     syncSelectedWorker: (workers: WorkerInfo[]) => void;
     markResourcesFresh?: () => void;
+    markDomainsLoaded?: (domains: readonly AgentRefreshDomain[]) => void;
+    isDomainLoaded?: (domain: string) => boolean;
   };
   endpoint: Ref<string>;
   liveEnabled: Ref<boolean>;
   loadingData: Ref<boolean>;
   isRevalidating: Ref<boolean>;
-  secondaryLoaded: Ref<boolean>;
   activeMainTab: Ref<AgentMainTab>;
   hostDetailOpen: Ref<boolean>;
   anyModalOpen: ComputedRef<boolean>;
@@ -68,7 +82,6 @@ export interface UseAgentHubDataOptions {
 
 export function useAgentHubData(options: UseAgentHubDataOptions) {
   let resourceRefreshAbortController: AbortController | null = null;
-  let secondaryAbortController: AbortController | null = null;
   let activeRevalidations = 0;
   const pendingRefreshTimers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -101,19 +114,7 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     }
   }
 
-  function abortSecondaryRefresh() {
-    secondaryAbortController?.abort();
-    secondaryAbortController = null;
-  }
-
-  function startSecondaryRefresh(skipDomains: ReadonlySet<AgentRefreshDomain> = new Set()) {
-    secondaryAbortController?.abort();
-    secondaryAbortController = new AbortController();
-    return loadSecondaryResources(secondaryAbortController.signal, skipDomains);
-  }
-
   function cleanupPendingDataTasks() {
-    abortSecondaryRefresh();
     abortInFlightResourceRefresh();
     for (const timer of pendingRefreshTimers) {
       clearTimeout(timer);
@@ -158,8 +159,16 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     }
   }
 
-  const SECONDARY_DOMAINS: AgentRefreshDomain[] = ['hosts', 'outbounds', 'routing', 'balancers', 'observatory'];
-  const ALL_REFRESH_DOMAINS: AgentRefreshDomain[] = ['workers', 'inbounds', ...SECONDARY_DOMAINS, 'health'];
+  const ALL_REFRESH_DOMAINS: AgentTableDomain[] = [
+    'workers',
+    'inbounds',
+    'hosts',
+    'outbounds',
+    'routing',
+    'balancers',
+    'observatory',
+    'health',
+  ];
 
   const DOMAIN_SPECS: Record<
     Exclude<AgentRefreshDomain, 'workerOutbounds'>,
@@ -247,23 +256,7 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       const res = results[idx];
       if (res) DOMAIN_SPECS[domain].apply(res);
     });
-  }
-
-  async function loadSecondaryResources(
-    signal?: AbortSignal,
-    skipDomains: ReadonlySet<AgentRefreshDomain> = new Set(),
-  ) {
-    try {
-      const target = SECONDARY_DOMAINS.filter((domain) => !skipDomains.has(domain)) as Array<
-        Exclude<AgentRefreshDomain, 'workerOutbounds'>
-      >;
-      await fetchAndApplyDomains(target, signal);
-      if (!signal?.aborted && !options.isUnmounted()) {
-        options.secondaryLoaded.value = true;
-      }
-    } catch {
-      // Background secondary hydration is best-effort
-    }
+    options.agentStore.markDomainsLoaded?.(domains);
   }
 
   async function refreshDomains(
@@ -281,15 +274,10 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     }
 
     try {
-      const tableDomains = domains.filter(
-        (d): d is Exclude<AgentRefreshDomain, 'workerOutbounds'> => d !== 'workerOutbounds',
-      );
+      const tableDomains = domains.filter((d): d is AgentTableDomain => d !== 'workerOutbounds');
       await fetchAndApplyDomains(tableDomains, signal);
       if (signal?.aborted || options.isUnmounted()) {
         return;
-      }
-      if (SECONDARY_DOMAINS.every((d) => want.has(d))) {
-        options.secondaryLoaded.value = true;
       }
       if (want.has('workerOutbounds') && options.hostDetailOpen.value && options.selectedWorker.value) {
         await loadWorkerNetworkConfig(options.selectedWorker.value.id);
@@ -305,6 +293,29 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
         endRevalidation();
       }
     }
+  }
+
+  async function ensureDomainsLoaded(domains: readonly AgentTableDomain[]): Promise<void> {
+    if (!options.endpoint.value || domains.length === 0 || options.isUnmounted()) return;
+    const missing = domains.filter((domain) => !options.agentStore.isDomainLoaded?.(domain));
+    if (missing.length === 0) return;
+    abortInFlightResourceRefresh();
+    const controller = new AbortController();
+    resourceRefreshAbortController = controller;
+    try {
+      await refreshDomains(missing, { signal: controller.signal });
+    } finally {
+      if (resourceRefreshAbortController === controller) {
+        resourceRefreshAbortController = null;
+      }
+    }
+  }
+
+  function getActiveTabDomains(): AgentTableDomain[] {
+    if (options.activeMainTab.value === 'hosts') {
+      return options.hostDetailOpen.value ? [...HOST_DETAIL_DOMAINS] : [];
+    }
+    return [...AGENT_TAB_DOMAINS[options.activeMainTab.value]];
   }
 
   async function refreshAll() {
@@ -331,16 +342,15 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
     ) {
       return;
     }
+    const tabDomains = getActiveTabDomains();
+    if (tabDomains.length === 0) {
+      options.agentStore.markResourcesFresh?.();
+      return;
+    }
     abortInFlightResourceRefresh();
     const controller = new AbortController();
     const { signal } = controller;
     resourceRefreshAbortController = controller;
-    const tab = options.activeMainTab.value;
-    const tabDomains: Array<Exclude<AgentRefreshDomain, 'workerOutbounds'>> = [];
-    if (tab === 'hosts' || tab === 'inbounds' || tab === 'endpoints') tabDomains.push('inbounds');
-    if (tab === 'endpoints') tabDomains.push('hosts');
-    if (tab === 'outbounds') tabDomains.push('outbounds');
-    if (tab === 'routing') tabDomains.push('routing', 'balancers');
 
     try {
       await fetchAndApplyDomains(tabDomains, signal, () => resourceRefreshAbortController !== controller);
@@ -367,9 +377,6 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       if (options.hostDetailOpen.value && options.selectedWorker.value) {
         tasks.push(loadWorkerNetworkConfig(options.selectedWorker.value.id));
       }
-      if (!options.secondaryLoaded.value) {
-        tasks.push(startSecondaryRefresh());
-      }
       await Promise.all(tasks);
     } finally {
       endRevalidation();
@@ -379,13 +386,12 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
   return {
     scheduleDelayedRefresh,
     abortInFlightResourceRefresh,
-    startSecondaryRefresh,
     cleanupPendingDataTasks,
     refreshHealthOnly,
     loadConfig,
     loadWorkerNetworkConfig,
-    loadSecondaryResources,
     refreshDomains,
+    ensureDomainsLoaded,
     refreshAll,
     silentRefreshResources,
     revalidateOnReturn,

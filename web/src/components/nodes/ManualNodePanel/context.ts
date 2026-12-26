@@ -1,7 +1,13 @@
-import { reactive, type InjectionKey } from 'vue';
+import { computed, reactive, type InjectionKey } from 'vue';
 import { DEFAULT_LIST_PAGE_SIZE } from '@/constants/pagination.js';
 import type { ManualNodeItem } from '@/core/types.js';
-import type { NodeAttributeFilters, NodeAttributeOptions, NodeInspectMap } from '@/composables/manual-nodes/filters.js';
+import {
+  collectNodeAttributeOptions,
+  filterManualNodes,
+  type NodeAttributeFilters,
+  type NodeAttributeOptions,
+  type NodeInspectMap,
+} from '@/composables/manual-nodes/filters.js';
 import type { NodeProbePreset, PingResult } from '@/composables/useManualNodes.js';
 import type { NodeRenameUpdate } from '@/stores/data-store/types.js';
 
@@ -30,6 +36,8 @@ export interface ManualNodePanelContext {
   nodeInspectMap: NodeInspectMap;
   isInspectingNodes: boolean;
   isRefreshingData: boolean;
+  isInitialLoading: boolean;
+  isPageFetching: boolean;
   probePreset: NodeProbePreset;
   availableProbeCores: string[] | null;
 
@@ -80,16 +88,9 @@ const noop = () => {};
 
 export function createManualNodePanelContext(overrides: Partial<ManualNodePanelContext> = {}): ManualNodePanelContext {
   const manualNodes = overrides.manualNodes ?? [];
-  const filteredNodes = overrides.filteredNodes ?? manualNodes;
-  const paginatedNodes = overrides.paginatedNodes ?? filteredNodes;
 
-  return reactive({
+  const state = reactive({
     manualNodes,
-    manualNodesCount: overrides.manualNodesCount ?? manualNodes.length,
-    paginatedNodes,
-    filteredNodes,
-    filteredNodesCount: overrides.filteredNodesCount ?? filteredNodes.length,
-    draggableManualNodes: overrides.draggableManualNodes ?? manualNodes,
     currentPage: 1,
     totalPages: 1,
     itemsPerPage: DEFAULT_LIST_PAGE_SIZE,
@@ -100,7 +101,6 @@ export function createManualNodePanelContext(overrides: Partial<ManualNodePanelC
     tags: [],
     activeTagFilters: [],
     attrFilters: { protocol: '', country: '', network: '' },
-    attributeOptions: { protocols: [], countries: [], networks: [] },
     pingResults: {},
     pingingNodes: new Set<string>(),
     isPingingAll: false,
@@ -108,6 +108,8 @@ export function createManualNodePanelContext(overrides: Partial<ManualNodePanelC
     nodeInspectMap: {},
     isInspectingNodes: false,
     isRefreshingData: false,
+    isInitialLoading: false,
+    isPageFetching: false,
     probePreset: 'tcping' as NodeProbePreset,
     availableProbeCores: null,
 
@@ -152,4 +154,45 @@ export function createManualNodePanelContext(overrides: Partial<ManualNodePanelC
     refresh: noop,
     ...overrides,
   }) as ManualNodePanelContext;
+
+  if (overrides.attributeOptions === undefined) {
+    Object.assign(state, {
+      attributeOptions: computed(() => collectNodeAttributeOptions(state.manualNodes, state.nodeInspectMap)),
+    });
+  }
+  if (overrides.filteredNodes === undefined) {
+    Object.assign(state, {
+      filteredNodes: computed(() =>
+        filterManualNodes(
+          state.manualNodes,
+          state.searchTerm,
+          state.activeTagFilters,
+          state.attrFilters,
+          state.nodeInspectMap,
+        ),
+      ),
+    });
+  }
+  if (overrides.paginatedNodes === undefined) {
+    Object.assign(state, {
+      paginatedNodes: computed(() => state.filteredNodes),
+    });
+  }
+  if (overrides.manualNodesCount === undefined) {
+    Object.assign(state, {
+      manualNodesCount: computed(() => state.manualNodes.length),
+    });
+  }
+  if (overrides.filteredNodesCount === undefined) {
+    Object.assign(state, {
+      filteredNodesCount: computed(() => state.filteredNodes.length),
+    });
+  }
+  if (overrides.draggableManualNodes === undefined) {
+    Object.assign(state, {
+      draggableManualNodes: computed(() => state.manualNodes),
+    });
+  }
+
+  return state;
 }

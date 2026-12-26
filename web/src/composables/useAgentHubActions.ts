@@ -1,8 +1,9 @@
 import { ref, watch, type ComputedRef, type Ref } from 'vue';
 import type { Router } from 'vue-router';
 import { reconnectAgentWorker, sendAgentWorkerCommand } from '@/lib/agent-api.js';
+import { QUERY_KEYS, resolvePiniaQueryClient } from '@/lib/query-client.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
-import type { AgentRefreshDomain } from '@/composables/useAgentHubData.js';
+import { HOST_DETAIL_DOMAINS, type AgentRefreshDomain, type AgentTableDomain } from '@/composables/useAgentHubData.js';
 import type { AgentMainTab } from '@/stores/useAgentStore.js';
 import type { WorkerCommandAction, WorkerInfo } from '@/core/agent-types.js';
 
@@ -14,7 +15,6 @@ export interface UseAgentHubActionsOptions {
   selectedWorkerId: Ref<string>;
   hostDetailOpen: Ref<boolean>;
   activeMainTab: Ref<AgentMainTab>;
-  domainsTabMounted: Ref<boolean>;
   domainsTabRef: Ref<{ refresh: () => Promise<void>; refreshDnsRecords?: () => Promise<void> } | null>;
   editingDialWorker: Ref<WorkerInfo | null>;
   upgradeModalOpen: Ref<boolean>;
@@ -25,6 +25,7 @@ export interface UseAgentHubActionsOptions {
     domains: AgentRefreshDomain[],
     opts?: { showMainLoading?: boolean; signal?: AbortSignal },
   ) => Promise<void>;
+  ensureDomainsLoaded: (domains: readonly AgentTableDomain[]) => Promise<void>;
   refreshAll: () => Promise<void>;
   refreshHealthOnly: () => Promise<void>;
   loadWorkerNetworkConfig: (workerId: string) => Promise<void>;
@@ -65,9 +66,8 @@ export function useAgentHubActions(opts: UseAgentHubActionsOptions) {
 
   function handleQuickBindSaved() {
     void opts.refreshDomains(['workers', 'inbounds']);
-    if (opts.domainsTabMounted.value) {
-      void opts.domainsTabRef.value?.refreshDnsRecords?.();
-    }
+    void resolvePiniaQueryClient().invalidateQueries({ queryKey: QUERY_KEYS.agentDomainsCerts, refetchType: 'none' });
+    void opts.domainsTabRef.value?.refreshDnsRecords?.();
   }
 
   async function selectWorker(workerId: string, openDetail = true) {
@@ -75,7 +75,10 @@ export function useAgentHubActions(opts: UseAgentHubActionsOptions) {
     if (openDetail) {
       opts.hostDetailOpen.value = true;
     }
-    await opts.loadWorkerNetworkConfig(workerId);
+    await Promise.all([
+      openDetail ? opts.ensureDomainsLoaded(HOST_DETAIL_DOMAINS) : Promise.resolve(),
+      opts.loadWorkerNetworkConfig(workerId),
+    ]);
   }
 
   async function handleInboundSaved(_inboundId: string | undefined, message: string) {

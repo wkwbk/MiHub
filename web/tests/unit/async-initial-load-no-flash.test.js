@@ -2,8 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOMWrapper, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { appQueryClient } from '@/lib/query-client.js';
+import { useAgentStore } from '@/stores/useAgentStore.js';
 import { useDataStore } from '@/stores/useDataStore.js';
+import DashboardView from '@/views/DashboardView.vue';
 import DomainsCertsTab from '@/components/agents/DomainsCertsTab.vue';
+import HostOverridesTab from '@/components/agents/HostOverridesTab.vue';
+import GlobalOutboundsTab from '@/components/agents/GlobalOutboundsTab.vue';
+import RoutingProfilesTab from '@/components/agents/RoutingProfilesTab.vue';
 import WorkerLogsModal from '@/components/agents/modals/WorkerLogsModal.vue';
 import MasterOpsModals from '@/components/agents/modals/MasterOpsModals.vue';
 import AgentDnsProvidersCard from '@/components/settings/sections/ServiceSettings/AgentDnsProvidersCard.vue';
@@ -14,7 +19,7 @@ import AgentHubView from '@/views/AgentHubView.vue';
 import PublicProfilesView from '@/views/PublicProfilesView.vue';
 import ProfilePanel from '@/components/profiles/ProfilePanel.vue';
 import SubscriptionPanel from '@/components/subscriptions/SubscriptionPanel.vue';
-import NodeTable from '@/components/nodes/ManualNodePanel/NodeTable.vue';
+import ManualNodePanel from '@/components/nodes/ManualNodePanel.vue';
 import { createManualNodePanelContext, MANUAL_NODE_PANEL_CTX } from '@/components/nodes/ManualNodePanel/context.js';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { mountWithPlugins as baseMountWithPlugins } from '../helpers/mount.js';
@@ -336,7 +341,12 @@ describe('Async initial load no-flash guards', () => {
 
     mockRequest.mockImplementation((url) => {
       if (url === '/api/agent/workers/wa/config-preview') {
-        return Promise.resolve({ success: true, workerName: 'Worker-A', configHash: 'a3f9c21deadbeef', xrayConfig: '{"a":1}' });
+        return Promise.resolve({
+          success: true,
+          workerName: 'Worker-A',
+          configHash: 'a3f9c21deadbeef',
+          xrayConfig: '{"a":1}',
+        });
       }
       if (url === '/api/agent/workers/wb/config-preview') return previewDeferredB.promise;
       return Promise.resolve({ success: true });
@@ -458,17 +468,67 @@ describe('Async initial load no-flash guards', () => {
     expect(subWrapper.find('[data-testid="subscription-panel-initial-loading"]').exists()).toBe(true);
     expect(subWrapper.findComponent(EmptyState).exists()).toBe(false);
 
-    const { wrapper: nodeWrapper } = mountWithPlugins(NodeTable, {
+    const { wrapper: nodeWrapper } = mountWithPlugins(ManualNodePanel, {
       pinia,
       provide: {
         [MANUAL_NODE_PANEL_CTX]: createManualNodePanelContext({
+          isInitialLoading: true,
           manualNodes: [],
+          paginatedNodes: [],
           selectedNodeIds: new Set(),
         }),
       },
       stubs: { draggable: true },
     });
-    expect(nodeWrapper.find('[data-testid="node-table-initial-loading"]').exists()).toBe(true);
+    expect(nodeWrapper.find('[data-testid="manual-nodes-initial-loading"]').exists()).toBe(true);
     expect(nodeWrapper.findComponent(EmptyState).exists()).toBe(false);
+  });
+
+  it('DashboardView health snapshot does not pre-populate agentStore.workers, and AgentHubView secondary tabs keep loading skeleton until secondary domain finishes', async () => {
+    mockRequest.mockImplementation((url) => {
+      if (url === '/api/agent/workers') {
+        return Promise.resolve({ success: true, workers: [{ id: 'w1', name: 'HK-1', online: true }] });
+      }
+      if (url === '/api/agent/certs') {
+        return Promise.resolve({ success: true, certs: [] });
+      }
+      return Promise.resolve({ success: true });
+    });
+
+    const { wrapper: dashWrapper, pinia } = mountWithPlugins(DashboardView, {
+      stubs: {
+        StatCards: true,
+        RightPanel: true,
+        ImportModal: true,
+        ProfileModal: true,
+        LogModal: true,
+        QRCodeModal: true,
+      },
+    });
+    await flushPromises();
+
+    const agentStore = useAgentStore(pinia);
+    expect(agentStore.hasLoaded).toBe(false);
+    expect(agentStore.workers).toEqual([]);
+    dashWrapper.unmount();
+
+    // Secondary tabs show loading skeleton whenever loading prop is true
+    const { wrapper: hostsTab } = mountWithPlugins(HostOverridesTab, {
+      props: { hosts: [], inbounds: [], workers: [], loading: true },
+    });
+    expect(hostsTab.find('[data-testid="host-overrides-loading"]').exists()).toBe(true);
+    hostsTab.unmount();
+
+    const { wrapper: outboundsTab } = mountWithPlugins(GlobalOutboundsTab, {
+      props: { outbounds: [], workers: [], loading: true },
+    });
+    expect(outboundsTab.find('[data-testid="global-outbounds-loading"]').exists()).toBe(true);
+    outboundsTab.unmount();
+
+    const { wrapper: routingTab } = mountWithPlugins(RoutingProfilesTab, {
+      props: { profiles: [], workers: [], loading: true },
+    });
+    expect(routingTab.find('[data-testid="routing-profiles-loading"]').exists()).toBe(true);
+    routingTab.unmount();
   });
 });

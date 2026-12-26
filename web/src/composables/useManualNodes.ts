@@ -4,6 +4,7 @@ import type { MutationResult, NodeRenameUpdate, RecordPatchOptions } from '@/sto
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useResourceTags, type TagBatchMode, type TagBatchUpdatePayload } from '@/composables/useResourceTags.js';
+import { useManualNodesServerPage } from '@/composables/manual-nodes/useManualNodesServerPage.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import type { NodeNetworkRuntime, NodeProbeRuntime } from '@/core/types.js';
 import { cleanNodeUrl } from '@/core/node/node-cleaner.js';
@@ -14,9 +15,11 @@ import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
 import { tcpingNodes } from '@/utils/ping.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 import {
+  collectNodeAttributeOptions,
   filterManualNodes,
   isManualNodeEntry,
   type NodeAttributeFilters,
+  type NodeAttributeOptions,
   type NodeInspectInfo,
   type NodeInspectMap,
 } from '@/composables/manual-nodes/filters.js';
@@ -55,7 +58,12 @@ export type {
 };
 export { DEFAULT_AGENT_PROBE_SETTINGS, normalizeAgentProbeSettings };
 
-export function useManualNodes() {
+export interface UseManualNodesOptions {
+  serverPagination?: boolean;
+}
+
+export function useManualNodes(options: UseManualNodesOptions = {}) {
+  const serverPagination = Boolean(options.serverPagination);
   const { showToast } = useToastStore();
   const dataStore = useDataStore();
   const { subscriptions: allSubscriptions } = storeToRefs(dataStore);
@@ -70,10 +78,10 @@ export function useManualNodes() {
     tags: manualNodeTags,
     setTagFilters,
     toggleTagFilter,
-    renameTag,
-    deleteTag,
-    reorderTags,
-    batchUpdateTags,
+    renameTag: renameTagBase,
+    deleteTag: deleteTagBase,
+    reorderTags: reorderTagsBase,
+    batchUpdateTags: batchUpdateTagsBase,
   } = useResourceTags({
     items: manualNodes,
     tagOrderKey: 'manualNodeTagOrder',
@@ -82,10 +90,73 @@ export function useManualNodes() {
   });
   const attrFilters = ref<Required<NodeAttributeFilters>>({ protocol: '', country: '', network: '' });
 
+  const storeNodesById = computed(() => {
+    const map = new Map<string, StoreResourceItem>();
+    for (const node of manualNodes.value) {
+      if (node.id) map.set(node.id, node);
+    }
+    return map;
+  });
+
+  const localInspectMap = computed<NodeInspectMap>(() => {
+    const map: NodeInspectMap = {};
+    for (const node of manualNodes.value) {
+      if (node.id && node.network && typeof node.network === 'object') {
+        map[node.id] = node.network as NodeInspectInfo;
+      }
+    }
+    return map;
+  });
+
+  const filteredManualNodes = computed<StoreResourceItem[]>(() => {
+    return filterManualNodes(
+      manualNodes.value,
+      searchTerm.value,
+      activeTagFilters.value,
+      attrFilters.value,
+      localInspectMap.value,
+    );
+  });
+
+  const pagination = useListPagination(filteredManualNodes, {
+    storageKey: 'manualNodesPPS',
+    resetDeps: [searchTerm, activeTagFilters, attrFilters],
+  });
+
+  const manualNodesPerPage = pagination.itemsPerPage;
+  const serverPage = useManualNodesServerPage({
+    enabled: serverPagination,
+    itemsPerPage: manualNodesPerPage,
+    searchTerm,
+    activeTagFilters,
+    attrFilters,
+    storeNodesById,
+    onErrorToast: (msg) => showToast(msg, 'error'),
+  });
+
+  const effectiveNodesPool = computed<StoreResourceItem[]>(() => {
+    if (!serverPagination) return manualNodes.value;
+    const seen = new Set<string>();
+    const combined: StoreResourceItem[] = [];
+    for (const item of serverPage.paginatedItems.value) {
+      if (item.id && !seen.has(item.id)) {
+        seen.add(item.id);
+        combined.push(item);
+      }
+    }
+    for (const item of manualNodes.value) {
+      if (item.id && !seen.has(item.id)) {
+        seen.add(item.id);
+        combined.push(item);
+      }
+    }
+    return combined;
+  });
+
   // --- 节点网络与测速状态（由 SQLite 持久化字段 node.network / node.probe 直接派生） ---
   const nodeInspectMap = computed<NodeInspectMap>(() => {
     const map: NodeInspectMap = {};
-    for (const node of manualNodes.value) {
+    for (const node of effectiveNodesPool.value) {
       if (node.id && node.network && typeof node.network === 'object') {
         map[node.id] = node.network as NodeInspectInfo;
       }
@@ -151,26 +222,33 @@ export function useManualNodes() {
     attrFilters.value = { protocol: '', country: '', network: '' };
   }
 
-  const filteredManualNodes = computed<StoreResourceItem[]>(() => {
-    return filterManualNodes(
-      manualNodes.value,
-      searchTerm.value,
-      activeTagFilters.value,
-      attrFilters.value,
-      nodeInspectMap.value,
-    );
-  });
+  const manualNodesCurrentPage = serverPagination ? serverPage.currentPage : pagination.currentPage;
+  const manualNodesTotalPages = serverPagination ? serverPage.totalPages : pagination.totalPages;
+  const paginatedManualNodes = serverPagination ? serverPage.paginatedItems : pagination.paginatedItems;
 
-  const {
-    currentPage: manualNodesCurrentPage,
-    itemsPerPage: manualNodesPerPage,
-    totalPages: manualNodesTotalPages,
-    paginatedItems: paginatedManualNodes,
-    changePage: changeManualNodesPage,
-  } = useListPagination(filteredManualNodes, {
-    storageKey: 'manualNodesPPS',
-    resetDeps: [searchTerm, activeTagFilters, attrFilters],
-  });
+  function changeManualNodesPage(page: number | string): void {
+    if (serverPagination) {
+      serverPage.changePage(page);
+      return;
+    }
+    pagination.changePage(page);
+  }
+
+  const serverAttributeOptions = computed<NodeAttributeOptions>(() =>
+    serverPagination
+      ? serverPage.attributeOptions.value
+      : collectNodeAttributeOptions(manualNodes.value, nodeInspectMap.value),
+  );
+
+  const isInitialLoading = computed(() => (serverPagination ? serverPage.isInitialLoading.value : dataStore.isLoading));
+  const isPageFetching = computed(() => serverPagination && serverPage.isPageFetching.value);
+  const manualNodesTotalCount = computed(() =>
+    serverPagination ? serverPage.totalCount.value : manualNodes.value.length,
+  );
+  const filteredManualNodesCount = computed(() =>
+    serverPagination ? serverPage.filteredCount.value : filteredManualNodes.value.length,
+  );
+  const effectiveManualNodeTags = computed(() => (serverPagination ? serverPage.tags.value : manualNodeTags.value));
 
   const enabledManualNodes = computed(() => manualNodes.value.filter((n) => n.enabled));
 
@@ -182,6 +260,7 @@ export function useManualNodes() {
     const res = await dataStore.batchDeleteNodesRecord({ ids: nodeIds });
     if (res.ok) {
       showToast(t('manualNodes.deletedCount', { count: nodeIds.length }), 'success');
+      serverPage.invalidateAndReload();
     }
     return res;
   }
@@ -195,9 +274,35 @@ export function useManualNodes() {
     }
 
     const res = await dataStore.batchRenameNodesRecord(updates, options);
-    if (!options.silent && res.ok) {
-      showToast(t('manualNodes.batchRenamed', { count: updates.length }), 'success');
+    if (res.ok) {
+      if (!options.silent) {
+        showToast(t('manualNodes.batchRenamed', { count: updates.length }), 'success');
+      }
+      serverPage.invalidateAndReload();
     }
+    return res;
+  }
+
+  async function renameTag(oldName: string, newName: string): Promise<boolean> {
+    const ok = await renameTagBase(oldName, newName);
+    if (ok) serverPage.invalidateAndReload();
+    return ok;
+  }
+
+  async function deleteTag(tagName: string): Promise<boolean> {
+    const ok = await deleteTagBase(tagName);
+    if (ok) serverPage.invalidateAndReload();
+    return ok;
+  }
+
+  async function reorderTags(newOrder: string[]): Promise<void> {
+    await reorderTagsBase(newOrder);
+    serverPage.invalidateAndReload();
+  }
+
+  async function batchUpdateTags(nodeIds: string[], payload: TagBatchUpdatePayload) {
+    const res = await batchUpdateTagsBase(nodeIds, payload);
+    if (res.ok) serverPage.invalidateAndReload();
     return res;
   }
 
@@ -216,7 +321,11 @@ export function useManualNodes() {
     }
     const res = await dataStore.createNode(normalizedNode);
     if (res.ok) {
-      manualNodesCurrentPage.value = 1;
+      if (serverPagination) {
+        serverPage.invalidateAndReload({ resetToFirstPage: true });
+      } else {
+        manualNodesCurrentPage.value = 1;
+      }
     }
     return res;
   }
@@ -234,11 +343,13 @@ export function useManualNodes() {
       },
       updatedNode.tags,
     );
-    return await dataStore.updateNodeRecord(normalizedNode.id, normalizedNode, options);
+    const res = await dataStore.updateNodeRecord(normalizedNode.id, normalizedNode, options);
+    if (res.ok) serverPage.invalidateAndReload();
+    return res;
   }
 
   async function deleteNode(nodeId: string) {
-    const target = manualNodes.value.find((n) => n.id === nodeId);
+    const target = effectiveNodesPool.value.find((n) => n.id === nodeId);
     const displayName = target?.name?.trim() || t('manualNodes.unnamed');
     const confirmed = await confirmAction({
       title: t('manualNodes.deleteConfirmTitle'),
@@ -247,19 +358,25 @@ export function useManualNodes() {
       variant: 'danger',
     });
     if (!confirmed) return null;
-    return await dataStore.deleteNodeRecord(nodeId);
+    const res = await dataStore.deleteNodeRecord(nodeId);
+    if (res?.ok) serverPage.invalidateAndReload();
+    return res;
   }
 
   async function deleteAllNodes() {
-    if (manualNodes.value.length === 0) {
+    if (manualNodesTotalCount.value === 0) {
       showToast(t('manualNodes.noNodesToDelete'), 'info');
       return { ok: true, data: { deletedIds: [], updatedProfiles: [] } };
     }
 
     const res = await dataStore.batchDeleteNodesRecord({ all: true });
     if (res.ok) {
-      manualNodesCurrentPage.value = 1;
-      showToast(t('manualNodes.clearedCount', { count: manualNodes.value.length }), 'success');
+      showToast(t('manualNodes.clearedCount', { count: manualNodesTotalCount.value }), 'success');
+      if (serverPagination) {
+        serverPage.invalidateAndReload({ resetToFirstPage: true });
+      } else {
+        manualNodesCurrentPage.value = 1;
+      }
     }
     return res;
   }
@@ -282,7 +399,9 @@ export function useManualNodes() {
         extraTags.length > 0 ? normalizeTagList([...extraTags, ...getItemTags(node)]) : getItemTags(node);
       return applyItemTags(node, mergedTags) as StoreResourceItem;
     });
-    return await dataStore.createNodesBatch(prepared);
+    const res = await dataStore.createNodesBatch(prepared);
+    if (res.ok) serverPage.invalidateAndReload();
+    return res;
   }
 
   const buildDedupPlan = (): DedupPlan => buildDedupPlanCore(manualNodes.value);
@@ -301,7 +420,11 @@ export function useManualNodes() {
     const res = await dataStore.batchDeleteNodesRecord({ ids: idsToRemove });
     if (res.ok) {
       showToast(t('manualNodes.removedDuplicates', { count: idsToRemove.length }), 'success');
-      manualNodesCurrentPage.value = 1;
+      if (serverPagination) {
+        serverPage.invalidateAndReload({ resetToFirstPage: true });
+      } else {
+        manualNodesCurrentPage.value = 1;
+      }
     }
     return res;
   }
@@ -311,7 +434,11 @@ export function useManualNodes() {
     const orderedIds = mergedList.filter((item) => isManualNodeEntry(item)).map((item) => item.id);
     const res = await dataStore.reorderNodesRecord(orderedIds, mergedList);
     if (res.ok) {
-      manualNodesCurrentPage.value = 1;
+      if (serverPagination) {
+        serverPage.invalidateAndReload({ resetToFirstPage: true });
+      } else {
+        manualNodesCurrentPage.value = 1;
+      }
     }
     return res;
   }
@@ -332,7 +459,11 @@ export function useManualNodes() {
     );
 
     if (res.ok) {
-      manualNodesCurrentPage.value = 1;
+      if (serverPagination) {
+        serverPage.invalidateAndReload({ resetToFirstPage: true });
+      } else {
+        manualNodesCurrentPage.value = 1;
+      }
     }
     return res.ok;
   }
@@ -352,10 +483,12 @@ export function useManualNodes() {
     const currentSubscriptions = (allSubscriptions.value || []).filter((item) => isRemoteSubscriptionItem(item));
 
     const mergedList = [...orderedManualNodes, ...currentSubscriptions];
-    return await dataStore.reorderNodesRecord(
+    const res = await dataStore.reorderNodesRecord(
       orderedManualNodes.map((n) => n.id),
       mergedList,
     );
+    if (res.ok) serverPage.invalidateAndReload();
+    return res;
   }
 
   async function inspectNodes(
@@ -416,10 +549,7 @@ export function useManualNodes() {
         if (resolvedCount === 0) {
           showToast(t('manualNodes.inspectFailed'), 'error');
         } else if (resolvedCount < toQuery.length) {
-          showToast(
-            t('manualNodes.inspectPartial', { resolved: resolvedCount, total: toQuery.length }),
-            'warning',
-          );
+          showToast(t('manualNodes.inspectPartial', { resolved: resolvedCount, total: toQuery.length }), 'warning');
         } else {
           showToast(t('manualNodes.inspectCompleted', { count: resolvedCount }), 'success');
         }
@@ -482,7 +612,7 @@ export function useManualNodes() {
 
   const pingResults = computed<Record<string, PingResult>>(() => {
     const map: Record<string, PingResult> = {};
-    for (const node of manualNodes.value) {
+    for (const node of effectiveNodesPool.value) {
       if (!node.id || !node.probe || typeof node.probe !== 'object') continue;
       map[node.id] = probeRuntimeToPingResult(node.probe, node.network);
     }
@@ -513,7 +643,7 @@ export function useManualNodes() {
 
   async function inspectNodeId(nodeId: string): Promise<void> {
     if (pingingNodes.value.has(nodeId)) return;
-    const node = manualNodes.value.find((n) => n.id === nodeId);
+    const node = effectiveNodesPool.value.find((n) => n.id === nodeId);
     if (!node || !node.url) return;
     pingingNodes.value.add(nodeId);
     try {
@@ -528,7 +658,7 @@ export function useManualNodes() {
     options?: { preset?: NodeProbePreset; refreshEntry?: boolean },
   ): Promise<void> {
     if (pingingNodes.value.has(nodeId)) return;
-    const node = manualNodes.value.find((n) => n.id === nodeId);
+    const node = effectiveNodesPool.value.find((n) => n.id === nodeId);
     if (!node) return;
 
     const effectivePreset: NodeProbePreset = options?.preset ?? probePreset.value;
@@ -845,9 +975,16 @@ export function useManualNodes() {
   return {
     manualNodes,
     manualNodeTags,
+    effectiveManualNodeTags,
     manualNodesCurrentPage,
     manualNodesTotalPages,
     paginatedManualNodes,
+    manualNodesTotalCount,
+    filteredManualNodesCount,
+    serverAttributeOptions,
+    isInitialLoading,
+    isPageFetching,
+    refreshNodesPage: serverPage.loadPage,
     enabledManualNodesCount: computed(() => enabledManualNodes.value.length),
     searchTerm,
     activeTagFilters,

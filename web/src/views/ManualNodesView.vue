@@ -37,6 +37,7 @@ onMounted(() => {
     loadBatchTagModal,
   ]);
   void ensureProbeCoresLoaded();
+  void refreshNodesPage();
 });
 onUnmounted(() => {
   cancelModalPrefetch();
@@ -60,6 +61,13 @@ const {
   manualNodesCurrentPage,
   manualNodesTotalPages,
   paginatedManualNodes,
+  manualNodesTotalCount,
+  filteredManualNodesCount,
+  effectiveManualNodeTags,
+  serverAttributeOptions,
+  isInitialLoading,
+  isPageFetching,
+  refreshNodesPage,
   searchTerm,
   changeManualNodesPage,
   addNode,
@@ -103,12 +111,12 @@ const {
   pingNodeId,
   pingAllNodes,
   sortNodesByLatency,
-} = useManualNodes();
+} = useManualNodes({ serverPagination: true });
 
 watch(
-  () => manualNodes.value.map((n) => `${n.id}:${n.url}:${n.network?.ip ? '1' : '0'}`).join('|'),
+  () => paginatedManualNodes.value.map((n) => `${n.id}:${n.url}:${n.network?.ip ? '1' : '0'}`).join('|'),
   () => {
-    const uninspected = manualNodes.value.filter((n) => !n.network?.ip);
+    const uninspected = paginatedManualNodes.value.filter((n) => !n.network?.ip);
     if (uninspected.length > 0) {
       void inspectNodes(uninspected, { silent: true });
     }
@@ -121,7 +129,7 @@ const handleSearchTermUpdate = (val: string) => {
 };
 
 const handleRefreshData = async () => {
-  const ok = await dataStore.fetchData(true);
+  const [ok] = await Promise.all([dataStore.fetchData(true), refreshNodesPage({ force: true })]);
   if (ok) {
     showToast(t('store.dataRefreshed'), 'success');
   }
@@ -236,15 +244,21 @@ provide(
   MANUAL_NODE_PANEL_CTX,
   createManualNodePanelContext({
     manualNodes: manualNodes as unknown as typeof manualNodes.value,
+    manualNodesCount: manualNodesTotalCount as unknown as number,
+    filteredNodes: paginatedManualNodes as unknown as typeof paginatedManualNodes.value,
+    filteredNodesCount: filteredManualNodesCount as unknown as number,
     paginatedNodes: paginatedManualNodes as unknown as typeof paginatedManualNodes.value,
     currentPage: manualNodesCurrentPage as unknown as number,
     totalPages: manualNodesTotalPages as unknown as number,
     itemsPerPage: manualNodesPerPage as unknown as number,
     isSorting: isSortingNodes as unknown as boolean,
     searchTerm: searchTerm as unknown as string,
-    tags: manualNodeTags as unknown as string[],
+    tags: effectiveManualNodeTags as unknown as string[],
     activeTagFilters: activeTagFilters as unknown as string[],
     attrFilters: attrFilters as unknown as typeof attrFilters.value,
+    attributeOptions: serverAttributeOptions as unknown as typeof serverAttributeOptions.value,
+    isInitialLoading: isInitialLoading as unknown as boolean,
+    isPageFetching: isPageFetching as unknown as boolean,
     pingResults: pingResults as unknown as typeof pingResults.value,
     pingingNodes: pingingNodes as unknown as Set<string>,
     isPingingAll: isPingingAll as unknown as boolean,
@@ -256,7 +270,8 @@ provide(
     availableProbeCores: availableProbeCores as unknown as string[] | null,
     add: handleAddNode,
     deleteNode: handleDeleteNodeWithCleanup,
-    editNode: (id) => handleEditNode(manualNodes.value.find((n) => n.id === id)),
+    editNode: (id) =>
+      handleEditNode(paginatedManualNodes.value.find((n) => n.id === id) || manualNodes.value.find((n) => n.id === id)),
     changePage: changeManualNodesPage,
     updateSearchTerm: handleSearchTermUpdate,
     toggleSort: () => {

@@ -1,10 +1,13 @@
 <script lang="ts" setup>
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
-import { ArrowDownUp, Check, ChevronDown, Copy, Download, Loader2, RefreshCw, Search, Trash2, X } from '@lucide/vue';
+import { ArrowDownUp, Check, ChevronDown, Copy, Download, Loader2, RefreshCw, Trash2, X } from '@lucide/vue';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { useLiveStreamIndicator } from '@/composables/useLiveStreamIndicator.js';
+import { useSwrCache } from '@/composables/useSwrCache.js';
+import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import { useI18n } from '@/i18n/index.js';
+import { QUERY_KEYS } from '@/lib/query-client.js';
 import {
   clearSystemLogs,
   downloadSystemLogFile,
@@ -20,7 +23,7 @@ import { extractErrorMessage } from '@/utils/error-handler.js';
 import { downloadBlobFile } from '@/utils/import-file.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
-import { Input } from '@/components/ui/input/index.js';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 
@@ -46,16 +49,30 @@ const props = withDefaults(
 const { t, locale } = useI18n();
 const { showToast } = useToastStore();
 
-const entries = shallowRef<SystemLogEntry[]>([]);
-const visibleLimit = ref(INITIAL_VISIBLE_LIMIT);
-const files = ref<SystemLogFileInfo[]>([]);
-const selectedFile = ref<string>('');
-const bufferSize = ref(0);
-const bufferCap = ref(2000);
-const logFormat = ref('text');
+interface SystemLogsCacheSnapshot {
+  entries: SystemLogEntry[];
+  files: SystemLogFileInfo[];
+  selectedFile: string;
+  bufferSize: number;
+  bufferCap: number;
+  logFormat: string;
+  serverLevel: SystemLogLevel;
+  logHttpAll: boolean;
+}
 
-const serverLevel = ref<SystemLogLevel>('info');
-const logHttpAll = ref(false);
+const logsSwr = useSwrCache<SystemLogsCacheSnapshot>(QUERY_KEYS.logsSystem);
+const initialLogsCache = logsSwr.read();
+
+const entries = shallowRef<SystemLogEntry[]>(initialLogsCache?.entries ?? []);
+const visibleLimit = ref(INITIAL_VISIBLE_LIMIT);
+const files = ref<SystemLogFileInfo[]>(initialLogsCache?.files ?? []);
+const selectedFile = ref<string>(initialLogsCache?.selectedFile ?? '');
+const bufferSize = ref(initialLogsCache?.bufferSize ?? 0);
+const bufferCap = ref(initialLogsCache?.bufferCap ?? 2000);
+const logFormat = ref(initialLogsCache?.logFormat ?? 'text');
+
+const serverLevel = ref<SystemLogLevel>(initialLogsCache?.serverLevel ?? 'info');
+const logHttpAll = ref(Boolean(initialLogsCache?.logHttpAll));
 
 const filterLevel = ref<string>('all');
 const filterModule = ref<string>('all');
@@ -73,6 +90,7 @@ watch(
 );
 
 const loading = ref(false);
+const hasLoaded = ref(Boolean(initialLogsCache));
 const updatingSettings = ref(false);
 const clearing = ref(false);
 const downloading = ref(false);
@@ -88,7 +106,26 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let flushFrameId: number | null = null;
 let pendingFrames: SystemLogEntry[] = [];
 const seenSeqs = new Set<number>();
+if (initialLogsCache?.entries) {
+  for (const item of initialLogsCache.entries) {
+    seenSeqs.add(item.seq);
+  }
+}
 let unmounted = false;
+
+function persistSystemLogsCache(): void {
+  if (!hasLoaded.value) return;
+  logsSwr.write({
+    entries: entries.value,
+    files: files.value,
+    selectedFile: selectedFile.value,
+    bufferSize: bufferSize.value,
+    bufferCap: bufferCap.value,
+    logFormat: logFormat.value,
+    serverLevel: serverLevel.value,
+    logHttpAll: logHttpAll.value,
+  });
+}
 
 function scheduleFrame(cb: () => void): number {
   if (typeof requestAnimationFrame === 'function') {
@@ -299,8 +336,10 @@ function attrChipClass(key: string, val: string): string {
   return 'border-line-subtle bg-inset/70 text-fg';
 }
 
-async function loadLogs(): Promise<void> {
-  loading.value = true;
+async function loadLogs(opts: { silent?: boolean } = {}): Promise<void> {
+  if (!opts.silent) {
+    loading.value = true;
+  }
   try {
     const data = await fetchSystemLogs({ limit: 500 });
     cancelScheduledFlush();
@@ -322,10 +361,15 @@ async function loadLogs(): Promise<void> {
       serverLevel.value = data.level;
     }
     logHttpAll.value = Boolean(data.logHttpAll);
+    hasLoaded.value = true;
+    persistSystemLogsCache();
   } catch (err) {
-    showToast(t('logsCenter.system.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
+    if (!opts.silent) {
+      showToast(t('logsCenter.system.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
+    }
   } finally {
     loading.value = false;
+    hasLoaded.value = true;
   }
 }
 
@@ -542,6 +586,15 @@ watch(liveEnabled, (enabled) => {
 
 onMounted(async () => {
   unmounted = false;
+  if (hasLoaded.value) {
+    if (liveEnabled.value && !unmounted) {
+      connectStream();
+    }
+    if (!logsSwr.isFresh()) {
+      void loadLogs({ silent: true });
+    }
+    return;
+  }
   await loadLogs();
   if (liveEnabled.value && !unmounted) {
     connectStream();
@@ -550,71 +603,171 @@ onMounted(async () => {
 
 onUnmounted(() => {
   unmounted = true;
+  persistSystemLogsCache();
   closeStream();
 });
 </script>
 
 <template>
   <div class="space-y-4">
-    <!-- Top controls bar -->
-    <div class="bezel-card">
-      <div class="bezel-card-inner p-3 sm:p-3.5 space-y-2.5">
-        <!-- Row 1: Live Stream + Refresh Pill, Buffer Status, Quick Actions -->
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-1 gap-1 shrink-0">
-              <button
-                :class="liveEnabled ? 'text-fg' : 'text-fg-muted'"
-                :title="
-                  !liveEnabled
-                    ? t('logsCenter.system.livePausedTip')
-                    : streamStatus === 'reconnecting'
-                      ? t('logsCenter.system.liveReconnectingTip')
-                      : streamIndicator === 'degraded'
-                        ? t('logsCenter.system.liveConnectingTip')
-                        : t('logsCenter.system.liveConnectedTip')
-                "
-                class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
-                data-testid="system-logs-live-toggle"
-                type="button"
-                @click="toggleLive"
-              >
-                <span
-                  :class="
-                    streamIndicator === 'healthy'
-                      ? 'bg-emerald-500 animate-pulse'
-                      : streamIndicator === 'degraded'
-                        ? 'bg-amber-500 animate-pulse'
-                        : 'bg-fg-subtle'
+    <TabSkeleton
+      v-if="!hasLoaded && loading"
+      :label="t('logsCenter.system.loading')"
+      :show-subbar="false"
+      data-testid="system-logs-loading"
+      variant="logs"
+    />
+
+    <template v-else>
+      <!-- Top controls bar -->
+      <div class="bezel-card">
+        <div class="bezel-card-inner p-3.5 sm:p-4 space-y-2.5">
+          <!-- Row 1: Live Stream + Refresh Pill, Buffer Status, Quick Actions -->
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="inline-flex h-8 items-center rounded-md border border-line bg-inset p-1 gap-1 shrink-0">
+                <button
+                  :class="liveEnabled ? 'text-fg' : 'text-fg-muted'"
+                  :title="
+                    !liveEnabled
+                      ? t('logsCenter.system.livePausedTip')
+                      : streamStatus === 'reconnecting'
+                        ? t('logsCenter.system.liveReconnectingTip')
+                        : streamIndicator === 'degraded'
+                          ? t('logsCenter.system.liveConnectingTip')
+                          : t('logsCenter.system.liveConnectedTip')
                   "
-                  class="h-1.5 w-1.5 rounded-full shrink-0"
-                  data-testid="system-logs-stream-dot"
-                />
-                <span data-testid="system-logs-stream-status">
-                  {{ liveEnabled ? t('logsCenter.system.liveConnected') : t('logsCenter.system.livePaused') }}
-                </span>
-              </button>
-              <span aria-hidden="true" class="h-3.5 w-px bg-line" />
-              <button
-                :aria-label="t('logsCenter.system.refresh')"
-                :disabled="loading || manualRefreshing"
-                :title="t('logsCenter.system.refresh')"
-                class="inline-flex h-full items-center justify-center rounded-sm px-1.5 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
-                data-testid="system-logs-refresh-btn"
-                type="button"
-                @click="handleManualRefresh"
-              >
-                <RefreshCw :class="{ 'animate-spin': manualRefreshing }" class="h-3.5 w-3.5" />
-              </button>
+                  class="inline-flex h-full items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors hover:bg-hover cursor-pointer"
+                  data-testid="system-logs-live-toggle"
+                  type="button"
+                  @click="toggleLive"
+                >
+                  <span
+                    :class="
+                      streamIndicator === 'healthy'
+                        ? 'bg-emerald-500 animate-pulse'
+                        : streamIndicator === 'degraded'
+                          ? 'bg-amber-500 animate-pulse'
+                          : 'bg-fg-subtle'
+                    "
+                    class="h-1.5 w-1.5 rounded-full shrink-0"
+                    data-testid="system-logs-stream-dot"
+                  />
+                  <span data-testid="system-logs-stream-status">
+                    {{ liveEnabled ? t('logsCenter.system.liveConnected') : t('logsCenter.system.livePaused') }}
+                  </span>
+                </button>
+                <span aria-hidden="true" class="h-3.5 w-px bg-line" />
+                <button
+                  :aria-label="t('logsCenter.system.refresh')"
+                  :disabled="loading || manualRefreshing"
+                  :title="t('logsCenter.system.refresh')"
+                  class="inline-flex h-full items-center justify-center rounded-sm px-1.5 text-fg-muted hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                  data-testid="system-logs-refresh-btn"
+                  type="button"
+                  @click="handleManualRefresh"
+                >
+                  <RefreshCw :class="{ 'animate-spin': manualRefreshing }" class="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <span class="hidden md:inline text-[11px] font-mono tabular-nums text-fg-subtle truncate">
+                {{ t('logsCenter.system.bufferStatus', { size: bufferSize, cap: bufferCap, format: logFormat }) }}
+              </span>
             </div>
 
-            <span class="hidden md:inline text-[11px] font-mono tabular-nums text-fg-subtle truncate">
-              {{ t('logsCenter.system.bufferStatus', { size: bufferSize, cap: bufferCap, format: logFormat }) }}
-            </span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <div v-if="selectableFiles.length > 1" class="hidden sm:block w-40">
+                <Select v-model="selectedFile">
+                  <SelectTrigger class="font-mono" size="sm">
+                    <SelectValue :placeholder="t('logsCenter.system.fileLabel')" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="f in selectableFiles" :key="f.name" :value="f.name">
+                      {{ f.name }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <Button
+                :aria-label="t('logsCenter.system.downloadBtn')"
+                :disabled="downloading"
+                :title="t('logsCenter.system.downloadBtn')"
+                class="w-8 px-0 sm:w-auto sm:px-2.5"
+                data-testid="system-logs-download-btn"
+                size="sm"
+                type="button"
+                variant="secondary"
+                @click="handleDownload"
+              >
+                <Loader2 v-if="downloading" class="h-3.5 w-3.5 animate-spin shrink-0" />
+                <Download v-else class="h-3.5 w-3.5 shrink-0" />
+                <span class="hidden sm:inline">{{
+                  downloading ? t('logsCenter.system.downloading') : t('logsCenter.system.downloadBtn')
+                }}</span>
+              </Button>
+
+              <Button
+                :aria-label="t('logsCenter.system.clearBuffer')"
+                :disabled="clearing"
+                :title="t('logsCenter.system.clearBuffer')"
+                class="w-8 px-0 sm:w-auto sm:px-2.5"
+                data-testid="system-logs-clear-btn"
+                size="sm"
+                type="button"
+                variant="destructive"
+                @click="handleClearBuffer"
+              >
+                <Trash2 class="h-3.5 w-3.5 shrink-0" />
+                <span class="hidden sm:inline">{{ t('logsCenter.system.clearBuffer') }}</span>
+              </Button>
+            </div>
           </div>
 
-          <div class="flex items-center gap-1.5 shrink-0">
-            <div v-if="selectableFiles.length > 1" class="hidden sm:block w-40">
+          <!-- Row 2: Search + Filter Selects -->
+          <div class="flex flex-col lg:flex-row lg:items-center gap-2" data-testid="system-logs-filter-bar">
+            <SearchInput
+              v-model="searchQuery"
+              :clear-label="t('logsCenter.system.clearSearch')"
+              :placeholder="t('logsCenter.system.searchPlaceholder')"
+              class="w-full lg:flex-1 lg:min-w-48"
+              input-test-id="system-logs-search-input"
+              size="sm"
+            />
+
+            <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
+              <div class="min-w-0 sm:w-32 sm:shrink-0">
+                <Select v-model="filterLevel">
+                  <SelectTrigger data-testid="system-logs-level-filter" size="sm">
+                    <SelectValue :placeholder="t('logsCenter.system.levelFilter')" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{{ t('logsCenter.system.levelAll') }}</SelectItem>
+                    <SelectItem value="debug">DEBUG+</SelectItem>
+                    <SelectItem value="info">INFO+</SelectItem>
+                    <SelectItem value="warn">WARN+</SelectItem>
+                    <SelectItem value="error">ERROR</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div class="min-w-0 sm:w-36 sm:shrink-0">
+                <Select v-model="filterModule">
+                  <SelectTrigger data-testid="system-logs-module-filter" size="sm">
+                    <SelectValue :placeholder="t('logsCenter.system.moduleFilter')" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{{ t('logsCenter.system.moduleAll') }}</SelectItem>
+                    <SelectItem v-for="mod in moduleOptions" :key="mod" :value="mod">
+                      {{ mod }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div v-if="selectableFiles.length > 1" class="sm:hidden">
               <Select v-model="selectedFile">
                 <SelectTrigger class="font-mono" size="sm">
                   <SelectValue :placeholder="t('logsCenter.system.fileLabel')" />
@@ -626,313 +779,223 @@ onUnmounted(() => {
                 </SelectContent>
               </Select>
             </div>
-
-            <Button
-              :aria-label="t('logsCenter.system.downloadBtn')"
-              :disabled="downloading"
-              :title="t('logsCenter.system.downloadBtn')"
-              class="w-8 px-0 sm:w-auto sm:px-2.5"
-              data-testid="system-logs-download-btn"
-              size="sm"
-              type="button"
-              variant="secondary"
-              @click="handleDownload"
-            >
-              <Loader2 v-if="downloading" class="h-3.5 w-3.5 animate-spin shrink-0" />
-              <Download v-else class="h-3.5 w-3.5 shrink-0" />
-              <span class="hidden sm:inline">{{
-                downloading ? t('logsCenter.system.downloading') : t('logsCenter.system.downloadBtn')
-              }}</span>
-            </Button>
-
-            <Button
-              :aria-label="t('logsCenter.system.clearBuffer')"
-              :disabled="clearing"
-              :title="t('logsCenter.system.clearBuffer')"
-              class="w-8 px-0 sm:w-auto sm:px-2.5"
-              data-testid="system-logs-clear-btn"
-              size="sm"
-              type="button"
-              variant="destructive"
-              @click="handleClearBuffer"
-            >
-              <Trash2 class="h-3.5 w-3.5 shrink-0" />
-              <span class="hidden sm:inline">{{ t('logsCenter.system.clearBuffer') }}</span>
-            </Button>
-          </div>
-        </div>
-
-        <!-- Row 2: Search + Filter Selects -->
-        <div class="flex flex-col lg:flex-row lg:items-center gap-2" data-testid="system-logs-filter-bar">
-          <div class="relative w-full lg:flex-1 lg:min-w-48">
-            <Search class="h-3.5 w-3.5 text-fg-subtle absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <Input
-              size="sm"
-              v-model="searchQuery"
-              :placeholder="t('logsCenter.system.searchPlaceholder')"
-              class="pl-8 pr-7"
-              data-testid="system-logs-search-input"
-            />
-            <button
-              v-if="searchQuery"
-              :aria-label="t('logsCenter.system.clearSearch')"
-              :title="t('logsCenter.system.clearSearch')"
-              class="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-5 w-5 items-center justify-center rounded-sm text-fg-muted hover:text-fg hover:bg-hover transition-colors cursor-pointer"
-              type="button"
-              @click="searchQuery = ''"
-            >
-              <X class="h-3 w-3" />
-            </button>
           </div>
 
-          <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
-            <div class="min-w-0 sm:w-32 sm:shrink-0">
-              <Select v-model="filterLevel">
-                <SelectTrigger data-testid="system-logs-level-filter" size="sm">
-                  <SelectValue :placeholder="t('logsCenter.system.levelFilter')" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{{ t('logsCenter.system.levelAll') }}</SelectItem>
-                  <SelectItem value="debug">DEBUG+</SelectItem>
-                  <SelectItem value="info">INFO+</SelectItem>
-                  <SelectItem value="warn">WARN+</SelectItem>
-                  <SelectItem value="error">ERROR</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+          <!-- Row 3: Server Runtime Settings + Trace Chip + Compact Mobile Buffer -->
+          <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-2 border-t border-line-subtle">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <div class="flex items-center gap-1.5 text-xs text-fg-muted">
+                <span class="sm:hidden whitespace-nowrap">{{ t('logsCenter.system.serverLevelShort') }}:</span>
+                <span class="hidden sm:inline whitespace-nowrap">{{ t('logsCenter.system.serverLevel') }}:</span>
+                <Select
+                  :disabled="updatingSettings"
+                  :model-value="serverLevel"
+                  @update:model-value="handleServerLevelChange(String($event))"
+                >
+                  <SelectTrigger class="w-22 font-mono" data-testid="server-log-level-select" size="xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="debug">DEBUG</SelectItem>
+                    <SelectItem value="info">INFO</SelectItem>
+                    <SelectItem value="warn">WARN</SelectItem>
+                    <SelectItem value="error">ERROR</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <div class="min-w-0 sm:w-36 sm:shrink-0">
-              <Select v-model="filterModule">
-                <SelectTrigger data-testid="system-logs-module-filter" size="sm">
-                  <SelectValue :placeholder="t('logsCenter.system.moduleFilter')" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{{ t('logsCenter.system.moduleAll') }}</SelectItem>
-                  <SelectItem v-for="mod in moduleOptions" :key="mod" :value="mod">
-                    {{ mod }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div v-if="selectableFiles.length > 1" class="sm:hidden">
-            <Select v-model="selectedFile">
-              <SelectTrigger class="font-mono" size="sm">
-                <SelectValue :placeholder="t('logsCenter.system.fileLabel')" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="f in selectableFiles" :key="f.name" :value="f.name">
-                  {{ f.name }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <!-- Row 3: Server Runtime Settings + Trace Chip + Compact Mobile Buffer -->
-        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-2 border-t border-line-subtle">
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <div class="flex items-center gap-1.5 text-xs text-fg-muted">
-              <span class="sm:hidden whitespace-nowrap">{{ t('logsCenter.system.serverLevelShort') }}:</span>
-              <span class="hidden sm:inline whitespace-nowrap">{{ t('logsCenter.system.serverLevel') }}:</span>
-              <Select
-                :disabled="updatingSettings"
-                :model-value="serverLevel"
-                @update:model-value="handleServerLevelChange(String($event))"
+              <label
+                :title="t('logsCenter.system.logHttpAllHint')"
+                class="inline-flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none"
               >
-                <SelectTrigger class="w-22 font-mono" data-testid="server-log-level-select" size="xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="debug">DEBUG</SelectItem>
-                  <SelectItem value="info">INFO</SelectItem>
-                  <SelectItem value="warn">WARN</SelectItem>
-                  <SelectItem value="error">ERROR</SelectItem>
-                </SelectContent>
-              </Select>
+                <Switch
+                  :disabled="updatingSettings"
+                  :model-value="logHttpAll"
+                  data-testid="log-http-all-switch"
+                  @update:model-value="handleToggleHttpAll(Boolean($event))"
+                />
+                <span class="sm:hidden">{{ t('logsCenter.system.logHttpAllShort') }}</span>
+                <span class="hidden sm:inline">{{ t('logsCenter.system.logHttpAll') }}</span>
+              </label>
+
+              <button
+                :title="t('logsCenter.system.sortToggleTip')"
+                class="h-6 inline-flex items-center gap-1 rounded-md border border-line bg-inset px-2 text-xs text-fg-muted hover:text-fg hover:bg-hover cursor-pointer"
+                data-testid="system-logs-sort-toggle"
+                type="button"
+                @click="sortOrder = sortOrder === 'desc' ? 'asc' : 'desc'"
+              >
+                <ArrowDownUp class="h-3 w-3 shrink-0" />
+                <span>{{
+                  sortOrder === 'asc' ? t('logsCenter.system.sortAsc') : t('logsCenter.system.sortDesc')
+                }}</span>
+              </button>
+
+              <button
+                v-if="activeReqId"
+                :aria-label="t('logsCenter.system.clearReqId')"
+                :title="t('logsCenter.system.clearReqId')"
+                class="h-6 inline-flex items-center gap-1 rounded-md border border-line-strong bg-active px-2 text-xs leading-none tabular-nums text-fg hover:bg-hover cursor-pointer"
+                data-testid="active-reqid-chip"
+                type="button"
+                @click="activeReqId = ''"
+              >
+                <span>{{ t('logsCenter.system.reqIdBadge', { id: activeReqId }) }}</span>
+                <X class="h-3 w-3" />
+              </button>
             </div>
 
-            <label
-              :title="t('logsCenter.system.logHttpAllHint')"
-              class="inline-flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none"
-            >
-              <Switch
-                :disabled="updatingSettings"
-                :model-value="logHttpAll"
-                data-testid="log-http-all-switch"
-                @update:model-value="handleToggleHttpAll(Boolean($event))"
-              />
-              <span class="sm:hidden">{{ t('logsCenter.system.logHttpAllShort') }}</span>
-              <span class="hidden sm:inline">{{ t('logsCenter.system.logHttpAll') }}</span>
-            </label>
-
-            <button
-              :title="t('logsCenter.system.sortToggleTip')"
-              class="h-6 inline-flex items-center gap-1 rounded-md border border-line bg-inset px-2 text-xs text-fg-muted hover:text-fg hover:bg-hover cursor-pointer"
-              data-testid="system-logs-sort-toggle"
-              type="button"
-              @click="sortOrder = sortOrder === 'desc' ? 'asc' : 'desc'"
-            >
-              <ArrowDownUp class="h-3 w-3 shrink-0" />
-              <span>{{ sortOrder === 'asc' ? t('logsCenter.system.sortAsc') : t('logsCenter.system.sortDesc') }}</span>
-            </button>
-
-            <button
-              v-if="activeReqId"
-              :aria-label="t('logsCenter.system.clearReqId')"
-              :title="t('logsCenter.system.clearReqId')"
-              class="h-6 inline-flex items-center gap-1 rounded-md border border-line-strong bg-active px-2 text-xs leading-none tabular-nums text-fg hover:bg-hover cursor-pointer"
-              data-testid="active-reqid-chip"
-              type="button"
-              @click="activeReqId = ''"
-            >
-              <span>{{ t('logsCenter.system.reqIdBadge', { id: activeReqId }) }}</span>
-              <X class="h-3 w-3" />
-            </button>
+            <span class="md:hidden text-[11px] font-mono tabular-nums text-fg-subtle ml-auto">
+              {{ bufferSize }}/{{ bufferCap }} · {{ logFormat }}
+            </span>
           </div>
-
-          <span class="md:hidden text-[11px] font-mono tabular-nums text-fg-subtle ml-auto">
-            {{ bufferSize }}/{{ bufferCap }} · {{ logFormat }}
-          </span>
         </div>
       </div>
-    </div>
 
-    <!-- Entries list -->
-    <div class="bezel-card overflow-hidden">
-      <div class="bezel-card-inner overflow-hidden">
-        <div v-if="loading && entries.length === 0" class="p-10 text-center text-xs text-fg-muted">
-          <Loader2 class="h-5 w-5 animate-spin mx-auto mb-2" />
-          <p>{{ t('logsCenter.system.loading') }}</p>
-        </div>
+      <!-- Entries list -->
+      <div class="bezel-card overflow-hidden">
+        <div class="bezel-card-inner overflow-hidden">
+          <div v-if="loading && entries.length === 0">
+            <TabSkeleton
+              :label="t('logsCenter.system.loading')"
+              :list-only="true"
+              data-testid="system-logs-loading"
+              variant="logs"
+            />
+          </div>
 
-        <div v-else-if="filteredEntries.length === 0" class="p-10 text-center text-xs text-fg-subtle">
-          {{ t('logsCenter.system.empty') }}
-        </div>
+          <div v-else-if="filteredEntries.length === 0" class="p-10 text-center text-xs text-fg-subtle">
+            {{ t('logsCenter.system.empty') }}
+          </div>
 
-        <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden">
-          <div
-            v-for="item in visibleEntries"
-            :key="item.seq"
-            class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer min-w-0"
-            data-testid="system-log-row"
-            @click="expandedSeq = expandedSeq === item.seq ? null : item.seq"
-          >
-            <div class="flex items-center justify-between gap-2 min-w-0">
-              <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 font-mono text-xs">
-                <Badge :class="levelBadgeClass(item.level)" class="font-semibold uppercase" size="2xs" variant="default">
-                  {{ item.level }}
-                </Badge>
-                <Badge
-                  :title="item.module"
-                  class="font-normal text-[11px]"
-                  data-testid="system-log-module"
-                  size="2xs"
-                  variant="muted"
-                >
-                  {{ formatModuleLabel(item.module) }}
-                </Badge>
-                <button
-                  v-if="item.reqId"
-                  :title="t('logsCenter.system.reqIdBadge', { id: item.reqId })"
-                  class="h-5 leading-5 rounded-sm border border-line bg-inset px-1.5 text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
-                  data-testid="log-reqid-btn"
-                  type="button"
-                  @click.stop="activeReqId = activeReqId === item.reqId ? '' : item.reqId || ''"
-                >
-                  {{ item.reqId }}
-                </button>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0 text-[11px] font-mono tabular-nums text-fg-subtle">
-                <span>{{ formatTime(item.time) }}</span>
-                <ChevronDown
-                  :class="{ 'rotate-180': expandedSeq === item.seq }"
-                  class="h-3.5 w-3.5 transition-transform"
-                />
-              </div>
-            </div>
-
-            <p class="mt-1 text-xs font-medium text-fg leading-snug wrap-break-word min-w-0">{{ item.message }}</p>
-
+          <div v-else class="divide-y divide-line-subtle max-h-[65vh] overflow-y-auto overflow-x-hidden">
             <div
-              v-if="item.attrs && Object.keys(item.attrs).length > 0"
-              class="mt-1.5 flex flex-wrap items-center gap-1.5 min-w-0 font-mono text-[11px]"
+              v-for="item in visibleEntries"
+              :key="item.seq"
+              class="px-3 sm:px-4 py-2.5 hover:bg-hover/60 transition-colors cursor-pointer min-w-0"
+              data-testid="system-log-row"
+              @click="expandedSeq = expandedSeq === item.seq ? null : item.seq"
             >
-              <span
-                v-for="[k, v] in summarizeAttrs(item.attrs)"
-                :key="k"
-                :class="attrChipClass(k, v)"
-                class="inline-flex items-baseline gap-1 rounded-sm border px-1.5 py-0.5 max-w-full min-w-0 break-all leading-tight"
-              >
-                <span class="opacity-75 shrink-0">{{ k }}=</span><span class="font-medium break-all">{{ v }}</span>
-              </span>
-            </div>
-
-            <div
-              v-if="expandedSeq === item.seq"
-              class="mt-2 rounded-md border border-line bg-inset p-2.5 font-mono text-[11px] text-fg space-y-2 min-w-0"
-              @click.stop
-            >
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-fg-subtle break-all">#{{ item.seq }} · {{ item.time }}</span>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <Button
-                    v-if="item.reqId && reqIdChainEntries(item.reqId).length > 1"
-                    data-testid="copy-reqid-chain-btn"
-                    size="sm"
+              <div class="flex items-center justify-between gap-2 min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0 flex-1 font-mono text-xs">
+                  <Badge
+                    :class="levelBadgeClass(item.level)"
+                    class="font-semibold uppercase"
+                    size="2xs"
+                    variant="default"
+                  >
+                    {{ item.level }}
+                  </Badge>
+                  <Badge
+                    :title="item.module"
+                    class="font-normal text-[11px]"
+                    data-testid="system-log-module"
+                    size="2xs"
+                    variant="muted"
+                  >
+                    {{ formatModuleLabel(item.module) }}
+                  </Badge>
+                  <button
+                    v-if="item.reqId"
+                    :title="t('logsCenter.system.reqIdBadge', { id: item.reqId })"
+                    class="h-5 leading-5 rounded-sm border border-line bg-inset px-1.5 text-[11px] text-status-info hover:border-line-strong max-w-full truncate cursor-pointer"
+                    data-testid="log-reqid-btn"
                     type="button"
-                    variant="secondary"
-                    @click="copyReqIdChain(item.reqId)"
+                    @click.stop="activeReqId = activeReqId === item.reqId ? '' : item.reqId || ''"
                   >
-                    <Copy class="h-3 w-3" />
-                    <span>{{ t('logsCenter.system.copyChain') }}</span>
-                  </Button>
-                  <Button size="sm" type="button" variant="secondary" @click="copyEntry(item)">
-                    <Check v-if="copiedSeq === item.seq" class="h-3 w-3" />
-                    <Copy v-else class="h-3 w-3" />
-                    <span>{{ t('logsCenter.system.copyEntry') }}</span>
-                  </Button>
+                    {{ item.reqId }}
+                  </button>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0 text-[11px] font-mono tabular-nums text-fg-subtle">
+                  <span>{{ formatTime(item.time) }}</span>
+                  <ChevronDown
+                    :class="{ 'rotate-180': expandedSeq === item.seq }"
+                    class="h-3.5 w-3.5 transition-transform"
+                  />
                 </div>
               </div>
-              <div v-if="item.attrs && Object.keys(item.attrs).length > 0" class="space-y-1">
-                <div class="text-[10px] uppercase tracking-wide text-fg-subtle">
-                  {{ t('logsCenter.system.attrsLabel') }}
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  <div
-                    v-for="[k, v] in fullAttrsList(item.attrs)"
-                    :key="k"
-                    class="rounded-md border border-line-subtle bg-surface px-2 py-1 break-all"
-                  >
-                    <span class="text-fg-subtle">{{ k }}: </span>
-                    <span class="text-fg">{{ v }}</span>
+
+              <p class="mt-1 text-xs font-medium text-fg leading-snug wrap-break-word min-w-0">{{ item.message }}</p>
+
+              <div
+                v-if="item.attrs && Object.keys(item.attrs).length > 0"
+                class="mt-1.5 flex flex-wrap items-center gap-1.5 min-w-0 font-mono text-[11px]"
+              >
+                <span
+                  v-for="[k, v] in summarizeAttrs(item.attrs)"
+                  :key="k"
+                  :class="attrChipClass(k, v)"
+                  class="inline-flex items-baseline gap-1 rounded-sm border px-1.5 py-0.5 max-w-full min-w-0 break-all leading-tight"
+                >
+                  <span class="opacity-75 shrink-0">{{ k }}=</span><span class="font-medium break-all">{{ v }}</span>
+                </span>
+              </div>
+
+              <div
+                v-if="expandedSeq === item.seq"
+                class="mt-2 rounded-md border border-line bg-inset p-2.5 font-mono text-[11px] text-fg space-y-2 min-w-0"
+                @click.stop
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-fg-subtle break-all">#{{ item.seq }} · {{ item.time }}</span>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      v-if="item.reqId && reqIdChainEntries(item.reqId).length > 1"
+                      data-testid="copy-reqid-chain-btn"
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                      @click="copyReqIdChain(item.reqId)"
+                    >
+                      <Copy class="h-3 w-3" />
+                      <span>{{ t('logsCenter.system.copyChain') }}</span>
+                    </Button>
+                    <Button size="sm" type="button" variant="secondary" @click="copyEntry(item)">
+                      <Check v-if="copiedSeq === item.seq" class="h-3 w-3" />
+                      <Copy v-else class="h-3 w-3" />
+                      <span>{{ t('logsCenter.system.copyEntry') }}</span>
+                    </Button>
                   </div>
                 </div>
-              </div>
-              <div class="space-y-1">
-                <div class="text-[10px] uppercase tracking-wide text-fg-subtle">
-                  {{ t('logsCenter.system.rawJsonLabel') }}
+                <div v-if="item.attrs && Object.keys(item.attrs).length > 0" class="space-y-1">
+                  <div class="text-[10px] uppercase tracking-wide text-fg-subtle">
+                    {{ t('logsCenter.system.attrsLabel') }}
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <div
+                      v-for="[k, v] in fullAttrsList(item.attrs)"
+                      :key="k"
+                      class="rounded-md border border-line-subtle bg-surface px-2 py-1 break-all"
+                    >
+                      <span class="text-fg-subtle">{{ k }}: </span>
+                      <span class="text-fg">{{ v }}</span>
+                    </div>
+                  </div>
                 </div>
-                <pre class="overflow-x-auto whitespace-pre-wrap break-all text-fg-muted">{{
-                  JSON.stringify(item, null, 2)
-                }}</pre>
+                <div class="space-y-1">
+                  <div class="text-[10px] uppercase tracking-wide text-fg-subtle">
+                    {{ t('logsCenter.system.rawJsonLabel') }}
+                  </div>
+                  <pre class="overflow-x-auto whitespace-pre-wrap break-all text-fg-muted">{{
+                    JSON.stringify(item, null, 2)
+                  }}</pre>
+                </div>
               </div>
             </div>
-          </div>
-          <div v-if="remainingCount > 0" class="px-3 sm:px-4 py-2.5 text-center bg-surface">
-            <Button
-              data-testid="system-logs-show-more"
-              size="sm"
-              type="button"
-              variant="secondary"
-              @click="visibleLimit += INITIAL_VISIBLE_LIMIT"
-            >
-              {{ t('logsCenter.system.showMore', { count: Math.min(remainingCount, INITIAL_VISIBLE_LIMIT) }) }}
-            </Button>
+            <div v-if="remainingCount > 0" class="px-3 sm:px-4 py-2.5 text-center bg-surface">
+              <Button
+                data-testid="system-logs-show-more"
+                size="sm"
+                type="button"
+                variant="secondary"
+                @click="visibleLimit += INITIAL_VISIBLE_LIMIT"
+              >
+                {{ t('logsCenter.system.showMore', { count: Math.min(remainingCount, INITIAL_VISIBLE_LIMIT) }) }}
+              </Button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </template>
   </div>
 </template>

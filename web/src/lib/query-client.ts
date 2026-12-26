@@ -22,12 +22,42 @@ export interface AnalyticsEventsFilter extends AnalyticsFilter {
   pageSize?: number;
 }
 
+export interface ManualNodesPageQueryKeyParams {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  tags?: string[];
+  protocol?: string;
+  country?: string;
+  network?: string;
+}
+
 export const QUERY_KEYS = {
   appData: ['app', 'data'] as const,
   settings: ['app', 'settings'] as const,
   ruleTemplates: ['app', 'ruleTemplates'] as const,
   publicProfiles: ['public', 'profiles'] as const,
   profileShares: (profileId: string) => ['app', 'profileShares', profileId] as const,
+  manualNodesRoot: ['app', 'manualNodes'] as const,
+  manualNodesPage: (params: ManualNodesPageQueryKeyParams = {}) =>
+    [
+      'app',
+      'manualNodes',
+      params.page ?? 1,
+      params.pageSize ?? 24,
+      (params.q || '').trim(),
+      [...(params.tags || [])].join(','),
+      (params.protocol || '').trim().toLowerCase(),
+      (params.country || '').trim().toUpperCase(),
+      (params.network || '').trim().toLowerCase(),
+    ] as const,
+  members: ['app', 'members'] as const,
+  logsRoot: ['app', 'logs'] as const,
+  logsSystem: ['app', 'logs', 'system'] as const,
+  logsWorkers: ['app', 'logs', 'workers'] as const,
+  logsWorkerDetail: (workerId: string) => ['app', 'logs', 'worker', workerId] as const,
+  logsAudit: ['app', 'logs', 'audit'] as const,
+  logsErrors: ['app', 'logs', 'errors'] as const,
   analyticsRoot: ['app', 'analytics'] as const,
   analyticsSummary: (filter: AnalyticsFilter = {}) =>
     [
@@ -73,6 +103,7 @@ export const QUERY_KEYS = {
   r2RemoteFiles: ['app', 'r2', 'remoteFiles'] as const,
   agentConfig: ['app', 'agent', 'config'] as const,
   agentProbeCores: ['app', 'agent', 'probeCores'] as const,
+  agentDomainsCerts: ['app', 'agent', 'domainsCerts'] as const,
 };
 
 export function createAppQueryClient(): QueryClient {

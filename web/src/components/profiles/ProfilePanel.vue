@@ -1,15 +1,19 @@
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import type { ProfileConfig } from '@/core/types.js';
-import { Loader2, Plus } from '@lucide/vue';
+import { Plus } from '@lucide/vue';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import BulkOperationsBar from '@/components/shared/BulkOperationsBar.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import PanelHeaderCard from '@/components/shared/PanelHeaderCard.vue';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu/index.js';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import SortingBanner from '@/components/shared/SortingBanner.vue';
 import TagFilterBar from '@/components/shared/TagFilterBar.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
+import TabSkeleton from '@/components/ui/TabSkeleton.vue';
+import { Badge } from '@/components/ui/badge/index.js';
+import { Button } from '@/components/ui/button/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
 import { useSelectionMode } from '@/composables/useSelectionMode.js';
@@ -235,228 +239,213 @@ const draggableProfiles = computed({
 
 <template>
   <div>
-    <div class="list-item-animation mb-4" style="--delay-index: 0">
-      <div class="bezel-card min-w-0">
-        <div class="bezel-card-inner p-3.5 sm:p-4">
-          <div class="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-3 shrink-0">
-                <h2 class="text-lg font-semibold text-fg">
-                  {{ t('profiles.title') }}
-                </h2>
-                <span
-                  class="rounded-sm border border-line bg-transparent px-2 py-0.5 text-xs font-mono font-medium text-fg-muted"
-                  >{{ profiles.length }}</span
+    <TabSkeleton
+      v-if="profiles.length === 0 && dataStore.isLoading"
+      :columns="2"
+      :filter-rows="1"
+      :label="t('common.loading')"
+      data-testid="profile-panel-initial-loading"
+      variant="cards"
+    />
+
+    <template v-else>
+      <div class="list-item-animation mb-4" style="--delay-index: 0">
+        <PanelHeaderCard :subtitle="t('profiles.subtitle')" :title="t('profiles.title')">
+          <template #meta>
+            <Badge class="px-2 font-mono" size="sm" variant="default">
+              {{ profiles.length }}
+            </Badge>
+          </template>
+
+          <template #actions>
+            <Button class="shrink-0" size="sm" type="button" variant="default" @click="handleAdd">
+              <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
+              {{ t('actions.add') }}
+            </Button>
+            <MoreActionsMenu menu-width-class="w-44">
+              <template #menu>
+                <DropdownMenuItem
+                  :class="isSelectionMode ? 'font-semibold' : ''"
+                  data-testid="profile-bulk-actions-toggle"
+                  @select="toggleSelectionMode()"
                 >
+                  {{ isSelectionMode ? t('actions.exitBatch') : t('actions.bulkActions') }}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  :disabled="profiles.length === 0"
+                  data-testid="export-profiles-btn"
+                  @select="openExportModal()"
+                >
+                  {{ t('resourceExport.profileTitle') }}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  :disabled="profiles.length === 0"
+                  data-testid="batch-rename-profiles-btn"
+                  @select="openBatchRenameModal()"
+                >
+                  {{ t('actions.batchRename') }}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem @select="handleToggleSort()">
+                  {{ isSorting ? t('actions.finishSort') : t('actions.manualSort') }}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  v-if="availableTags.length > 0"
+                  data-testid="manage-profile-tags"
+                  @select="emit('manage-tags')"
+                >
+                  {{ t('actions.manageTags') }}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  :disabled="dataStore.isRefreshing"
+                  data-testid="sync-profiles-btn"
+                  @select="handleRefreshData()"
+                >
+                  {{ t('actions.syncData') }}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" @select="handleDeleteAll()">
+                  {{ t('actions.clearAll') }}
+                </DropdownMenuItem>
+              </template>
+            </MoreActionsMenu>
+          </template>
+
+          <template #tray>
+            <div
+              v-if="searchable || availableTags.length > 0 || currentTagFilters.length > 0"
+              class="bezel-card-filter-tray"
+            >
+              <SearchInput
+                v-if="searchable"
+                v-model="searchModel"
+                :aria-label="t('profiles.searchPlaceholder')"
+                :clear-label="t('actions.clearSearch')"
+                :count-text="`${visibleCount}/${profiles.length}`"
+                :disabled="isSorting"
+                :placeholder="t('profiles.listSearchPlaceholder')"
+                input-test-id="profile-search"
+              />
+
+              <div v-if="availableTags.length > 0 || currentTagFilters.length > 0">
+                <TagFilterBar
+                  :active-filters="currentTagFilters"
+                  :tags="availableTags"
+                  test-id-prefix="profile-tag"
+                  @update:active-filters="setTagFilters"
+                />
               </div>
-              <p :title="t('profiles.subtitle')" class="mt-1 truncate text-xs text-fg-muted">
-                {{ t('profiles.subtitle') }}
-              </p>
             </div>
-            <div class="flex items-center justify-end gap-2 sm:w-auto shrink-0">
-              <button
-                class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-md border border-transparent bg-accent text-xs font-semibold text-accent-fg transition-opacity hover:opacity-90 shadow-none cursor-pointer"
-                @click="handleAdd"
-              >
-                <Plus class="h-3.5 w-3.5 shrink-0" stroke-width="2" />
-                {{ t('actions.add') }}
-              </button>
-              <MoreActionsMenu menu-width-class="w-44">
-                <template #menu>
-                  <DropdownMenuItem
-                    :class="isSelectionMode ? 'font-semibold' : ''"
-                    data-testid="profile-bulk-actions-toggle"
-                    @select="toggleSelectionMode()"
-                  >
-                    {{ isSelectionMode ? t('actions.exitBatch') : t('actions.bulkActions') }}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    :disabled="profiles.length === 0"
-                    data-testid="export-profiles-btn"
-                    @select="openExportModal()"
-                  >
-                    {{ t('resourceExport.profileTitle') }}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    :disabled="profiles.length === 0"
-                    data-testid="batch-rename-profiles-btn"
-                    @select="openBatchRenameModal()"
-                  >
-                    {{ t('actions.batchRename') }}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem @select="handleToggleSort()">
-                    {{ isSorting ? t('actions.finishSort') : t('actions.manualSort') }}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    v-if="availableTags.length > 0"
-                    data-testid="manage-profile-tags"
-                    @select="emit('manage-tags')"
-                  >
-                    {{ t('actions.manageTags') }}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    :disabled="dataStore.isRefreshing"
-                    data-testid="sync-profiles-btn"
-                    @select="handleRefreshData()"
-                  >
-                    {{ t('actions.syncData') }}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" @select="handleDeleteAll()">
-                    {{ t('actions.clearAll') }}
-                  </DropdownMenuItem>
-                </template>
-              </MoreActionsMenu>
-            </div>
-          </div>
+          </template>
+        </PanelHeaderCard>
+      </div>
+      <BulkOperationsBar
+        :is-all-selected="isAllSelected"
+        :is-selection-mode="isSelectionMode"
+        :selected-count="selectedCount"
+        @exit="clearSelection"
+        @toggle-select-all="toggleSelectAll"
+        @batch-tag="handleBatchTag"
+        @batch-rename="openBatchRenameModal('selected')"
+        @batch-export="openExportModal('selected')"
+        @batch-delete="handleBatchDelete"
+      />
+      <div v-if="profiles.length > 0" ref="listStartRef" :class="{ 'pb-48': isSelectionMode }">
+        <SortingBanner
+          v-if="isSorting"
+          :hint="t('profiles.sortingHint')"
+          banner-test-id="profile-sorting-banner"
+          button-test-id="profile-finish-sort"
+          @finish="handleToggleSort"
+        />
+        <div v-if="isSorting" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <draggable
+            v-model="draggableProfiles"
+            animation="300"
+            class="contents"
+            ghost-class="opacity-50"
+            item-key="id"
+            tag="div"
+          >
+            <template #item="{ element: profile }">
+              <div class="cursor-move rounded-md border border-dashed border-sky-500/40 p-0.5">
+                <ProfileCard :is-sorting="isSorting" :profile="profile" class="pointer-events-none select-none" />
+              </div>
+            </template>
+          </draggable>
         </div>
-
-        <div
-          v-if="searchable || availableTags.length > 0 || currentTagFilters.length > 0"
-          class="bezel-card-filter-tray"
-        >
-          <SearchInput
-            v-if="searchable"
-            v-model="searchModel"
-            :aria-label="t('profiles.searchPlaceholder')"
-            :clear-label="t('actions.clearSearch')"
-            :count-text="`${visibleCount}/${profiles.length}`"
-            :disabled="isSorting"
-            :placeholder="t('profiles.listSearchPlaceholder')"
-            input-test-id="profile-search"
-          />
-
-          <div v-if="availableTags.length > 0 || currentTagFilters.length > 0">
-            <TagFilterBar
-              :active-filters="currentTagFilters"
-              :tags="availableTags"
-              test-id-prefix="profile-tag"
-              @update:active-filters="setTagFilters"
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div
+            v-for="(profile, index) in displayProfiles"
+            :key="profile.id"
+            :style="{ '--delay-index': index + 1 }"
+            class="list-item-animation"
+          >
+            <ProfileCard
+              :is-highlighted="highlightedProfileId === profile.id"
+              :is-selected="selectedProfileIds.has(profile.id)"
+              :is-selection-mode="isSelectionMode"
+              :is-sorting="isSorting"
+              :profile="profile"
+              @change="handleToggle($event)"
+              @delete="handleDelete(profile.id)"
+              @edit="handleEdit(profile.id)"
+              @preview="handlePreview(profile.id)"
+              @simulate="emit('simulate', profile.id)"
+              @qrcode="handleQRCode(profile.id)"
+              @toggle-select="toggleProfileSelection(profile.id)"
+              @view-logs="emit('viewLogs', profile.id)"
+              @open-copy="handleOpenCopy(profile.id)"
+              @manage-shares="emit('manageShares', profile.id)"
+              @filter-tag="toggleTag"
             />
           </div>
         </div>
+        <div v-if="!isSorting && displayProfiles.length === 0" class="bezel-card">
+          <div class="bezel-card-inner py-2">
+            <EmptyState :title="t('profiles.noSearchResults')" icon="search">
+              <Button v-if="searchQuery" size="sm" type="button" variant="secondary" @click="searchModel = ''">
+                {{ t('actions.clearSearch') }}
+              </Button>
+              <Button
+                v-if="currentTagFilters.length > 0"
+                size="sm"
+                type="button"
+                variant="secondary"
+                @click="setTagFilters([])"
+              >
+                {{ t('tags.clearFilter') }}
+              </Button>
+            </EmptyState>
+          </div>
+        </div>
+        <PanelPagination
+          v-if="!isSorting && displayProfiles.length > 0"
+          :current-page="currentPage"
+          :items-per-page="itemsPerPage"
+          :show-items-per-page="true"
+          :show-total-items="true"
+          :total-items="visibleCount"
+          :total-pages="totalPages"
+          variant="panel"
+          @change-page="handleChangePage"
+          @update:items-per-page="emit('update:itemsPerPage', $event)"
+        />
       </div>
-    </div>
-    <BulkOperationsBar
-      :is-all-selected="isAllSelected"
-      :is-selection-mode="isSelectionMode"
-      :selected-count="selectedCount"
-      @exit="clearSelection"
-      @toggle-select-all="toggleSelectAll"
-      @batch-tag="handleBatchTag"
-      @batch-rename="openBatchRenameModal('selected')"
-      @batch-export="openExportModal('selected')"
-      @batch-delete="handleBatchDelete"
-    />
-    <div v-if="profiles.length > 0" ref="listStartRef" :class="{ 'pb-48': isSelectionMode }">
-      <SortingBanner
-        v-if="isSorting"
-        :hint="t('profiles.sortingHint')"
-        banner-test-id="profile-sorting-banner"
-        button-test-id="profile-finish-sort"
-        @finish="handleToggleSort"
-      />
-      <div v-if="isSorting" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <draggable
-          v-model="draggableProfiles"
-          animation="300"
-          class="contents"
-          ghost-class="opacity-50"
-          item-key="id"
-          tag="div"
-        >
-          <template #item="{ element: profile }">
-            <div class="cursor-move rounded-md border border-dashed border-sky-500/40 p-0.5">
-              <ProfileCard :is-sorting="isSorting" :profile="profile" class="pointer-events-none select-none" />
-            </div>
-          </template>
-        </draggable>
-      </div>
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div
-          v-for="(profile, index) in displayProfiles"
-          :key="profile.id"
-          :style="{ '--delay-index': index + 1 }"
-          class="list-item-animation"
-        >
-          <ProfileCard
-            :is-highlighted="highlightedProfileId === profile.id"
-            :is-selected="selectedProfileIds.has(profile.id)"
-            :is-selection-mode="isSelectionMode"
-            :is-sorting="isSorting"
-            :profile="profile"
-            @change="handleToggle($event)"
-            @delete="handleDelete(profile.id)"
-            @edit="handleEdit(profile.id)"
-            @preview="handlePreview(profile.id)"
-            @simulate="emit('simulate', profile.id)"
-            @qrcode="handleQRCode(profile.id)"
-            @toggle-select="toggleProfileSelection(profile.id)"
-            @view-logs="emit('viewLogs', profile.id)"
-            @open-copy="handleOpenCopy(profile.id)"
-            @manage-shares="emit('manageShares', profile.id)"
-            @filter-tag="toggleTag"
+      <div v-if="profiles.length === 0" class="bezel-card">
+        <div class="bezel-card-inner py-2">
+          <EmptyState
+            :description="t('profiles.emptyDesc')"
+            :primary-action-label="t('profiles.createFirst')"
+            :title="t('profiles.empty')"
+            :total-count="0"
+            icon="folder"
+            @primary-action="handleAdd"
+            @refresh="dataStore.fetchData(true)"
           />
         </div>
       </div>
-      <div v-if="!isSorting && displayProfiles.length === 0" class="bezel-card">
-        <div class="bezel-card-inner px-6 py-12 text-center">
-          <p class="text-sm font-medium text-fg">
-            {{ t('profiles.noSearchResults') }}
-          </p>
-          <div class="mt-3 flex items-center justify-center gap-2">
-            <button
-              v-if="searchQuery"
-              class="h-8 inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
-              type="button"
-              @click="searchModel = ''"
-            >
-              {{ t('actions.clearSearch') }}
-            </button>
-            <button
-              v-if="currentTagFilters.length > 0"
-              class="inline-flex items-center justify-center rounded-md border border-line-strong bg-elevated-card px-3 py-1.5 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-hover hover:text-fg cursor-pointer"
-              type="button"
-              @click="setTagFilters([])"
-            >
-              {{ t('tags.clearFilter') }}
-            </button>
-          </div>
-        </div>
-      </div>
-      <PanelPagination
-        v-if="!isSorting && displayProfiles.length > 0"
-        :current-page="currentPage"
-        :items-per-page="itemsPerPage"
-        :show-items-per-page="true"
-        :show-total-items="true"
-        :total-items="visibleCount"
-        :total-pages="totalPages"
-        variant="panel"
-        @change-page="handleChangePage"
-        @update:items-per-page="emit('update:itemsPerPage', $event)"
-      />
-    </div>
-    <div v-else-if="dataStore.isLoading" class="bezel-card" data-testid="profile-panel-initial-loading">
-      <div class="bezel-card-inner px-6 py-12 text-center text-xs text-fg-muted">
-        <Loader2 class="mx-auto mb-2 h-5 w-5 animate-spin text-fg-muted" />
-        <span>{{ t('common.loading') }}</span>
-      </div>
-    </div>
-    <div v-else class="bezel-card">
-      <div class="bezel-card-inner py-2">
-        <EmptyState
-          :description="t('profiles.emptyDesc')"
-          :primary-action-label="t('profiles.createFirst')"
-          :title="t('profiles.empty')"
-          :total-count="0"
-          icon="folder"
-          @primary-action="handleAdd"
-          @refresh="dataStore.fetchData(true)"
-        />
-      </div>
-    </div>
+    </template>
 
     <ResourceBatchRenameModal
       v-if="lazyModals.batchRename"

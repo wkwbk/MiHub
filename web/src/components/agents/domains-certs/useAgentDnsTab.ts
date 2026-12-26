@@ -114,21 +114,28 @@ export function useAgentDnsTab(ctx: UseAgentDnsTabContext) {
     }
   }
 
-  async function loadRecords(zoneId: string, seq?: number) {
+  async function loadRecords(zoneId: string, seq?: number, opts: { silent?: boolean } = {}) {
     const targetSeq = typeof seq === 'number' ? seq : getLoadSeq();
     const reqSeq = ++recordsLoadSeq;
     const providerId = activeProviderId.value;
     if (!zoneId || !hasDnsProviders.value) {
-      if (targetSeq === getLoadSeq() && reqSeq === recordsLoadSeq && !isUnmounted() && selectedZoneId.value === zoneId) {
+      if (
+        targetSeq === getLoadSeq() &&
+        reqSeq === recordsLoadSeq &&
+        !isUnmounted() &&
+        selectedZoneId.value === zoneId
+      ) {
         records.value = [];
         clearDnsSelection();
       }
-      if (targetSeq === getLoadSeq() && reqSeq === recordsLoadSeq && !isUnmounted()) {
+      if (targetSeq === getLoadSeq() && reqSeq === recordsLoadSeq && !isUnmounted() && !opts.silent) {
         loadingRecords.value = false;
       }
       return;
     }
-    loadingRecords.value = true;
+    if (!opts.silent) {
+      loadingRecords.value = true;
+    }
     try {
       const res = await fetchAgentCloudflareDns<{ success: boolean; records?: DnsRecord[]; error?: string }>(
         zoneId,
@@ -147,6 +154,7 @@ export function useAgentDnsTab(ctx: UseAgentDnsTabContext) {
       pruneDnsSelection();
     } catch (err) {
       if (
+        !opts.silent &&
         targetSeq === getLoadSeq() &&
         reqSeq === recordsLoadSeq &&
         !isUnmounted() &&
@@ -156,13 +164,13 @@ export function useAgentDnsTab(ctx: UseAgentDnsTabContext) {
         emit('flash', err instanceof Error ? err.message : String(err), true);
       }
     } finally {
-      if (targetSeq === getLoadSeq() && reqSeq === recordsLoadSeq && !isUnmounted()) {
+      if (targetSeq === getLoadSeq() && reqSeq === recordsLoadSeq && !isUnmounted() && !opts.silent) {
         loadingRecords.value = false;
       }
     }
   }
 
-  async function loadZones(seq?: number, preferredZoneId?: string) {
+  async function loadZones(seq?: number, preferredZoneId?: string, opts: { silent?: boolean } = {}) {
     const targetSeq = typeof seq === 'number' ? seq : getLoadSeq();
     if (!hasDnsProviders.value) {
       if (targetSeq === getLoadSeq() && !isUnmounted()) {
@@ -172,7 +180,9 @@ export function useAgentDnsTab(ctx: UseAgentDnsTabContext) {
       return;
     }
     const providerId = activeProviderId.value;
-    loadingZones.value = true;
+    if (!opts.silent) {
+      loadingZones.value = true;
+    }
     try {
       const res = await fetchAgentDnsZones<{ success: boolean; zones?: DnsZone[]; error?: string }>(providerId);
       if (targetSeq !== getLoadSeq() || isUnmounted() || providerId !== activeProviderId.value) return;
@@ -183,16 +193,16 @@ export function useAgentDnsTab(ctx: UseAgentDnsTabContext) {
         selectedZoneId.value = zones.value[0].id;
       }
       if (selectedZoneId.value) {
-        await loadRecords(selectedZoneId.value, targetSeq);
+        await loadRecords(selectedZoneId.value, targetSeq, opts);
       } else {
         records.value = [];
       }
     } catch (err) {
-      if (targetSeq === getLoadSeq() && !isUnmounted() && providerId === activeProviderId.value) {
+      if (!opts.silent && targetSeq === getLoadSeq() && !isUnmounted() && providerId === activeProviderId.value) {
         emit('flash', err instanceof Error ? err.message : String(err), true);
       }
     } finally {
-      if (targetSeq === getLoadSeq() && !isUnmounted()) {
+      if (targetSeq === getLoadSeq() && !isUnmounted() && !opts.silent) {
         loadingZones.value = false;
       }
     }
@@ -378,7 +388,9 @@ export function useAgentDnsTab(ctx: UseAgentDnsTabContext) {
       emit(
         'flash',
         t(
-          nextProxied ? 'agents.modals.cloudflare.batchProxyOnSuccess' : 'agents.modals.cloudflare.batchProxyOffSuccess',
+          nextProxied
+            ? 'agents.modals.cloudflare.batchProxyOnSuccess'
+            : 'agents.modals.cloudflare.batchProxyOffSuccess',
           {
             count: targets.length,
             skipped: skippedSuffix,

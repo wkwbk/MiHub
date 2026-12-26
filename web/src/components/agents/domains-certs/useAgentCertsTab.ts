@@ -139,21 +139,25 @@ export function useAgentCertsTab(ctx: UseAgentCertsTabContext) {
     certs.value = [];
   }
 
-  async function loadMasterCerts(seq?: number) {
+  async function loadMasterCerts(seq?: number, opts: { silent?: boolean } = {}) {
     const targetSeq = typeof seq === 'number' ? seq : getLoadSeq();
-    loadingCerts.value = true;
+    if (!opts.silent) {
+      loadingCerts.value = true;
+    }
     try {
       const res = await fetchAgentCerts<{ success: boolean; certs?: ManagedCertInfo[] }>();
       if (targetSeq !== getLoadSeq() || isUnmounted()) return;
       certs.value = Array.isArray(res.certs) ? res.certs : [];
     } catch (err) {
-      if (targetSeq === getLoadSeq() && !isUnmounted()) {
+      if (!opts.silent && targetSeq === getLoadSeq() && !isUnmounted()) {
         emit('flash', err instanceof Error ? err.message : String(err), true);
       }
     } finally {
       if (targetSeq === getLoadSeq() && !isUnmounted()) {
         certsLoaded.value = true;
-        loadingCerts.value = false;
+        if (!opts.silent) {
+          loadingCerts.value = false;
+        }
       }
     }
   }

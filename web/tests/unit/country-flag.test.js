@@ -103,4 +103,12 @@ describe('country flag emoji & polyfill font setup', () => {
     expect(css).toMatch(/--font-body:\s*'Twemoji Country Flags',/);
     expect(css).toMatch(/--font-mono:\s*'Twemoji Country Flags',/);
   });
+
+  it('registers and warms up Twemoji Country Flags synchronously in main.ts without dynamic import waterfall', () => {
+    const mainTs = readFileSync(resolve(process.cwd(), 'src/main.ts'), 'utf8');
+    expect(mainTs).toMatch(/import\s+\{\s*polyfillCountryFlagEmojis\s*\}\s+from\s+'country-flag-emoji-polyfill'/);
+    expect(mainTs).toMatch(/import\s+\w+\s+from\s+'country-flag-emoji-polyfill\/dist\/TwemojiCountryFlags\.woff2'/);
+    expect(mainTs).not.toMatch(/import\(\s*'country-flag-emoji-polyfill'/);
+    expect(mainTs).toMatch(/document\.fonts\??\.load\([\s\S]*Twemoji Country Flags/);
+  });
 });

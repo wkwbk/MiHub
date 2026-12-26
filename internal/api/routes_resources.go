@@ -44,9 +44,20 @@ func (rt *Router) withProfile(h func(w http.ResponseWriter, r *http.Request, pro
 }
 
 func (rt *Router) registerResourceCRUDRoutes(mux *http.ServeMux, authSvc *auth.Service, cfg resourceConfig) {
-	mux.HandleFunc(cfg.basePath, RequireAdmin(authSvc, allowMethod(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
-		rt.handleResourceCreate(w, r, cfg)
-	})))
+	mux.HandleFunc(cfg.basePath, RequireAdmin(authSvc, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			if cfg.kind == kindNode {
+				rt.handleNodesList(w, r)
+				return
+			}
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		case http.MethodPost:
+			rt.handleResourceCreate(w, r, cfg)
+		default:
+			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		}
+	}))
 	mux.HandleFunc(cfg.basePath+"/batch", RequireAdmin(authSvc, allowMethod(http.MethodPost, func(w http.ResponseWriter, r *http.Request) {
 		rt.handleResourceBatch(w, r, cfg)
 	})))
@@ -79,11 +90,18 @@ func (rt *Router) registerResourceCRUDRoutes(mux *http.ServeMux, authSvc *auth.S
 	}))
 	mux.HandleFunc(cfg.basePath+"/", RequireAdmin(authSvc, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == cfg.basePath+"/" {
-			if r.Method == http.MethodPost {
+			switch r.Method {
+			case http.MethodGet:
+				if cfg.kind == kindNode {
+					rt.handleNodesList(w, r)
+					return
+				}
+				writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+			case http.MethodPost:
 				rt.handleResourceCreate(w, r, cfg)
-				return
+			default:
+				writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 			}
-			writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 			return
 		}
 		if r.Method != http.MethodPost && r.Method != http.MethodPatch && r.Method != http.MethodDelete {

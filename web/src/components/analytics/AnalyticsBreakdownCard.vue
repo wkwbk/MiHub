@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
-import { Maximize2, Search, X } from '@lucide/vue';
+import { Maximize2 } from '@lucide/vue';
 import {
   Dialog,
   DialogBody,
@@ -10,7 +10,7 @@ import {
   DialogSubheader,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
-import { Input } from '@/components/ui/input/index.js';
+import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import type { AnalyticsDimItem } from '@/queries/useAnalyticsQueries.js';
 import { useI18n } from '@/i18n/index.js';
@@ -238,25 +238,14 @@ function itemPercentage(count: number): string {
             </TabsList>
           </Tabs>
 
-          <div class="relative w-full sm:w-56 shrink-0">
-            <Search class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-fg-subtle" />
-            <Input
-              v-model="modalSearch"
-              :placeholder="t('analytics.searchDimPlaceholder')"
-              class="pl-8 pr-7"
-              data-testid="breakdown-modal-search"
-              size="sm"
-            />
-            <button
-              v-if="modalSearch"
-              :aria-label="t('actions.clearSearch')"
-              class="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg cursor-pointer"
-              type="button"
-              @click="modalSearch = ''"
-            >
-              <X class="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <SearchInput
+            v-model="modalSearch"
+            :clear-label="t('actions.clearSearch')"
+            :placeholder="t('analytics.searchDimPlaceholder')"
+            class="w-full sm:w-56 shrink-0"
+            input-test-id="breakdown-modal-search"
+            size="sm"
+          />
         </DialogSubheader>
 
         <DialogBody viewport-class="max-h-[55vh]">
