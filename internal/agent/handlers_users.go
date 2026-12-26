@@ -157,11 +157,8 @@ func (s *MasterServer) affectedWorkersForInboundsLocked(lists ...[]string) map[s
 
 func (s *MasterServer) bumpWorkersLocked(workerIDs map[string]struct{}, nowMs int64) {
 	for wkID := range workerIDs {
-		s.state.Versions[wkID]++
+		s.invalidateWorkerConfigLocked(wkID)
 		s.activeSnapshot[wkID] = s.workerActiveSignatureLocked(wkID, nowMs)
-	}
-	if len(workerIDs) > 0 {
-		s.markDirtyTablesLocked(tableWorkerState)
 	}
 }
 

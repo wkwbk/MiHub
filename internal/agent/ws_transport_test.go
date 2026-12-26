@@ -57,12 +57,12 @@ func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
 		ID:             "wk-pull",
 		Name:           "Pull-Node",
-		PublicHost:     "198.51.100.10",
-		OS:             "linux",
-		Arch:           "amd64",
-		Version:        "1.0.0",
-		AppliedVersion: 0,
-		Cores:          map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true}},
+		PublicHost:  "198.51.100.10",
+		OS:          "linux",
+		Arch:        "amd64",
+		Version:     "1.0.0",
+		AppliedHash: "",
+		Cores:       map[string]protocol.CoreRuntimeStatus{"xray": {Installed: true}},
 	}); err != nil {
 		t.Fatalf("write register: %v", err)
 	}
@@ -73,27 +73,30 @@ func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 	}
 	var regAck protocol.WorkerRegisterAck
 	_ = json.Unmarshal(env.Payload, &regAck)
-	if !regAck.OK || regAck.WorkerID != "wk-pull" || regAck.ConfigVersion != 1 {
+	if !regAck.OK || regAck.WorkerID != "wk-pull" || regAck.ConfigHash == "" {
 		t.Fatalf("unexpected register_ack: %+v", regAck)
 	}
 
-	// Expect immediate initial config_push (v1) on connect since AppliedVersion=0 < 1.
+	// Expect immediate initial config_push on connect since AppliedHash="" != desiredHash.
 	env, err = protocol.ReadWSMessage(ctx, conn)
 	if err != nil || env.Type != protocol.WSMsgConfigPush {
 		t.Fatalf("expected initial config_push, got %+v err=%v", env, err)
 	}
 	var initPush protocol.WorkerConfigPush
 	_ = json.Unmarshal(env.Payload, &initPush)
+	if initPush.ConfigHash != regAck.ConfigHash {
+		t.Fatalf("expected initPush hash %q == regAck %q", initPush.ConfigHash, regAck.ConfigHash)
+	}
 	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
-		ID:             "wk-pull",
-		ConfigVersion:  initPush.ConfigVersion,
-		AppliedVersion: initPush.ConfigVersion,
-		OK:             true,
+		ID:          "wk-pull",
+		ConfigHash:  initPush.ConfigHash,
+		AppliedHash: initPush.ConfigHash,
+		OK:          true,
 	}); err != nil {
 		t.Fatalf("write init config_ack: %v", err)
 	}
 
-	// 3. Create inbound then enabled user via panel API -> Master pushes config_push immediately (<1s) without polling.
+	// 3. Create inbound + bind enabled user via panel API -> Master pushes config_push immediately (<1s) without polling.
 	ibBody, _ := json.Marshal(protocol.UpsertInboundRequest{
 		WorkerID: "wk-pull",
 		Remark:   "Pull-VLESS",
@@ -104,23 +107,6 @@ func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 	panelMux.ServeHTTP(ibRec, httptest.NewRequest(http.MethodPost, "/api/v1/inbounds", bytes.NewReader(ibBody)))
 	if ibRec.Code != http.StatusCreated {
 		t.Fatalf("create inbound failed: %d %s", ibRec.Code, ibRec.Body.String())
-	}
-	ibPushEnv, err := protocol.ReadWSMessage(ctx, conn)
-	if err != nil || ibPushEnv.Type != protocol.WSMsgConfigPush {
-		t.Fatalf("expected config_push on inbound create, got %+v err=%v", ibPushEnv, err)
-	}
-	var pushInbound protocol.WorkerConfigPush
-	_ = json.Unmarshal(ibPushEnv.Payload, &pushInbound)
-	if pushInbound.ConfigVersion < 2 || pushInbound.XrayConfig == "" {
-		t.Fatalf("unexpected inbound pushed config: v%d %s", pushInbound.ConfigVersion, pushInbound.XrayConfig)
-	}
-	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
-		ID:             "wk-pull",
-		ConfigVersion:  pushInbound.ConfigVersion,
-		AppliedVersion: pushInbound.ConfigVersion,
-		OK:             true,
-	}); err != nil {
-		t.Fatalf("write config_ack after inbound create: %v", err)
 	}
 
 	en := true
@@ -133,20 +119,47 @@ func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 	}
 	testBindUsersToAllInbounds(t, srv, pullUsr.ID)
 
+	ibPushEnv, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || ibPushEnv.Type != protocol.WSMsgConfigPush {
+		t.Fatalf("expected config_push on active inbound+user bind, got %+v err=%v", ibPushEnv, err)
+	}
+	var pushInbound protocol.WorkerConfigPush
+	_ = json.Unmarshal(ibPushEnv.Payload, &pushInbound)
+	if pushInbound.ConfigHash == "" || pushInbound.ConfigHash == initPush.ConfigHash || !strings.Contains(pushInbound.XrayConfig, `"port": 14443`) {
+		t.Fatalf("unexpected inbound pushed config: hash=%q %s", pushInbound.ConfigHash, pushInbound.XrayConfig)
+	}
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
+		ID:          "wk-pull",
+		ConfigHash:  pushInbound.ConfigHash,
+		AppliedHash: pushInbound.ConfigHash,
+		OK:          true,
+	}); err != nil {
+		t.Fatalf("write config_ack after inbound+user bind: %v", err)
+	}
+
+	pullUsr2, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:  "pull-bob@example.com",
+		Enable: &en,
+	})
+	if err != nil {
+		t.Fatalf("create user 2 failed: %v", err)
+	}
+	testBindUsersToAllInbounds(t, srv, pullUsr.ID, pullUsr2.ID)
+
 	pushEnv, err := protocol.ReadWSMessage(ctx, conn)
 	if err != nil || pushEnv.Type != protocol.WSMsgConfigPush {
-		t.Fatalf("expected instant config_push after user create, got %+v err=%v", pushEnv, err)
+		t.Fatalf("expected instant config_push after user 2 create, got %+v err=%v", pushEnv, err)
 	}
 	var push2 protocol.WorkerConfigPush
 	_ = json.Unmarshal(pushEnv.Payload, &push2)
-	if push2.ConfigVersion < 3 || !strings.Contains(push2.XrayConfig, `"port": 14443`) {
-		t.Fatalf("unexpected pushed config: v%d %s", push2.ConfigVersion, push2.XrayConfig)
+	if push2.ConfigHash == "" || push2.ConfigHash == pushInbound.ConfigHash || !strings.Contains(push2.XrayConfig, pullUsr2.EffectiveTelemetryKey()) {
+		t.Fatalf("unexpected pushed config: hash=%q %s", push2.ConfigHash, push2.XrayConfig)
 	}
 	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
-		ID:             "wk-pull",
-		ConfigVersion:  push2.ConfigVersion,
-		AppliedVersion: push2.ConfigVersion,
-		OK:             true,
+		ID:          "wk-pull",
+		ConfigHash:  push2.ConfigHash,
+		AppliedHash: push2.ConfigHash,
+		OK:          true,
 	}); err != nil {
 		t.Fatalf("write config_ack v2: %v", err)
 	}
@@ -176,7 +189,7 @@ func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 		t.Fatalf("write command_result: %v", err)
 	}
 
-	// Verify /api/v1/workers shows online, wsConnected, appliedVersion, and command result.
+	// Verify /api/v1/workers shows online, wsConnected, appliedHash, and command result.
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		listRec := httptest.NewRecorder()
@@ -188,7 +201,9 @@ func TestPullWorkerWSRealtimePushLifecycle(t *testing.T) {
 		if len(listPayload.Workers) == 1 &&
 			listPayload.Workers[0].Online &&
 			listPayload.Workers[0].WSConnected &&
-			listPayload.Workers[0].AppliedVersion == push2.ConfigVersion &&
+			listPayload.Workers[0].AppliedHash == push2.ConfigHash &&
+			listPayload.Workers[0].ConfigSync != nil &&
+			listPayload.Workers[0].ConfigSync.State == protocol.ConfigSyncStateSynced &&
 			listPayload.Workers[0].LastCommandResult != nil &&
 			listPayload.Workers[0].LastCommandResult.Message == "xray restarted immediately" {
 			break
@@ -285,9 +300,9 @@ func newMockDialWorkerPeer(t *testing.T, wsPath, token string, useTLS bool) *moc
 				if json.Unmarshal(env.Payload, &push) == nil {
 					peer.receivedPush <- push
 					_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
-						ConfigVersion:  push.ConfigVersion,
-						AppliedVersion: push.ConfigVersion,
-						OK:             true,
+						ConfigHash:  push.ConfigHash,
+						AppliedHash: push.ConfigHash,
+						OK:          true,
 					})
 				}
 			case protocol.WSMsgCommand:
@@ -431,12 +446,14 @@ func TestDialWorkerWSEndToEndProxyTLSAndRestart(t *testing.T) {
 		t.Fatalf("POST /api/v1/workers failed: %d %s", createRec.Code, createRec.Body.String())
 	}
 
-	// Master dials immediately and pushes initial v1 config.
+	// Master dials immediately and pushes initial config.
+	var initDialHash string
 	select {
 	case p := <-peer1.receivedPush:
-		if p.ConfigVersion != 1 {
-			t.Fatalf("expected initial config push v1, got v%d", p.ConfigVersion)
+		if p.ConfigHash == "" {
+			t.Fatalf("expected non-empty initial configHash push")
 		}
+		initDialHash = p.ConfigHash
 	case <-time.After(4 * time.Second):
 		t.Fatalf("timed out waiting for Master Dial connection & initial config push")
 	}
@@ -459,7 +476,7 @@ func TestDialWorkerWSEndToEndProxyTLSAndRestart(t *testing.T) {
 			listPayload.Workers[0].ConnectionMode == "dial" &&
 			listPayload.Workers[0].Online &&
 			listPayload.Workers[0].WSConnected &&
-			listPayload.Workers[0].AppliedVersion == 1 {
+			listPayload.Workers[0].AppliedHash == initDialHash {
 			if strings.Contains(listRec.Body.String(), "edge-secret-tok") {
 				t.Fatalf("token must be redacted from /api/v1/workers")
 			}
@@ -471,7 +488,7 @@ func TestDialWorkerWSEndToEndProxyTLSAndRestart(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	// 2. Real-time inbound push + command + on-demand logs over Dial WS.
+	// 2. Real-time inbound+user push + command + on-demand logs over Dial WS.
 	ibBody, _ := json.Marshal(protocol.UpsertInboundRequest{
 		WorkerID: "dial-us-1",
 		Remark:   "US-Dial-VLESS",
@@ -483,14 +500,6 @@ func TestDialWorkerWSEndToEndProxyTLSAndRestart(t *testing.T) {
 	if ibRec.Code != http.StatusCreated {
 		t.Fatalf("create inbound failed: %d %s", ibRec.Code, ibRec.Body.String())
 	}
-	select {
-	case p := <-peer1.receivedPush:
-		if p.ConfigVersion < 2 || p.XrayConfig == "" {
-			t.Fatalf("unexpected inbound dial config push: %+v", p)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatalf("timed out waiting for inbound config_push over Dial WS")
-	}
 
 	enDial := true
 	dialUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
@@ -501,13 +510,33 @@ func TestDialWorkerWSEndToEndProxyTLSAndRestart(t *testing.T) {
 		t.Fatalf("create user failed: %v", err)
 	}
 	testBindUsersToAllInbounds(t, srv, dialUsr.ID)
+
+	var ibDialHash string
 	select {
 	case p := <-peer1.receivedPush:
-		if p.ConfigVersion < 3 || !strings.Contains(p.XrayConfig, `"port": 20443`) {
+		if p.ConfigHash == "" || p.ConfigHash == initDialHash || !strings.Contains(p.XrayConfig, `"port": 20443`) {
+			t.Fatalf("unexpected inbound dial config push: %+v", p)
+		}
+		ibDialHash = p.ConfigHash
+	case <-time.After(3 * time.Second):
+		t.Fatalf("timed out waiting for inbound+user config_push over Dial WS")
+	}
+
+	dialUsr2, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:  "dial-bob@example.com",
+		Enable: &enDial,
+	})
+	if err != nil {
+		t.Fatalf("create user 2 failed: %v", err)
+	}
+	testBindUsersToAllInbounds(t, srv, dialUsr.ID, dialUsr2.ID)
+	select {
+	case p := <-peer1.receivedPush:
+		if p.ConfigHash == "" || p.ConfigHash == ibDialHash || !strings.Contains(p.XrayConfig, dialUsr2.EffectiveTelemetryKey()) {
 			t.Fatalf("unexpected dial config push: %+v", p)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatalf("timed out waiting for user config_push over Dial WS")
+		t.Fatalf("timed out waiting for user 2 config_push over Dial WS")
 	}
 
 	cmdRec := httptest.NewRecorder()
@@ -784,29 +813,33 @@ func TestConfigSyncOrthogonalToLastErrorAndRetryCommand(t *testing.T) {
 	if err != nil || pushEnv.Type != protocol.WSMsgConfigPush {
 		t.Fatalf("expected config_push, got %+v err=%v", pushEnv, err)
 	}
+	var push protocol.WorkerConfigPush
+	if err := json.Unmarshal(pushEnv.Payload, &push); err != nil || push.ConfigHash == "" {
+		t.Fatalf("unmarshal config_push: %v hash=%q", err, push.ConfigHash)
+	}
 
 	retryingSync := &protocol.ConfigSyncStatus{
-		State:         protocol.ConfigSyncStateRetrying,
-		TargetVersion: 1,
-		Error:         "xray config validation timed out after 30s",
-		Attempt:       1,
+		State:      protocol.ConfigSyncStateRetrying,
+		TargetHash: push.ConfigHash,
+		Error:      "xray config validation timed out after 30s",
+		Attempt:    1,
 	}
 	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
-		ConfigVersion:  1,
-		AppliedVersion: 0,
-		ConfigSync:     retryingSync,
-		OK:             false,
-		Error:          retryingSync.Error,
+		ConfigHash:  push.ConfigHash,
+		AppliedHash: "",
+		ConfigSync:  retryingSync,
+		OK:          false,
+		Error:       retryingSync.Error,
 	}); err != nil {
 		t.Fatalf("write retrying config_ack: %v", err)
 	}
 
 	// Empty LastError heartbeat must NOT overwrite ConfigSync, and core LastError must remain orthogonal.
 	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
-		ID:             "wk-sync-ortho",
-		AppliedVersion: 0,
-		ConfigSync:     retryingSync,
-		LastError:      "core crashed",
+		ID:          "wk-sync-ortho",
+		AppliedHash: "",
+		ConfigSync:  retryingSync,
+		LastError:   "core crashed",
 	}); err != nil {
 		t.Fatalf("write telemetry: %v", err)
 	}
@@ -857,11 +890,11 @@ func TestConfigSyncOrthogonalToLastErrorAndRetryCommand(t *testing.T) {
 
 	// Successful config_ack updates ConfigSync to synced without clobbering core LastError.
 	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
-		ConfigVersion:  1,
-		AppliedVersion: 1,
+		ConfigHash:  push.ConfigHash,
+		AppliedHash: push.ConfigHash,
 		ConfigSync: &protocol.ConfigSyncStatus{
-			State:         protocol.ConfigSyncStateSynced,
-			TargetVersion: 1,
+			State:      protocol.ConfigSyncStateSynced,
+			TargetHash: push.ConfigHash,
 		},
 		OK: true,
 	}); err != nil {
@@ -872,22 +905,359 @@ func TestConfigSyncOrthogonalToLastErrorAndRetryCommand(t *testing.T) {
 		srv.mu.RLock()
 		wk := srv.state.Workers["wk-sync-ortho"]
 		var syncState protocol.ConfigSyncState
-		var applied int64
+		var applied string
 		var lastErr string
 		if wk != nil {
-			applied = wk.AppliedVersion
+			applied = wk.AppliedHash
 			lastErr = wk.LastError
 			if wk.ConfigSync != nil {
 				syncState = wk.ConfigSync.State
 			}
 		}
 		srv.mu.RUnlock()
-		if applied == 1 && syncState == protocol.ConfigSyncStateSynced && lastErr == "core crashed" {
+		if applied == push.ConfigHash && syncState == protocol.ConfigSyncStateSynced && lastErr == "core crashed" {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("expected synced ConfigSync and preserved LastError, got applied=%d state=%s lastErr=%q", applied, syncState, lastErr)
+			t.Fatalf("expected synced ConfigSync and preserved LastError, got applied=%q state=%s lastErr=%q", applied, syncState, lastErr)
 		}
 		time.Sleep(15 * time.Millisecond)
+	}
+}
+
+func TestSelfHealingReconcilesStaleAppliedHashOnConnect(t *testing.T) {
+	srv, err := NewMasterServer("heal-secret", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+
+	mux := http.NewServeMux()
+	srv.RegisterWorkerRoutes(mux)
+	workerHTTP := httptest.NewServer(mux)
+	defer workerHTTP.Close()
+
+	panelMux := http.NewServeMux()
+	srv.registerPanelHandlers(panelMux, nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	conn, _, err := dialTestWorkerWS(ctx, workerHTTP.URL, "heal-secret", "wk-heal")
+	if err != nil {
+		t.Fatalf("dial worker WS: %v", err)
+	}
+	defer conn.CloseNow()
+
+	// Worker reports a stale/mismatched appliedHash (the content-hash replacement for stuck v2/v2).
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID:          "wk-heal",
+		Name:        "HealNode",
+		PublicHost:  "198.51.100.31",
+		Version:     "1.7.4",
+		AppliedHash: "deadbeef00000000",
+	}); err != nil {
+		t.Fatalf("write register: %v", err)
+	}
+
+	regEnv, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || regEnv.Type != protocol.WSMsgRegisterAck {
+		t.Fatalf("expected register_ack, got %+v err=%v", regEnv, err)
+	}
+	var regAck protocol.WorkerRegisterAck
+	_ = json.Unmarshal(regEnv.Payload, &regAck)
+	if !regAck.OK || regAck.ConfigHash == "" || regAck.ConfigHash == "deadbeef00000000" {
+		t.Fatalf("unexpected register_ack: %+v", regAck)
+	}
+
+	// Master must immediately push desired config and report syncing before ACK.
+	pushEnv, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || pushEnv.Type != protocol.WSMsgConfigPush {
+		t.Fatalf("expected self-healing config_push, got %+v err=%v", pushEnv, err)
+	}
+	var push protocol.WorkerConfigPush
+	_ = json.Unmarshal(pushEnv.Payload, &push)
+	if push.ConfigHash != regAck.ConfigHash {
+		t.Fatalf("expected config_push hash %q == register_ack hash %q", push.ConfigHash, regAck.ConfigHash)
+	}
+
+	listBefore := httptest.NewRecorder()
+	panelMux.ServeHTTP(listBefore, httptest.NewRequest(http.MethodGet, "/api/v1/workers", nil))
+	var beforePayload struct {
+		Workers []protocol.WorkerInfo `json:"workers"`
+	}
+	_ = json.Unmarshal(listBefore.Body.Bytes(), &beforePayload)
+	if len(beforePayload.Workers) != 1 || beforePayload.Workers[0].ConfigSync == nil || beforePayload.Workers[0].ConfigSync.State != protocol.ConfigSyncStateSyncing || beforePayload.Workers[0].ConfigSync.TargetHash != regAck.ConfigHash {
+		t.Fatalf("expected syncing with targetHash=%q before ack, got %+v", regAck.ConfigHash, beforePayload.Workers)
+	}
+
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
+		ID:          "wk-heal",
+		ConfigHash:  push.ConfigHash,
+		AppliedHash: push.ConfigHash,
+		OK:          true,
+	}); err != nil {
+		t.Fatalf("write config_ack: %v", err)
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		listAfter := httptest.NewRecorder()
+		panelMux.ServeHTTP(listAfter, httptest.NewRequest(http.MethodGet, "/api/v1/workers", nil))
+		var afterPayload struct {
+			Workers []protocol.WorkerInfo `json:"workers"`
+		}
+		_ = json.Unmarshal(listAfter.Body.Bytes(), &afterPayload)
+		if len(afterPayload.Workers) == 1 &&
+			afterPayload.Workers[0].AppliedHash == regAck.ConfigHash &&
+			afterPayload.Workers[0].ConfigHash == regAck.ConfigHash &&
+			afterPayload.Workers[0].ConfigSync != nil &&
+			afterPayload.Workers[0].ConfigSync.State == protocol.ConfigSyncStateSynced {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("did not converge to synced: %+v", afterPayload.Workers)
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+}
+
+func TestIdenticalReRenderHashSkipsConfigPush(t *testing.T) {
+	srv, err := NewMasterServer("stable-secret", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+
+	mux := http.NewServeMux()
+	srv.RegisterWorkerRoutes(mux)
+	workerHTTP := httptest.NewServer(mux)
+	defer workerHTTP.Close()
+
+	panelMux := http.NewServeMux()
+	srv.registerPanelHandlers(panelMux, nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	conn, _, err := dialTestWorkerWS(ctx, workerHTTP.URL, "stable-secret", "wk-stable")
+	if err != nil {
+		t.Fatalf("dial worker WS: %v", err)
+	}
+	defer conn.CloseNow()
+
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID:         "wk-stable",
+		Name:       "StableNode",
+		PublicHost: "198.51.100.32",
+		Version:    "1.7.4",
+	}); err != nil {
+		t.Fatalf("write register: %v", err)
+	}
+	if _, err := protocol.ReadWSMessage(ctx, conn); err != nil {
+		t.Fatalf("read register_ack: %v", err)
+	}
+	initEnv, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || initEnv.Type != protocol.WSMsgConfigPush {
+		t.Fatalf("expected initial config_push, got %+v err=%v", initEnv, err)
+	}
+	var initPush protocol.WorkerConfigPush
+	_ = json.Unmarshal(initEnv.Payload, &initPush)
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
+		ID:          "wk-stable",
+		ConfigHash:  initPush.ConfigHash,
+		AppliedHash: initPush.ConfigHash,
+		OK:          true,
+	}); err != nil {
+		t.Fatalf("write init config_ack: %v", err)
+	}
+
+	// Read frames asynchronously so we can assert no push arrives on an identical re-render.
+	pushCh := make(chan protocol.WorkerConfigPush, 4)
+	go func() {
+		for {
+			env, rErr := protocol.ReadWSMessage(ctx, conn)
+			if rErr != nil {
+				return
+			}
+			if env.Type == protocol.WSMsgConfigPush {
+				var p protocol.WorkerConfigPush
+				if json.Unmarshal(env.Payload, &p) == nil {
+					pushCh <- p
+				}
+			}
+		}
+	}()
+
+	// Invalidate desired config without changing any active config (creating a disabled inbound renders identically).
+	disabled := false
+	ibBody, _ := json.Marshal(protocol.UpsertInboundRequest{
+		WorkerID: "wk-stable",
+		Remark:   "Disabled-VLESS",
+		Protocol: "vless",
+		Port:     19443,
+		Enabled:  &disabled,
+	})
+	ibRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(ibRec, httptest.NewRequest(http.MethodPost, "/api/v1/inbounds", bytes.NewReader(ibBody)))
+	if ibRec.Code != http.StatusCreated {
+		t.Fatalf("create disabled inbound failed: %d %s", ibRec.Code, ibRec.Body.String())
+	}
+
+	select {
+	case unexpected := <-pushCh:
+		t.Fatalf("expected identical re-render hash %q to skip config_push, got push %+v", initPush.ConfigHash, unexpected)
+	case <-time.After(250 * time.Millisecond):
+	}
+
+	// Now create an active inbound + bound user -> hash changes -> push must arrive immediately.
+	enabled := true
+	activeBody, _ := json.Marshal(protocol.UpsertInboundRequest{
+		WorkerID: "wk-stable",
+		Remark:   "Active-VLESS",
+		Protocol: "vless",
+		Port:     19444,
+		Enabled:  &enabled,
+	})
+	activeRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(activeRec, httptest.NewRequest(http.MethodPost, "/api/v1/inbounds", bytes.NewReader(activeBody)))
+	if activeRec.Code != http.StatusCreated {
+		t.Fatalf("create active inbound failed: %d %s", activeRec.Code, activeRec.Body.String())
+	}
+	stableUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:  "stable-alice@example.com",
+		Enable: &enabled,
+	})
+	if err != nil {
+		t.Fatalf("create user failed: %v", err)
+	}
+	testBindUsersToAllInbounds(t, srv, stableUsr.ID)
+
+	select {
+	case activePush := <-pushCh:
+		if activePush.ConfigHash == "" || activePush.ConfigHash == initPush.ConfigHash {
+			t.Fatalf("expected changed configHash after active inbound create, got %q", activePush.ConfigHash)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("timed out waiting for active config_push")
+	}
+}
+
+func TestStaleFailedTargetHashFlipsToSyncingOnConfigChange(t *testing.T) {
+	srv, err := NewMasterServer("fail-secret", "", t.TempDir())
+	if err != nil {
+		t.Fatalf("NewMasterServer: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+
+	mux := http.NewServeMux()
+	srv.RegisterWorkerRoutes(mux)
+	workerHTTP := httptest.NewServer(mux)
+	defer workerHTTP.Close()
+
+	panelMux := http.NewServeMux()
+	srv.registerPanelHandlers(panelMux, nil)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	conn, _, err := dialTestWorkerWS(ctx, workerHTTP.URL, "fail-secret", "wk-stale-fail")
+	if err != nil {
+		t.Fatalf("dial worker WS: %v", err)
+	}
+	defer conn.CloseNow()
+
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegister, protocol.WorkerRegisterRequest{
+		ID:         "wk-stale-fail",
+		Name:       "StaleFailNode",
+		PublicHost: "198.51.100.33",
+		Version:    "1.7.4",
+	}); err != nil {
+		t.Fatalf("write register: %v", err)
+	}
+	if _, err := protocol.ReadWSMessage(ctx, conn); err != nil {
+		t.Fatalf("read register_ack: %v", err)
+	}
+	push1Env, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || push1Env.Type != protocol.WSMsgConfigPush {
+		t.Fatalf("expected push1, got %+v err=%v", push1Env, err)
+	}
+	var push1 protocol.WorkerConfigPush
+	_ = json.Unmarshal(push1Env.Payload, &push1)
+
+	if err := protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
+		ID:         "wk-stale-fail",
+		ConfigHash: push1.ConfigHash,
+		OK:         false,
+		Error:      "validation failed",
+		ConfigSync: &protocol.ConfigSyncStatus{
+			State:      protocol.ConfigSyncStateFailed,
+			TargetHash: push1.ConfigHash,
+			Error:      "validation failed",
+		},
+	}); err != nil {
+		t.Fatalf("write failed config_ack: %v", err)
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		rec := httptest.NewRecorder()
+		panelMux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/workers", nil))
+		var p struct {
+			Workers []protocol.WorkerInfo `json:"workers"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &p)
+		if len(p.Workers) == 1 && p.Workers[0].ConfigSync != nil && p.Workers[0].ConfigSync.State == protocol.ConfigSyncStateFailed {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected initial failed ConfigSync state, got %+v", p.Workers)
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	// Mutate config with active inbound+user -> new desiredHash != push1.ConfigHash -> Master flips failed -> syncing immediately.
+	ibBody, _ := json.Marshal(protocol.UpsertInboundRequest{
+		WorkerID: "wk-stale-fail",
+		Remark:   "Recovery-VLESS",
+		Protocol: "vless",
+		Port:     18443,
+	})
+	ibRec := httptest.NewRecorder()
+	panelMux.ServeHTTP(ibRec, httptest.NewRequest(http.MethodPost, "/api/v1/inbounds", bytes.NewReader(ibBody)))
+	if ibRec.Code != http.StatusCreated {
+		t.Fatalf("create inbound failed: %d %s", ibRec.Code, ibRec.Body.String())
+	}
+	enFail := true
+	failUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
+		Email:  "fail-alice@example.com",
+		Enable: &enFail,
+	})
+	if err != nil {
+		t.Fatalf("create user failed: %v", err)
+	}
+	testBindUsersToAllInbounds(t, srv, failUsr.ID)
+
+	push2Env, err := protocol.ReadWSMessage(ctx, conn)
+	if err != nil || push2Env.Type != protocol.WSMsgConfigPush {
+		t.Fatalf("expected push2, got %+v err=%v", push2Env, err)
+	}
+	var push2 protocol.WorkerConfigPush
+	_ = json.Unmarshal(push2Env.Payload, &push2)
+	if push2.ConfigHash == push1.ConfigHash {
+		t.Fatalf("expected push2 hash to differ from push1")
+	}
+
+	recAfter := httptest.NewRecorder()
+	panelMux.ServeHTTP(recAfter, httptest.NewRequest(http.MethodGet, "/api/v1/workers", nil))
+	var payloadAfter struct {
+		Workers []protocol.WorkerInfo `json:"workers"`
+	}
+	_ = json.Unmarshal(recAfter.Body.Bytes(), &payloadAfter)
+	if len(payloadAfter.Workers) != 1 || payloadAfter.Workers[0].ConfigSync == nil ||
+		payloadAfter.Workers[0].ConfigSync.State != protocol.ConfigSyncStateSyncing ||
+		payloadAfter.Workers[0].ConfigSync.TargetHash != push2.ConfigHash ||
+		payloadAfter.Workers[0].ConfigSync.Error != "" {
+		t.Fatalf("expected stale failed state to flip to clean syncing on new desiredHash %q, got %+v", push2.ConfigHash, payloadAfter.Workers)
 	}
 }

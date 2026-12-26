@@ -24,8 +24,9 @@ type workerSession struct {
 	cancel              context.CancelFunc
 	writeMu             sync.Mutex
 	pushCh              chan struct{}
-	lastSentVersion     atomic.Int64
-	lastRenderFailedVer atomic.Int64
+	syncMu              sync.Mutex
+	lastSentHash        string
+	lastRenderFailedGen uint64
 	wantLogsLimit       atomic.Int64
 	wantNetDiagConfig   atomic.Bool
 	closeOnce           sync.Once
@@ -41,6 +42,30 @@ func newWorkerSession(parentCtx context.Context, workerID string, conn *websocke
 		cancel:   cancel,
 		pushCh:   make(chan struct{}, 1),
 	}
+}
+
+func (sess *workerSession) getLastSentHash() string {
+	sess.syncMu.Lock()
+	defer sess.syncMu.Unlock()
+	return sess.lastSentHash
+}
+
+func (sess *workerSession) setLastSentHash(hash string) {
+	sess.syncMu.Lock()
+	sess.lastSentHash = hash
+	sess.syncMu.Unlock()
+}
+
+func (sess *workerSession) getLastRenderFailedGen() uint64 {
+	sess.syncMu.Lock()
+	defer sess.syncMu.Unlock()
+	return sess.lastRenderFailedGen
+}
+
+func (sess *workerSession) setLastRenderFailedGen(gen uint64) {
+	sess.syncMu.Lock()
+	sess.lastRenderFailedGen = gen
+	sess.syncMu.Unlock()
 }
 
 func (sess *workerSession) send(msgType protocol.WSMessageType, payload any) error {
@@ -335,7 +360,10 @@ func (h *wsHub) closeAll() {
 
 func (s *MasterServer) notifyAllPendingConfigPushesLocked() {
 	for wid, sess := range s.hub.snapshotSessions() {
-		if s.state.Versions[wid] > sess.lastSentVersion.Load() || len(s.pendingCommands[wid]) > 0 || len(s.pendingCertSyncDomains[wid]) > 0 {
+		cached, ok := s.getCachedDesiredConfigLocked(wid)
+		wk := s.state.Workers[wid]
+		needsPush := !ok || (cached.renderErr == "" && (sess.getLastSentHash() != cached.hash || (wk != nil && wk.AppliedHash != cached.hash)))
+		if needsPush || len(s.pendingCommands[wid]) > 0 || len(s.pendingCertSyncDomains[wid]) > 0 {
 			sess.signalPush()
 		}
 	}
@@ -476,7 +504,7 @@ func (s *MasterServer) serveWorkerWSConn(
 		}
 	}
 
-	ver, err := s.processWorkerRegister(&reg, isDial)
+	desiredHash, err := s.processWorkerRegister(&reg, isDial)
 	if err != nil {
 		_ = protocol.WriteWSMessage(parentCtx, conn, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
 			OK:    false,
@@ -488,7 +516,7 @@ func (s *MasterServer) serveWorkerWSConn(
 
 	workerID := reg.ID
 	sess := newWorkerSession(parentCtx, workerID, conn, isDial)
-	sess.lastSentVersion.Store(reg.AppliedVersion)
+	sess.setLastSentHash(strings.TrimSpace(reg.AppliedHash))
 
 	var oldSess *workerSession
 	s.mu.Lock()
@@ -541,7 +569,7 @@ func (s *MasterServer) serveWorkerWSConn(
 	if err := sess.send(protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
 		OK:             true,
 		WorkerID:       workerID,
-		ConfigVersion:  ver,
+		ConfigHash:     desiredHash,
 		NetDiagTargets: ackTargets,
 	}); err != nil {
 		return
@@ -614,21 +642,14 @@ func (s *MasterServer) serveWorkerWSConn(
 
 func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerID string) error {
 	now := time.Now()
-	nowMs := now.UnixMilli()
 
 	s.mu.Lock()
-	if _, exists := s.state.Workers[workerID]; !exists {
+	wk, exists := s.state.Workers[workerID]
+	if !exists {
 		s.mu.Unlock()
 		return fmt.Errorf("worker deleted")
 	}
-	desiredVer := s.state.Versions[workerID]
-	lastSent := sess.lastSentVersion.Load()
-	needConfig := desiredVer > lastSent && desiredVer != sess.lastRenderFailedVer.Load()
-
-	var snap workerHeartbeatConfigSnapshot
-	if needConfig {
-		snap = s.buildWorkerHeartbeatSnapshotNoCertIOLocked(workerID, lastSent, now)
-	}
+	appliedHash := strings.TrimSpace(wk.AppliedHash)
 	cmds, pendingCertDomains, certMgr, hadSyncCert := s.takeWorkerCommandsAndPendingCertsLocked(workerID)
 	sendNetDiagCfg := sess.wantNetDiagConfig.Swap(false)
 	var netDiagTargetsPush []protocol.NetDiagTarget
@@ -663,39 +684,36 @@ func (s *MasterServer) pushPendingConfigAndCommands(sess *workerSession, workerI
 		}
 	}
 
-	if needConfig && snap.needsUpdate {
-		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, err := renderWorkerHeartbeatConfigs(&snap, nowMs)
-		if err != nil {
-			sess.lastRenderFailedVer.Store(snap.desiredVer)
-			errMsg := "render config failed: " + err.Error()
+	push, desiredHash, gen, renderErr := s.resolveWorkerDesiredConfig(workerID, now)
+	if renderErr != nil {
+		if sess.getLastRenderFailedGen() != gen {
+			sess.setLastRenderFailedGen(gen)
+			errMsg := renderErr.Error()
 			tNow := now.UTC()
 			s.mu.Lock()
 			if wk := s.state.Workers[workerID]; wk != nil {
 				wk.ConfigSync = &protocol.ConfigSyncStatus{
-					State:         protocol.ConfigSyncStateFailed,
-					TargetVersion: snap.desiredVer,
-					Error:         errMsg,
-					UpdatedAt:     &tNow,
+					State:      protocol.ConfigSyncStateFailed,
+					TargetHash: desiredHash,
+					Error:      errMsg,
+					UpdatedAt:  &tNow,
 				}
 				s.dirtyWorkers[workerID] = true
 			}
 			s.mu.Unlock()
 			s.publishPanelEvent(panelTopicWorkers)
-			logging.Module("worker").Error("worker ws config render failed", "op", "worker.ws_render_config", "worker_id", workerID, "version", snap.desiredVer, "err", err.Error())
-		} else {
-			err = sess.send(protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
-				ConfigVersion: snap.desiredVer,
-				XrayConfig:    renderedConfig,
-				SingboxConfig: renderedSingboxConfig,
-				PortHopping:   portHoppingRules,
-				SniMux:        sniMuxConfigs,
-			})
-			if err != nil {
+			logging.Module("worker").Error("worker ws config render failed", "op", "worker.ws_render_config", "worker_id", workerID, "err", errMsg)
+		}
+	} else if desiredHash != "" && (appliedHash != desiredHash || sess.getLastSentHash() != desiredHash) {
+		if appliedHash != desiredHash && sess.getLastSentHash() != desiredHash {
+			if err := sess.send(protocol.WSMsgConfigPush, push); err != nil {
 				s.requeueWorkerCommands(workerID, otherCmds)
 				return err
 			}
-			sess.lastRenderFailedVer.Store(0)
-			sess.lastSentVersion.Store(snap.desiredVer)
+			sess.setLastRenderFailedGen(0)
+			sess.setLastSentHash(desiredHash)
+		} else if appliedHash == desiredHash && sess.getLastSentHash() != desiredHash {
+			sess.setLastSentHash(desiredHash)
 		}
 	}
 
@@ -785,10 +803,8 @@ func (s *MasterServer) handleWorkerWSEnvelope(workerID string, sess *workerSessi
 		if err := s.processWorkerTelemetry(&req); err != nil {
 			return err
 		}
-		s.mu.RLock()
-		desiredVer := s.state.Versions[workerID]
-		s.mu.RUnlock()
-		if req.AppliedVersion < desiredVer && desiredVer != sess.lastRenderFailedVer.Load() && sess.lastSentVersion.Load() < desiredVer {
+		_, desiredHash, gen, renderErr := s.resolveWorkerDesiredConfig(workerID, time.Now())
+		if renderErr == nil && desiredHash != "" && strings.TrimSpace(req.AppliedHash) != desiredHash && sess.getLastSentHash() != desiredHash && sess.getLastRenderFailedGen() != gen {
 			sess.signalPush()
 		}
 		return nil
@@ -802,21 +818,21 @@ func (s *MasterServer) handleWorkerWSEnvelope(workerID string, sess *workerSessi
 		s.mu.Lock()
 		if wk := s.state.Workers[workerID]; wk != nil {
 			wk.LastSeen = time.Now()
-			wk.AppliedVersion = ack.AppliedVersion
+			wk.AppliedHash = strings.TrimSpace(ack.AppliedHash)
 			if ack.ConfigSync != nil {
 				wk.ConfigSync = protocol.CloneConfigSyncStatus(ack.ConfigSync)
 			} else if ack.OK {
 				wk.ConfigSync = &protocol.ConfigSyncStatus{
-					State:         protocol.ConfigSyncStateSynced,
-					TargetVersion: ack.ConfigVersion,
-					UpdatedAt:     &now,
+					State:      protocol.ConfigSyncStateSynced,
+					TargetHash: strings.TrimSpace(ack.ConfigHash),
+					UpdatedAt:  &now,
 				}
 			} else {
 				wk.ConfigSync = &protocol.ConfigSyncStatus{
-					State:         protocol.ConfigSyncStateFailed,
-					TargetVersion: ack.ConfigVersion,
-					Error:         strings.TrimSpace(ack.Error),
-					UpdatedAt:     &now,
+					State:      protocol.ConfigSyncStateFailed,
+					TargetHash: strings.TrimSpace(ack.ConfigHash),
+					Error:      strings.TrimSpace(ack.Error),
+					UpdatedAt:  &now,
 				}
 			}
 			s.dirtyWorkers[workerID] = true

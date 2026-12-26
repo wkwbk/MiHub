@@ -65,12 +65,11 @@ type workerRuntime struct {
 	ringLog       *sysmon.RingLog
 
 	verMu           sync.Mutex
-	appliedVersion  int64
 	appliedHash     string
 	desiredPush     *protocol.WorkerConfigPush
 	desiredHash     string
 	syncState       protocol.ConfigSyncState
-	syncTargetVer   int64
+	syncTargetHash  string
 	syncError       string
 	syncAttempt     int
 	syncNextRetryAt time.Time
@@ -358,10 +357,10 @@ func (w *workerRuntime) configSyncSnapshot() *protocol.ConfigSyncStatus {
 		state = protocol.ConfigSyncStateSynced
 	}
 	out := &protocol.ConfigSyncStatus{
-		State:         state,
-		TargetVersion: w.syncTargetVer,
-		Error:         w.syncError,
-		Attempt:       w.syncAttempt,
+		State:      state,
+		TargetHash: w.syncTargetHash,
+		Error:      w.syncError,
+		Attempt:    w.syncAttempt,
 	}
 	if !w.syncNextRetryAt.IsZero() {
 		t := w.syncNextRetryAt.UTC()
@@ -395,7 +394,7 @@ func (w *workerRuntime) computeSyncRetryDelay(attempt int) time.Duration {
 
 func (w *workerRuntime) requestConfigRetry() bool {
 	w.verMu.Lock()
-	hasPending := w.desiredPush != nil && (w.appliedVersion != w.desiredPush.ConfigVersion || w.appliedHash != w.desiredHash || w.syncPermanent || w.syncState != protocol.ConfigSyncStateSynced)
+	hasPending := w.desiredPush != nil && (w.appliedHash != w.desiredHash || w.syncPermanent || w.syncState != protocol.ConfigSyncStateSynced)
 	if hasPending {
 		w.syncPermanent = false
 		w.syncNextRetryAt = time.Time{}
@@ -419,36 +418,37 @@ func (w *workerRuntime) restorePersistedState() {
 		return
 	}
 	st, err := loadPersistedAppliedState(appliedStatePath(w.supervisor.configPath))
-	if err != nil || st == nil || st.Version <= 0 {
+	if err != nil || st == nil || st.ConfigHash == "" {
 		return
 	}
 	if st.XrayHash == "" && st.SingboxHash == "" {
 		return
 	}
+	shortHash := protocol.ShortConfigHash(st.ConfigHash)
 	if st.XrayHash != "" {
 		curHash, hErr := sha256File(w.supervisor.configPath)
 		if hErr != nil || curHash != st.XrayHash {
-			w.logf("[worker] persisted config state xray hash mismatch; ignoring saved v%d", st.Version)
+			w.logf("[worker] persisted config state xray hash mismatch; ignoring saved %s", shortHash)
 			return
 		}
 	}
 	if st.SingboxHash != "" {
 		curHash, hErr := sha256File(w.sbSupervisor.configPath)
 		if hErr != nil || curHash != st.SingboxHash {
-			w.logf("[worker] persisted config state sing-box hash mismatch; ignoring saved v%d", st.Version)
+			w.logf("[worker] persisted config state sing-box hash mismatch; ignoring saved %s", shortHash)
 			return
 		}
 	}
 
 	if w.muxMgr != nil {
 		if err := w.muxMgr.Apply(st.SniMux); err != nil {
-			w.logf("[worker] persisted snimux restore failed for v%d: %v", st.Version, err)
+			w.logf("[worker] persisted snimux restore failed for %s: %v", shortHash, err)
 			return
 		}
 	}
 	if st.XrayHash != "" {
 		if err := w.supervisor.Restart(); err != nil {
-			w.logf("[worker] persisted xray restore failed for v%d: %v", st.Version, err)
+			w.logf("[worker] persisted xray restore failed for %s: %v", shortHash, err)
 			if w.muxMgr != nil {
 				w.muxMgr.Stop()
 			}
@@ -457,7 +457,7 @@ func (w *workerRuntime) restorePersistedState() {
 	}
 	if st.SingboxHash != "" {
 		if err := w.sbSupervisor.Restart(); err != nil {
-			w.logf("[worker] persisted sing-box restore failed for v%d: %v", st.Version, err)
+			w.logf("[worker] persisted sing-box restore failed for %s: %v", shortHash, err)
 			w.supervisor.Stop()
 			if w.muxMgr != nil {
 				w.muxMgr.Stop()
@@ -468,36 +468,35 @@ func (w *workerRuntime) restorePersistedState() {
 	porthop.SyncPortHopping(st.PortHopping, w.ringLog)
 
 	w.verMu.Lock()
-	w.appliedVersion = st.Version
 	w.appliedHash = st.ConfigHash
 	w.syncState = protocol.ConfigSyncStateSynced
-	w.syncTargetVer = st.Version
+	w.syncTargetHash = st.ConfigHash
 	w.syncError = ""
 	w.syncAttempt = 0
 	w.syncNextRetryAt = time.Time{}
 	w.syncUpdatedAt = time.Now().UTC()
 	w.syncPermanent = false
 	w.verMu.Unlock()
-	w.logf("[worker] restored persisted config v%d", st.Version)
+	w.logf("[worker] restored persisted config %s", shortHash)
 }
 
 func (w *workerRuntime) buildRegisterPayload() protocol.WorkerRegisterRequest {
 	installed, xrayVer := w.supervisor.Installed()
 	sbInstalled, sbVer := w.sbSupervisor.Installed()
 	w.verMu.Lock()
-	applied := w.appliedVersion
+	appliedHash := w.appliedHash
 	w.verMu.Unlock()
 	return protocol.WorkerRegisterRequest{
-		ID:             w.cfg.WorkerID,
-		Name:           w.cfg.WorkerName,
-		Region:         w.cfg.Region,
-		PublicHost:     w.cfg.PublicHost,
-		OS:             runtime.GOOS,
-		OSDistro:       sysmon.DetectOSDistro(),
-		Arch:           runtime.GOARCH,
-		Version:        workerVersion,
-		AppliedVersion: applied,
-		ConfigSync:     w.configSyncSnapshot(),
+		ID:          w.cfg.WorkerID,
+		Name:        w.cfg.WorkerName,
+		Region:      w.cfg.Region,
+		PublicHost:  w.cfg.PublicHost,
+		OS:          runtime.GOOS,
+		OSDistro:    sysmon.DetectOSDistro(),
+		Arch:        runtime.GOARCH,
+		Version:     workerVersion,
+		AppliedHash: appliedHash,
+		ConfigSync:  w.configSyncSnapshot(),
 		Cores: map[string]protocol.CoreRuntimeStatus{
 			"xray":     {Installed: installed, Version: xrayVer},
 			"sing-box": {Installed: sbInstalled, Version: sbVer},
@@ -536,7 +535,7 @@ func (w *workerRuntime) buildTelemetryPayload() (
 	w.onlineIPsMu.Unlock()
 
 	w.verMu.Lock()
-	applied := w.appliedVersion
+	appliedHash := w.appliedHash
 	w.verMu.Unlock()
 
 	var certs []protocol.CertInfo
@@ -550,9 +549,9 @@ func (w *workerRuntime) buildTelemetryPayload() (
 	w.publicIPMu.Unlock()
 
 	req = protocol.WorkerHeartbeatRequest{
-		ID:             w.cfg.WorkerID,
-		AppliedVersion: applied,
-		ConfigSync:     w.configSyncSnapshot(),
+		ID:          w.cfg.WorkerID,
+		AppliedHash: appliedHash,
+		ConfigSync:  w.configSyncSnapshot(),
 		Cores: map[string]protocol.CoreRuntimeStatus{
 			"xray":     {Installed: installed, Running: running, Version: xrayVer},
 			"sing-box": {Installed: sbInstalled, Running: sbRunning, Version: sbVer},
@@ -582,7 +581,6 @@ func (w *workerRuntime) persistCurrentAppliedState(push protocol.WorkerConfigPus
 		sbHash, _ = sha256File(w.sbSupervisor.configPath)
 	}
 	st := persistedAppliedState{
-		Version:     push.ConfigVersion,
 		ConfigHash:  hash,
 		XrayHash:    xrayHash,
 		SingboxHash: sbHash,
@@ -591,7 +589,7 @@ func (w *workerRuntime) persistCurrentAppliedState(push protocol.WorkerConfigPus
 		AppliedAt:   time.Now().UTC(),
 	}
 	if err := savePersistedAppliedState(appliedStatePath(w.supervisor.configPath), st); err != nil {
-		w.logf("[worker] warn: persist applied state v%d failed: %v", push.ConfigVersion, err)
+		w.logf("[worker] warn: persist applied state %s failed: %v", protocol.ShortConfigHash(hash), err)
 	}
 }
 
@@ -599,10 +597,10 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 	w.applyMu.Lock()
 	defer w.applyMu.Unlock()
 
-	hash := hashConfigPush(push)
+	hash := protocol.HashConfigPush(push)
+	shortHash := protocol.ShortConfigHash(hash)
 
 	w.verMu.Lock()
-	curApplied := w.appliedVersion
 	appliedHash := w.appliedHash
 	desiredHash := w.desiredHash
 	isPermanent := w.syncPermanent
@@ -611,12 +609,12 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 
 	if isPermanent && desiredHash == hash {
 		return protocol.WorkerConfigAck{
-			ID:             w.cfg.WorkerID,
-			ConfigVersion:  push.ConfigVersion,
-			AppliedVersion: curApplied,
-			ConfigSync:     w.configSyncSnapshot(),
-			OK:             false,
-			Error:          prevErr,
+			ID:          w.cfg.WorkerID,
+			ConfigHash:  hash,
+			AppliedHash: appliedHash,
+			ConfigSync:  w.configSyncSnapshot(),
+			OK:          false,
+			Error:       prevErr,
 		}
 	}
 
@@ -626,7 +624,7 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 		w.verMu.Lock()
 		w.syncAttempt++
 		attempt := w.syncAttempt
-		w.syncTargetVer = push.ConfigVersion
+		w.syncTargetHash = hash
 		w.syncError = err.Error()
 		w.syncUpdatedAt = now
 		var delay time.Duration
@@ -640,18 +638,18 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 			w.syncNextRetryAt = time.Time{}
 			w.syncPermanent = true
 		}
-		cur := w.appliedVersion
+		cur := w.appliedHash
 		w.verMu.Unlock()
 		if transient {
-			w.logf("[worker] config v%d failed transiently (attempt %d, retry in %s): %v", push.ConfigVersion, attempt, delay.Round(time.Second), err)
+			w.logf("[worker] config %s failed transiently (attempt %d, retry in %s): %v", shortHash, attempt, delay.Round(time.Second), err)
 		}
 		return protocol.WorkerConfigAck{
-			ID:             w.cfg.WorkerID,
-			ConfigVersion:  push.ConfigVersion,
-			AppliedVersion: cur,
-			ConfigSync:     w.configSyncSnapshot(),
-			OK:             false,
-			Error:          err.Error(),
+			ID:          w.cfg.WorkerID,
+			ConfigHash:  hash,
+			AppliedHash: cur,
+			ConfigSync:  w.configSyncSnapshot(),
+			OK:          false,
+			Error:       err.Error(),
 		}
 	}
 
@@ -672,31 +670,30 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 			w.persistCurrentAppliedState(push, hash)
 			now := time.Now().UTC()
 			w.verMu.Lock()
-			w.appliedVersion = push.ConfigVersion
 			w.appliedHash = hash
 			w.syncState = protocol.ConfigSyncStateSynced
-			w.syncTargetVer = push.ConfigVersion
+			w.syncTargetHash = hash
 			w.syncError = ""
 			w.syncAttempt = 0
 			w.syncNextRetryAt = time.Time{}
 			w.syncUpdatedAt = now
 			w.syncPermanent = false
 			w.verMu.Unlock()
-			w.logf("[worker] synced config version v%d (content unchanged)", push.ConfigVersion)
+			w.logf("[worker] synced config %s (content unchanged)", shortHash)
 			return protocol.WorkerConfigAck{
-				ID:             w.cfg.WorkerID,
-				ConfigVersion:  push.ConfigVersion,
-				AppliedVersion: push.ConfigVersion,
-				ConfigSync:     w.configSyncSnapshot(),
-				OK:             true,
+				ID:          w.cfg.WorkerID,
+				ConfigHash:  hash,
+				AppliedHash: hash,
+				ConfigSync:  w.configSyncSnapshot(),
+				OK:          true,
 			}
 		}
 	}
 
 	w.verMu.Lock()
-	if w.syncState != protocol.ConfigSyncStateSyncing || w.syncTargetVer != push.ConfigVersion {
+	if w.syncState != protocol.ConfigSyncStateSyncing || w.syncTargetHash != hash {
 		w.syncState = protocol.ConfigSyncStateSyncing
-		w.syncTargetVer = push.ConfigVersion
+		w.syncTargetHash = hash
 		w.syncUpdatedAt = time.Now().UTC()
 	}
 	w.verMu.Unlock()
@@ -707,7 +704,7 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 		xrayStaged, err = w.supervisor.PrepareConfig(push.XrayConfig)
 		defer xrayStaged.Cleanup()
 		if err != nil {
-			w.logf("[worker] preflight xray config v%d failed: %v", push.ConfigVersion, err)
+			w.logf("[worker] preflight xray config %s failed: %v", shortHash, err)
 			return failAck(err)
 		}
 	}
@@ -715,7 +712,7 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 	sbStaged, err := w.sbSupervisor.PrepareConfig(push.SingboxConfig)
 	defer sbStaged.Cleanup()
 	if err != nil {
-		w.logf("[worker] preflight sing-box config v%d failed: %v", push.ConfigVersion, err)
+		w.logf("[worker] preflight sing-box config %s failed: %v", shortHash, err)
 		return failAck(err)
 	}
 
@@ -738,7 +735,7 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 	}
 	if push.XrayConfig != "" {
 		if err := w.supervisor.CommitPreparedConfig(xrayStaged); err != nil {
-			w.logf("[worker] apply xray config v%d failed: %v", push.ConfigVersion, err)
+			w.logf("[worker] apply xray config %s failed: %v", shortHash, err)
 			return failAck(err)
 		}
 		xrayCommitted = !w.cfg.DryRun && xrayStaged != nil && !xrayStaged.unchanged
@@ -751,7 +748,7 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 				w.logf("[worker] rolled back xray config after sing-box apply failure")
 			}
 		}
-		w.logf("[worker] apply sing-box config v%d failed: %v", push.ConfigVersion, err)
+		w.logf("[worker] apply sing-box config %s failed: %v", shortHash, err)
 		return failAck(err)
 	}
 	if !w.cfg.DryRun {
@@ -763,7 +760,7 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 				if xrayCommitted && prevXrayErr == nil && len(prevXrayBytes) > 0 {
 					_ = w.supervisor.ApplyConfig(string(prevXrayBytes))
 				}
-				w.logf("[worker] apply snimux v%d failed: %v", push.ConfigVersion, err)
+				w.logf("[worker] apply snimux %s failed: %v", shortHash, err)
 				return failAck(err)
 			}
 		}
@@ -774,24 +771,23 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 
 	now := time.Now().UTC()
 	w.verMu.Lock()
-	w.appliedVersion = push.ConfigVersion
 	w.appliedHash = hash
 	w.syncState = protocol.ConfigSyncStateSynced
-	w.syncTargetVer = push.ConfigVersion
+	w.syncTargetHash = hash
 	w.syncError = ""
 	w.syncAttempt = 0
 	w.syncNextRetryAt = time.Time{}
 	w.syncUpdatedAt = now
 	w.syncPermanent = false
 	w.verMu.Unlock()
-	w.logf("[worker] synced config version v%d", push.ConfigVersion)
+	w.logf("[worker] synced config %s", shortHash)
 
 	return protocol.WorkerConfigAck{
-		ID:             w.cfg.WorkerID,
-		ConfigVersion:  push.ConfigVersion,
-		AppliedVersion: push.ConfigVersion,
-		ConfigSync:     w.configSyncSnapshot(),
-		OK:             true,
+		ID:          w.cfg.WorkerID,
+		ConfigHash:  hash,
+		AppliedHash: hash,
+		ConfigSync:  w.configSyncSnapshot(),
+		OK:          true,
 	}
 }
 
@@ -852,7 +848,7 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 	if onRegistered != nil {
 		onRegistered()
 	}
-	w.logf("[worker] WS session established with master (workerId=%s masterConfigVer=v%d)", ack.WorkerID, ack.ConfigVersion)
+	w.logf("[worker] WS session established with master (workerId=%s masterConfig=%s)", ack.WorkerID, protocol.ShortConfigHash(ack.ConfigHash))
 
 	sessCtx, sessCancel := context.WithCancel(ctx)
 	defer sessCancel()
@@ -943,7 +939,7 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 			cfgMu.Lock()
 			if pendingPush == nil {
 				w.verMu.Lock()
-				if w.desiredPush != nil && !w.syncPermanent && (w.appliedVersion != w.desiredPush.ConfigVersion || w.appliedHash != w.desiredHash) {
+				if w.desiredPush != nil && !w.syncPermanent && w.appliedHash != w.desiredHash {
 					lp := *w.desiredPush
 					pendingPush = &lp
 				}
@@ -1073,12 +1069,12 @@ func (w *workerRuntime) runSession(ctx context.Context, conn *websocket.Conn, on
 				continue
 			}
 			pushCopy := push
-			newHash := hashConfigPush(pushCopy)
+			newHash := protocol.HashConfigPush(pushCopy)
 			w.verMu.Lock()
 			hashChanged := w.desiredHash != newHash
 			w.desiredPush = &pushCopy
 			w.desiredHash = newHash
-			w.syncTargetVer = pushCopy.ConfigVersion
+			w.syncTargetHash = newHash
 			if hashChanged {
 				w.syncPermanent = false
 				w.syncNextRetryAt = time.Time{}

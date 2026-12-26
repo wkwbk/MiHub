@@ -16,34 +16,12 @@ import (
 const appliedStateFilename = ".mihub-applied-state.json"
 
 type persistedAppliedState struct {
-	Version     int64                   `json:"version"`
 	ConfigHash  string                  `json:"configHash"`
 	XrayHash    string                  `json:"xrayHash,omitempty"`
 	SingboxHash string                  `json:"singboxHash,omitempty"`
 	PortHopping []protocol.PortHopRule  `json:"portHopping,omitempty"`
 	SniMux      []protocol.SniMuxConfig `json:"sniMux,omitempty"`
 	AppliedAt   time.Time               `json:"appliedAt"`
-}
-
-type canonicalPushContent struct {
-	XrayConfig    string                  `json:"xrayConfig,omitempty"`
-	SingboxConfig string                  `json:"singboxConfig,omitempty"`
-	PortHopping   []protocol.PortHopRule  `json:"portHopping,omitempty"`
-	SniMux        []protocol.SniMuxConfig `json:"sniMux,omitempty"`
-}
-
-func hashConfigPush(push protocol.WorkerConfigPush) string {
-	raw, err := json.Marshal(canonicalPushContent{
-		XrayConfig:    push.XrayConfig,
-		SingboxConfig: push.SingboxConfig,
-		PortHopping:   push.PortHopping,
-		SniMux:        push.SniMux,
-	})
-	if err != nil {
-		return ""
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
 }
 
 func sha256File(path string) (string, error) {

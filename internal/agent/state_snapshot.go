@@ -57,9 +57,6 @@ func (s *MasterServer) ensureNonNilStateMapsLocked(snapshot persistedState) pers
 	if snapshot.WorkerDefaultOutbound == nil {
 		snapshot.WorkerDefaultOutbound = make(map[string]string)
 	}
-	if snapshot.Versions == nil {
-		snapshot.Versions = make(map[string]int64)
-	}
 	if snapshot.Outbounds == nil {
 		snapshot.Outbounds = make(map[string][]protocol.OutboundSpec)
 	}
@@ -278,7 +275,6 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		}
 	}
 	pruneWorkerMap(imported.WorkerDefaultOutbound, imported.Workers)
-	pruneWorkerMap(imported.Versions, imported.Workers)
 	pruneWorkerMap(imported.Outbounds, imported.Workers)
 	pruneWorkerMap(imported.Rules, imported.Workers)
 	pruneWorkerMap(imported.TrafficHistory, imported.Workers)
@@ -348,8 +344,10 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			bumpedWorkers[ib.WorkerID] = struct{}{}
 		}
 	}
+	clear(s.desiredConfigs)
+	clear(s.desiredGen)
 	for id := range bumpedWorkers {
-		s.state.Versions[id]++
+		s.invalidateWorkerConfigLocked(id)
 	}
 	s.refreshAllSnapshotsLocked(time.Now().UnixMilli())
 	var staleDialCancels []context.CancelFunc

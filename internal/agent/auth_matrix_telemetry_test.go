@@ -39,8 +39,6 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 		ID: "ib-us", WorkerID: "wk-us", Core: "sing-box", Protocol: "hysteria2", Tag: "hy2-8443",
 		Remark: "US HY2", Port: 8443, Enabled: true,
 	}
-	srv.state.Versions["wk-jp"] = 1
-	srv.state.Versions["wk-us"] = 1
 	srv.mu.Unlock()
 
 	alice, err := srv.CreateMemberUser(ctx, protocol.UpsertUserRequest{
@@ -142,17 +140,17 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 
 	// Advance clock past prof-parent's ExpiresAtMs -> lifecycle tick must detect signature change and bump both workers.
 	srv.mu.RLock()
-	verJPBefore := srv.state.Versions["wk-jp"]
-	verUSBefore := srv.state.Versions["wk-us"]
+	genJPBefore := srv.desiredGen["wk-jp"]
+	genUSBefore := srv.desiredGen["wk-us"]
 	srv.mu.RUnlock()
 
 	srv.mu.Lock()
 	srv.runLifecycleTickLocked(time.UnixMilli(nowMs + 20_000))
-	verJPAfter := srv.state.Versions["wk-jp"]
-	verUSAfter := srv.state.Versions["wk-us"]
+	genJPAfter := srv.desiredGen["wk-jp"]
+	genUSAfter := srv.desiredGen["wk-us"]
 	srv.mu.Unlock()
-	if verJPAfter <= verJPBefore || verUSAfter <= verUSBefore {
-		t.Fatalf("expected lifecycle tick to bump both workers on parent profile expiry: jp %d->%d us %d->%d", verJPBefore, verJPAfter, verUSBefore, verUSAfter)
+	if genJPAfter <= genJPBefore || genUSAfter <= genUSBefore {
+		t.Fatalf("expected lifecycle tick to invalidate both workers on parent profile expiry: jp %d->%d us %d->%d", genJPBefore, genJPAfter, genUSBefore, genUSAfter)
 	}
 }
 

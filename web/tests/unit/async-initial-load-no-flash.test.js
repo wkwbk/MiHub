@@ -294,8 +294,8 @@ describe('Async initial load no-flash guards', () => {
   });
 
   it('WorkerLogsModal clears stale worker logs and shows loading on worker switch', async () => {
-    const workerA = { id: 'wa', name: 'Worker-A', online: true, configVersion: 1 };
-    const workerB = { id: 'wb', name: 'Worker-B', online: true, configVersion: 2 };
+    const workerA = { id: 'wa', name: 'Worker-A', online: true, configHash: 'a3f9c21deadbeef' };
+    const workerB = { id: 'wb', name: 'Worker-B', online: true, configHash: 'b4e8d10deadbeef' };
     const logsDeferredB = createDeferred();
 
     mockRequest.mockImplementation((url) => {
@@ -330,13 +330,13 @@ describe('Async initial load no-flash guards', () => {
   });
 
   it('MasterOpsModals clears stale worker preview config and shows loading on worker switch', async () => {
-    const workerA = { id: 'wa', name: 'Worker-A', online: true, configVersion: 1 };
-    const workerB = { id: 'wb', name: 'Worker-B', online: true, configVersion: 2 };
+    const workerA = { id: 'wa', name: 'Worker-A', online: true, configHash: 'a3f9c21deadbeef' };
+    const workerB = { id: 'wb', name: 'Worker-B', online: true, configHash: 'b4e8d10deadbeef' };
     const previewDeferredB = createDeferred();
 
     mockRequest.mockImplementation((url) => {
       if (url === '/api/agent/workers/wa/config-preview') {
-        return Promise.resolve({ success: true, workerName: 'Worker-A', configVersion: 1, xrayConfig: '{"a":1}' });
+        return Promise.resolve({ success: true, workerName: 'Worker-A', configHash: 'a3f9c21deadbeef', xrayConfig: '{"a":1}' });
       }
       if (url === '/api/agent/workers/wb/config-preview') return previewDeferredB.promise;
       return Promise.resolve({ success: true });

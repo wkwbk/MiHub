@@ -13,8 +13,8 @@ const sampleWorkers = [
     publicHost: '1.1.1.1',
     online: true,
     inboundsCount: 2,
-    appliedVersion: 3,
-    configVersion: 3,
+    appliedHash: 'a3f9c21deadbeef',
+    configHash: 'a3f9c21deadbeef',
     metrics: { cpuPercent: 12, memUsed: 30, memTotal: 100 },
   },
   {
@@ -25,8 +25,8 @@ const sampleWorkers = [
     publicHost: '2.2.2.2',
     online: true,
     inboundsCount: 1,
-    appliedVersion: 2,
-    configVersion: 2,
+    appliedHash: 'b4e8d10deadbeef',
+    configHash: 'b4e8d10deadbeef',
     metrics: { cpuPercent: 92, memUsed: 40, memTotal: 100 },
   },
   {
@@ -37,8 +37,8 @@ const sampleWorkers = [
     publicHost: '3.3.3.3',
     online: false,
     inboundsCount: 0,
-    appliedVersion: 1,
-    configVersion: 1,
+    appliedHash: 'c5f7e20deadbeef',
+    configHash: 'c5f7e20deadbeef',
     metrics: { cpuPercent: 5, memUsed: 20, memTotal: 100 },
   },
 ];
@@ -88,8 +88,8 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
         publicHost: '3.3.3.3',
         online: false,
         inboundsCount: 0,
-        appliedVersion: 1,
-        configVersion: 1,
+        appliedHash: 'c5f7e20deadbeef',
+        configHash: 'c5f7e20deadbeef',
         metrics: { cpuPercent: 5, memUsed: 20, memTotal: 100 },
       },
       {
@@ -100,8 +100,8 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
         publicHost: '2.2.2.2',
         online: true,
         inboundsCount: 1,
-        appliedVersion: 2,
-        configVersion: 2,
+        appliedHash: 'b4e8d10deadbeef',
+        configHash: 'b4e8d10deadbeef',
         metrics: { cpuPercent: 92, memUsed: 40, memTotal: 100 },
       },
       {
@@ -112,8 +112,8 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
         publicHost: '1.1.1.1',
         online: true,
         inboundsCount: 2,
-        appliedVersion: 3,
-        configVersion: 3,
+        appliedHash: 'a3f9c21deadbeef',
+        configHash: 'a3f9c21deadbeef',
         metrics: { cpuPercent: 12, memUsed: 30, memTotal: 100 },
       },
     ];
@@ -228,8 +228,8 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
           publicHost: '4.4.4.4',
           online: true,
           inboundsCount: 0,
-          appliedVersion: 1,
-          configVersion: 1,
+          appliedHash: 'a3f9c21deadbeef',
+          configHash: 'a3f9c21deadbeef',
         },
       ],
       hideIp: false,
@@ -256,8 +256,8 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
           publicHost: '1.2.3.4',
           online: true,
           inboundsCount: 0,
-          appliedVersion: 1,
-          configVersion: 1,
+          appliedHash: 'a3f9c21deadbeef',
+          configHash: 'a3f9c21deadbeef',
           metrics: {
             cpuPercent: 23.22,
             memUsedBytes: 4827,
@@ -342,8 +342,8 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
         publicHost: '1.1.1.1',
         online: true,
         inboundsCount: 1,
-        appliedVersion: 1,
-        configVersion: 1,
+        appliedHash: 'a3f9c21deadbeef',
+        configHash: 'a3f9c21deadbeef',
         metrics: {
           cpuPercent: 10,
           memUsedBytes: 100,
@@ -365,8 +365,8 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
         publicHost: '2.2.2.2',
         online: false,
         inboundsCount: 0,
-        appliedVersion: 1,
-        configVersion: 1,
+        appliedHash: 'a3f9c21deadbeef',
+        configHash: 'a3f9c21deadbeef',
         metrics: {
           cpuPercent: 15,
           memUsedBytes: 200,
@@ -477,5 +477,71 @@ describe('HostSidebar compact list, sorting, and multi-tag filtering', () => {
     expect(onboardBtn.classes()).toContain('bg-accent');
     await onboardBtn.trigger('click');
     expect(wrapper.emitted('onboard')).toHaveLength(1);
+  });
+
+  it('renders pure configSync state badges without numeric version fallback', async () => {
+    localStorage.clear();
+    wrapper = mountSidebar({
+      workers: [
+        {
+          id: 'w-syncing',
+          name: 'Node-Syncing',
+          region: 'US',
+          publicHost: '1.1.1.1',
+          online: true,
+          inboundsCount: 1,
+          appliedHash: '1111111',
+          configHash: '2222222',
+          configSync: { state: 'syncing', targetHash: '2222222' },
+        },
+        {
+          id: 'w-retrying',
+          name: 'Node-Retrying',
+          region: 'JP',
+          publicHost: '2.2.2.2',
+          online: true,
+          inboundsCount: 1,
+          configSync: { state: 'retrying', targetHash: '3333333', error: 'timeout' },
+        },
+        {
+          id: 'w-failed',
+          name: 'Node-Failed',
+          region: 'SG',
+          publicHost: '3.3.3.3',
+          online: true,
+          inboundsCount: 1,
+          configSync: { state: 'failed', targetHash: '4444444', error: 'bad cfg' },
+        },
+        {
+          id: 'w-synced',
+          name: 'Node-Synced',
+          region: 'HK',
+          publicHost: '4.4.4.4',
+          online: true,
+          inboundsCount: 1,
+          appliedHash: '5555555',
+          configHash: '5555555',
+          configSync: { state: 'synced', targetHash: '5555555' },
+          metrics: { cpuPercent: 10, memUsed: 20, memTotal: 100, uptimeSec: 3600 },
+        },
+        {
+          id: 'w-no-sync-obj',
+          name: 'Node-NoSyncObj',
+          region: 'KR',
+          publicHost: '5.5.5.5',
+          online: true,
+          inboundsCount: 1,
+          appliedHash: 'aaaaaaa',
+          configHash: 'bbbbbbb',
+        },
+      ],
+      hideIp: false,
+    });
+    await flushPromises();
+    await nextTick();
+
+    const syncBadges = wrapper.findAll('[data-testid="sidebar-worker-sync"]');
+    expect(syncBadges.map((el) => el.text())).toEqual(['同步失败', '重试中', '同步中']);
+    expect(wrapper.text()).not.toMatch(/v\d+\/v\d+/);
   });
 });

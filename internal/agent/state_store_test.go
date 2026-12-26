@@ -31,8 +31,8 @@ func TestHeartbeatTelemetryThrottledAndFlushedOnClose(t *testing.T) {
 	})
 
 	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
-		ID:             "wk-hb",
-		AppliedVersion: 1,
+		ID:          "wk-hb",
+		AppliedHash: "test-hash",
 		Cores: map[string]protocol.CoreRuntimeStatus{
 			"xray": {Installed: true, Running: true, Version: "25.1.1"},
 		},
@@ -86,7 +86,6 @@ func TestIncrementalStateStoreDiffPersistence(t *testing.T) {
 	srv.state.GlobalOutbounds["go1"] = &protocol.GlobalOutboundSpec{ID: "go1", Tag: "direct", Protocol: "freedom", Enabled: true}
 	srv.state.RoutingProfiles["rp1"] = &protocol.RoutingProfileSpec{ID: "rp1", Name: "default", Enabled: true}
 	srv.state.Balancers["b1"] = &protocol.BalancerSpec{ID: "b1", Tag: "bal1", Enabled: true}
-	srv.state.Versions["w1"] = 3
 	srv.state.WorkerDefaultOutbound["w1"] = "direct"
 	srv.state.ManagedCerts["a.example.com"] = &managedCertRecord{Domain: "a.example.com", Email: "admin@example.com", Method: "dns", AutoRenew: true, TargetWorkerIDs: []string{"w1"}, UpdatedAt: "2026-01-01T00:00:00Z"}
 	srv.state.Observatory = &protocol.ObservatoryConfig{SubjectSelector: []string{"proxy"}}
@@ -397,7 +396,7 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 
 	nowMs := time.Now().UnixMilli()
 	srv.mu.Lock()
-	verBefore := srv.state.Versions["wk-1"]
+	genBefore := srv.desiredGen["wk-1"]
 	srv.state.Users["u1"] = &protocol.UserSpec{
 		ID:     "u1",
 		Email:  "alice@example.com",
@@ -443,27 +442,27 @@ func TestInboundQuotaExpiryDeactivationAndProfilePrune(t *testing.T) {
 	}
 
 	srv.mu.RLock()
-	verAfterQuota := srv.state.Versions["wk-1"]
+	genAfterQuota := srv.desiredGen["wk-1"]
 	ibQuotaActive := protocol.InboundActive(*srv.state.Inbounds["ib-quota"], time.Now().UnixMilli())
 	srv.mu.RUnlock()
-	if verAfterQuota <= verBefore {
-		t.Fatalf("expected worker version bumped on inbound quota exhaustion: before=%d after=%d", verBefore, verAfterQuota)
+	if genAfterQuota <= genBefore {
+		t.Fatalf("expected worker desiredGen invalidated on inbound quota exhaustion: before=%d after=%d", genBefore, genAfterQuota)
 	}
 	if ibQuotaActive {
 		t.Fatalf("expected ib-quota to become inactive after quota exhaustion")
 	}
 	_ = syncCallbacks.Load()
 
-	// 2. Expire ib-exp via lifecycle tick -> bumps worker version and disables inbound
+	// 2. Expire ib-exp via lifecycle tick -> invalidates worker config and disables inbound
 	srv.mu.Lock()
 	srv.state.Inbounds["ib-exp"].ExpiryTime = time.Now().Add(-time.Second).UnixMilli()
 	srv.runLifecycleTickLocked(time.Now())
-	verAfterExp := srv.state.Versions["wk-1"]
+	genAfterExp := srv.desiredGen["wk-1"]
 	ibExpEnabled := srv.state.Inbounds["ib-exp"].Enabled
 	srv.mu.Unlock()
 
-	if verAfterExp <= verAfterQuota {
-		t.Fatalf("expected worker version bumped on inbound expiry: before=%d after=%d", verAfterQuota, verAfterExp)
+	if genAfterExp <= genAfterQuota {
+		t.Fatalf("expected worker desiredGen invalidated on inbound expiry: before=%d after=%d", genAfterQuota, genAfterExp)
 	}
 	if ibExpEnabled {
 		t.Fatalf("expected ib-exp disabled after expiry")
@@ -617,21 +616,21 @@ func TestNaturalInboundExpiryDisablesAndPrunesSyncedNodes(t *testing.T) {
 		srv.mu.Unlock()
 		t.Fatalf("saveStateLocked: %v", err)
 	}
-	verBefore := srv.state.Versions["wk-1"]
+	genBefore := srv.desiredGen["wk-1"]
 	srv.mu.Unlock()
 
 	// Advance wall clock without mutating any struct field directly.
 	srv.mu.Lock()
 	srv.runLifecycleTickLocked(baseNow.Add(20 * time.Second))
-	verAfter := srv.state.Versions["wk-1"]
+	genAfter := srv.desiredGen["wk-1"]
 	enabledAfter := srv.state.Inbounds["ib-exp"].Enabled
 	srv.mu.Unlock()
 
 	if enabledAfter {
 		t.Fatalf("expected expired inbound to be auto-disabled")
 	}
-	if verAfter <= verBefore {
-		t.Fatalf("expected worker version bumped on natural expiry: before=%d after=%d", verBefore, verAfter)
+	if genAfter <= genBefore {
+		t.Fatalf("expected worker desiredGen invalidated on natural expiry: before=%d after=%d", genBefore, genAfter)
 	}
 }
 

@@ -100,9 +100,9 @@ func TestWSEnvelopeRoundTrip(t *testing.T) {
 		}
 		done <- env
 		_ = WriteWSMessage(r.Context(), c, WSMsgRegisterAck, WorkerRegisterAck{
-			OK:            true,
-			WorkerID:      "wk-1",
-			ConfigVersion: 7,
+			OK:         true,
+			WorkerID:   "wk-1",
+			ConfigHash: "abcdef1234567890",
 		})
 	}))
 	defer srv.Close()
@@ -123,9 +123,9 @@ func TestWSEnvelopeRoundTrip(t *testing.T) {
 	conn.SetReadLimit(WSReadLimit)
 
 	if err := WriteWSMessage(context.Background(), conn, WSMsgRegister, WorkerRegisterRequest{
-		ID:             "wk-1",
-		Name:           "Node-1",
-		AppliedVersion: 3,
+		ID:          "wk-1",
+		Name:        "Node-1",
+		AppliedHash: "deadbeef",
 	}); err != nil {
 		t.Fatalf("WriteWSMessage: %v", err)
 	}
@@ -135,7 +135,7 @@ func TestWSEnvelopeRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected envelope type: %s", gotEnv.Type)
 	}
 	var reg WorkerRegisterRequest
-	if err := json.Unmarshal(gotEnv.Payload, &reg); err != nil || reg.ID != "wk-1" || reg.AppliedVersion != 3 {
+	if err := json.Unmarshal(gotEnv.Payload, &reg); err != nil || reg.ID != "wk-1" || reg.AppliedHash != "deadbeef" {
 		t.Fatalf("unexpected register payload: %+v err=%v", reg, err)
 	}
 
@@ -144,7 +144,7 @@ func TestWSEnvelopeRoundTrip(t *testing.T) {
 		t.Fatalf("expected register_ack, got %+v err=%v", ackEnv, err)
 	}
 	var ack WorkerRegisterAck
-	if err := json.Unmarshal(ackEnv.Payload, &ack); err != nil || !ack.OK || ack.ConfigVersion != 7 {
+	if err := json.Unmarshal(ackEnv.Payload, &ack); err != nil || !ack.OK || ack.ConfigHash != "abcdef1234567890" {
 		t.Fatalf("unexpected ack payload: %+v err=%v", ack, err)
 	}
 }

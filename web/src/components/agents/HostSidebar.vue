@@ -211,10 +211,9 @@ function getAttentionScore(wk: WorkerInfo): number {
   const mem = wk.metrics ? getMemPercent(wk.metrics) : 0;
   const peak = Math.max(cpu, mem);
   if (!wk.online) return 1000 + peak;
+  const syncState = wk.configSync?.state;
   const syncingBonus =
-    wk.appliedVersion !== wk.configVersion ||
-    wk.configSync?.state === 'failed' ||
-    wk.configSync?.state === 'retrying'
+    syncState === 'failed' || syncState === 'retrying' || syncState === 'syncing'
       ? 200
       : 0;
   const highLoadBonus = peak >= 85 ? 100 : 0;
@@ -646,14 +645,21 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
                   <span>{{ t('agents.sidebar.inboundsCount', { count: wk.inboundsCount }) }}</span>
                   <span
                     v-if="
-                      wk.appliedVersion !== wk.configVersion ||
                       wk.configSync?.state === 'failed' ||
-                      wk.configSync?.state === 'retrying'
+                      wk.configSync?.state === 'retrying' ||
+                      wk.configSync?.state === 'syncing'
                     "
                     :class="wk.configSync?.state === 'failed' ? 'text-status-danger font-semibold' : 'text-amber-500 font-semibold'"
                     :title="wk.configSync?.error || ''"
+                    data-testid="sidebar-worker-sync"
                   >
-                    v{{ wk.appliedVersion }}/v{{ wk.configSync?.targetVersion || wk.configVersion }}
+                    {{
+                      wk.configSync?.state === 'failed'
+                        ? t('agents.sidebar.syncStatusFailed')
+                        : wk.configSync?.state === 'retrying'
+                          ? t('agents.sidebar.syncStatusRetrying')
+                          : t('agents.sidebar.syncStatusSyncing')
+                    }}
                   </span>
                   <span v-else-if="wk.metrics?.uptimeSec" :title="formatDuration(wk.metrics.uptimeSec)" class="truncate">
                     {{ formatCompactUptime(wk.metrics.uptimeSec) }}

@@ -40,8 +40,8 @@ type WorkerDiagnosticSnapshot struct {
 	Version           string                                `json:"version"`
 	Online            bool                                  `json:"online"`
 	LastSeen          time.Time                             `json:"lastSeen"`
-	ConfigVersion     int64                                 `json:"configVersion"`
-	AppliedVersion    int64                                 `json:"appliedVersion"`
+	ConfigHash        string                                `json:"configHash,omitempty"`
+	AppliedHash       string                                `json:"appliedHash,omitempty"`
 	ConfigSync        *protocol.ConfigSyncStatus            `json:"configSync,omitempty"`
 	Cores             map[string]protocol.CoreRuntimeStatus `json:"cores,omitempty"`
 	DryRun            bool                                  `json:"dryRun"`
@@ -98,7 +98,39 @@ func (s *MasterServer) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCount int, online bool, wsConnected bool, onlineUsers map[string]int) protocol.WorkerInfo {
+func resolveWorkerConfigSync(wk *protocol.WorkerInfo, desiredHash, renderErr string) *protocol.ConfigSyncStatus {
+	if wk == nil {
+		return nil
+	}
+	if strings.TrimSpace(renderErr) != "" {
+		return &protocol.ConfigSyncStatus{
+			State:      protocol.ConfigSyncStateFailed,
+			TargetHash: desiredHash,
+			Error:      strings.TrimSpace(renderErr),
+		}
+	}
+	appliedHash := strings.TrimSpace(wk.AppliedHash)
+	if desiredHash != "" && appliedHash == desiredHash {
+		return &protocol.ConfigSyncStatus{
+			State:      protocol.ConfigSyncStateSynced,
+			TargetHash: desiredHash,
+		}
+	}
+	if wk.ConfigSync != nil &&
+		wk.ConfigSync.TargetHash == desiredHash &&
+		(wk.ConfigSync.State == protocol.ConfigSyncStateFailed || wk.ConfigSync.State == protocol.ConfigSyncStateRetrying) {
+		return protocol.CloneConfigSyncStatus(wk.ConfigSync)
+	}
+	if desiredHash != "" {
+		return &protocol.ConfigSyncStatus{
+			State:      protocol.ConfigSyncStateSyncing,
+			TargetHash: desiredHash,
+		}
+	}
+	return protocol.CloneConfigSyncStatus(wk.ConfigSync)
+}
+
+func sanitizeWorkerResponse(wk *protocol.WorkerInfo, desiredHash string, renderErr string, inboundsCount int, online bool, wsConnected bool, onlineUsers map[string]int) protocol.WorkerInfo {
 	cp := *wk
 	if len(wk.Tags) > 0 {
 		cp.Tags = append([]string(nil), wk.Tags...)
@@ -109,8 +141,8 @@ func sanitizeWorkerResponse(wk *protocol.WorkerInfo, configVer int64, inboundsCo
 	cp.Token = ""
 	cp.Online = online
 	cp.WSConnected = wsConnected
-	cp.ConfigVersion = configVer
-	cp.ConfigSync = protocol.CloneConfigSyncStatus(wk.ConfigSync)
+	cp.ConfigHash = desiredHash
+	cp.ConfigSync = resolveWorkerConfigSync(wk, desiredHash, renderErr)
 	cp.InboundsCount = inboundsCount
 	if len(wk.Cores) > 0 {
 		cp.Cores = maps.Clone(wk.Cores)
@@ -392,17 +424,22 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 	s.state.Workers[workerID] = wk
 	s.appendWorkerTagsIfMissingLocked(wk.Tags)
 	s.applyPreparedAutoSyncCertsLocked(workerID, nil, preparedCerts)
-	if s.state.Versions[workerID] == 0 {
-		s.state.Versions[workerID] = 1
-	}
-	ver := s.state.Versions[workerID]
+	s.invalidateWorkerConfigLocked(workerID)
 	s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, time.Now().UnixMilli())
-	s.markDirtyTablesLocked(tableWorkers | tableWorkerState)
+	s.markDirtyTablesLocked(tableWorkers)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
-	cp := sanitizeWorkerResponse(wk, ver, 0, false, false, nil)
+	cp := sanitizeWorkerResponse(wk, "", "", 0, false, false, nil)
 	s.mu.Unlock()
+
+	_, desiredHash, _, renderErr := s.resolveWorkerDesiredConfig(workerID, time.Now())
+	var renderErrText string
+	if renderErr != nil {
+		renderErrText = renderErr.Error()
+	}
+	cp.ConfigHash = desiredHash
+	cp.ConfigSync = resolveWorkerConfigSync(&cp, desiredHash, renderErrText)
 
 	s.syncDialWorker(workerID)
 	logging.L(r.Context(), "worker").InfoContext(r.Context(), "dial worker created", "op", "worker.create_dial", "worker_id", workerID, "name", name, "endpoint", normalizedWS)
@@ -526,12 +563,23 @@ func (s *MasterServer) handleWorkerUpdate(w http.ResponseWriter, r *http.Request
 	online := s.isWorkerOnlineLocked(workerID)
 	wsConn := s.hub != nil && s.hub.hasSession(workerID)
 	isDial := strings.EqualFold(strings.TrimSpace(wk.ConnectionMode), "dial")
-	cp := sanitizeWorkerResponse(wk, s.state.Versions[workerID], inboundsCount, online, wsConn, s.workerOnlineUsers[workerID])
+	cachedDesired, hasCachedDesired := s.getCachedDesiredConfigLocked(workerID)
+	cp := sanitizeWorkerResponse(wk, cachedDesired.hash, cachedDesired.renderErr, inboundsCount, online, wsConn, s.workerOnlineUsers[workerID])
 	var oldSess *workerSession
 	if connChanged && !isDial {
 		oldSess = s.closeWorkerSessionLocked(workerID)
 	}
 	s.mu.Unlock()
+
+	if !hasCachedDesired {
+		_, desiredHash, _, renderErr := s.resolveWorkerDesiredConfig(workerID, time.Now())
+		var renderErrText string
+		if renderErr != nil {
+			renderErrText = renderErr.Error()
+		}
+		cp.ConfigHash = desiredHash
+		cp.ConfigSync = resolveWorkerConfigSync(&cp, desiredHash, renderErrText)
+	}
 
 	if oldSess != nil {
 		oldSess.closeNow()
@@ -589,7 +637,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 			ib.RelayTargetWorkerID = ""
 			ib.RelayLandingInboundID = ""
 			s.removeRelayRuleLocked(ib.WorkerID, ib.ID)
-			s.state.Versions[ib.WorkerID]++
+			s.invalidateWorkerConfigLocked(ib.WorkerID)
 		}
 	}
 	slices.Sort(deletedInboundIDs)
@@ -600,7 +648,8 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	delete(s.state.WorkerDefaultOutbound, workerID)
 	delete(s.state.Outbounds, workerID)
 	delete(s.state.Rules, workerID)
-	delete(s.state.Versions, workerID)
+	delete(s.desiredGen, workerID)
+	delete(s.desiredConfigs, workerID)
 	delete(s.activeSnapshot, workerID)
 	s.workerLogBuf.Delete(workerID)
 	delete(s.pendingCommands, workerID)
@@ -865,15 +914,15 @@ func (s *MasterServer) handleWorkerCommand(w http.ResponseWriter, r *http.Reques
 
 	if action == "retry_config_sync" {
 		s.mu.RLock()
-		var appliedVer int64
+		var appliedHash string
 		if wk := s.state.Workers[workerID]; wk != nil {
-			appliedVer = wk.AppliedVersion
+			appliedHash = strings.TrimSpace(wk.AppliedHash)
 		}
 		s.mu.RUnlock()
 		if sess := s.hub.getSession(workerID); sess != nil {
-			sess.lastRenderFailedVer.Store(0)
-			if sess.lastSentVersion.Load() > appliedVer {
-				sess.lastSentVersion.Store(appliedVer)
+			sess.setLastRenderFailedGen(0)
+			if sess.getLastSentHash() != appliedHash {
+				sess.setLastSentHash(appliedHash)
 			}
 		}
 	}
@@ -1023,6 +1072,8 @@ func (s *MasterServer) handleWorkerLogs(w http.ResponseWriter, r *http.Request, 
 
 // SnapshotWorkerDiagnostics returns redacted worker summaries and cached logs for diagnostic bundles.
 func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
+	s.resolveMissingDesiredConfigs(time.Now())
+
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -1049,8 +1100,8 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			m := *wk.Metrics
 			metricsCopy = &m
 		}
-		cfgVer := s.state.Versions[wk.ID]
-		syncCopy := protocol.CloneConfigSyncStatus(wk.ConfigSync)
+		desired, _ := s.getCachedDesiredConfigLocked(wk.ID)
+		syncCopy := resolveWorkerConfigSync(wk, desired.hash, desired.renderErr)
 		if syncCopy != nil && syncCopy.Error != "" {
 			syncCopy.Error = logging.ScrubText(syncCopy.Error, false, 500)
 		}
@@ -1064,8 +1115,8 @@ func (s *MasterServer) SnapshotWorkerDiagnostics() []WorkerDiagnosticSnapshot {
 			Version:           wk.Version,
 			Online:            s.isWorkerOnlineLocked(wk.ID),
 			LastSeen:          wk.LastSeen,
-			ConfigVersion:     cfgVer,
-			AppliedVersion:    wk.AppliedVersion,
+			ConfigHash:        desired.hash,
+			AppliedHash:       wk.AppliedHash,
 			ConfigSync:        syncCopy,
 			Cores:             protocol.CloneCores(wk.Cores),
 			DryRun:            wk.DryRun,

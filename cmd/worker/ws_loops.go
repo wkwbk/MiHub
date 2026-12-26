@@ -339,7 +339,7 @@ func (w *workerRuntime) executeCommand(ctx context.Context, c protocol.WorkerCom
 				return
 			}
 			w.verMu.Lock()
-			needReapply = w.desiredPush != nil && (w.appliedVersion != w.desiredPush.ConfigVersion || w.appliedHash != w.desiredHash)
+			needReapply = w.desiredPush != nil && w.appliedHash != w.desiredHash
 			w.verMu.Unlock()
 			if !needReapply {
 				if rErr := w.supervisor.Restart(); rErr != nil {

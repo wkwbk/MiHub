@@ -61,7 +61,6 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		RoutingProfiles:       make(map[string]*protocol.RoutingProfileSpec),
 		Balancers:             make(map[string]*protocol.BalancerSpec),
 		WorkerDefaultOutbound: make(map[string]string),
-		Versions:              make(map[string]int64),
 		Outbounds:             make(map[string][]protocol.OutboundSpec),
 		Rules:                 make(map[string][]protocol.RoutingRuleSpec),
 		DNSProviders:          make(map[string]*dnsProviderRecord),
@@ -175,13 +174,10 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 	}
 	for wsRows.Next() {
 		var wid, defOut, outJSON, rulesJSON string
-		var ver int64
-		if err := wsRows.Scan(&wid, &ver, &defOut, &outJSON, &rulesJSON); err != nil {
+		var _ver int64
+		if err := wsRows.Scan(&wid, &_ver, &defOut, &outJSON, &rulesJSON); err != nil {
 			wsRows.Close()
 			return err
-		}
-		if ver > 0 {
-			nextState.Versions[wid] = ver
 		}
 		if defOut != "" {
 			nextState.WorkerDefaultOutbound[wid] = defOut
@@ -194,7 +190,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal([]byte(rulesJSON), &rules); err == nil && len(rules) > 0 {
 			nextState.Rules[wid] = rules
 		}
-		setDigest("agent_worker_state", wid, digestWorkerStateRow(ver, defOut, outJSON, rulesJSON))
+		setDigest("agent_worker_state", wid, digestWorkerStateRow(0, defOut, outJSON, rulesJSON))
 	}
 	if err := wsRows.Err(); err != nil {
 		wsRows.Close()

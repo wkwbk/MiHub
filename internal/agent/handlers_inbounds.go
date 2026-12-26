@@ -339,11 +339,10 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		now := time.Now()
-		s.state.Versions[wk.ID]++
-		ver := s.state.Versions[wk.ID]
+		s.invalidateWorkerConfigLocked(wk.ID)
 		s.activeSnapshot[wk.ID] = s.workerActiveSignatureLocked(wk.ID, now.UnixMilli())
 		mat := s.materializeInboundLocked(ib, now)
-		s.markDirtyTablesLocked(tableInbounds | tableWorkerState)
+		s.markDirtyTablesLocked(tableInbounds)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -361,12 +360,10 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 			"port", mat.Port,
 			"clients", len(mat.Clients),
 			"relay_worker", mat.RelayTargetWorkerID,
-			"version", ver,
 		)
 		respPayload := map[string]any{
-			"success":       true,
-			"inbound":       mat,
-			"configVersion": ver,
+			"success": true,
+			"inbound": mat,
 		}
 		if relayInfo != nil {
 			respPayload["relay"] = relayInfo
@@ -485,27 +482,25 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 				return
 			}
 		}
-		s.state.Versions[wk.ID]++
-		ver := s.state.Versions[wk.ID]
+		s.invalidateWorkerConfigLocked(wk.ID)
 		now := time.Now()
 		nowMs := now.UnixMilli()
 		s.activeSnapshot[wk.ID] = s.workerActiveSignatureLocked(wk.ID, nowMs)
 		if oldWorkerID != wk.ID {
-			s.state.Versions[oldWorkerID]++
+			s.invalidateWorkerConfigLocked(oldWorkerID)
 			s.activeSnapshot[oldWorkerID] = s.workerActiveSignatureLocked(oldWorkerID, nowMs)
 		}
 		mat := s.materializeInboundLocked(updated, now)
-		s.markDirtyTablesLocked(tableInbounds | tableWorkerState)
+		s.markDirtyTablesLocked(tableInbounds)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
 
-		logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound updated", "op", "inbound.update", "inbound_id", inboundID, "worker_id", wk.ID, "version", ver, "relay_worker", mat.RelayTargetWorkerID)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound updated", "op", "inbound.update", "inbound_id", inboundID, "worker_id", wk.ID, "relay_worker", mat.RelayTargetWorkerID)
 		respPayload := map[string]any{
-			"success":       true,
-			"inbound":       mat,
-			"configVersion": ver,
+			"success": true,
+			"inbound": mat,
 		}
 		if relayInfo != nil {
 			respPayload["relay"] = relayInfo
@@ -529,20 +524,18 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		s.pruneInboundsFromHostsLocked([]string{inboundID})
 		workerID := ib.WorkerID
 		s.removeRelayRuleLocked(workerID, inboundID)
-		s.state.Versions[workerID]++
-		ver := s.state.Versions[workerID]
+		s.invalidateWorkerConfigLocked(workerID)
 		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, time.Now().UnixMilli())
-		s.markDirtyTablesLocked(tableInbounds | tableHosts | tableWorkerState)
+		s.markDirtyTablesLocked(tableInbounds | tableHosts)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
 		s.mu.Unlock()
 
-		logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound deleted", "op", "inbound.delete", "inbound_id", inboundID, "worker_id", workerID, "version", ver)
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound deleted", "op", "inbound.delete", "inbound_id", inboundID, "worker_id", workerID)
 		writeJSON(w, http.StatusOK, map[string]any{
-			"success":       true,
-			"deletedId":     inboundID,
-			"configVersion": ver,
+			"success":   true,
+			"deletedId": inboundID,
 		})
 
 	default:
@@ -803,21 +796,19 @@ func (s *MasterServer) handleToggleInbound(w http.ResponseWriter, r *http.Reques
 	now := time.Now()
 	ib.Enabled = nextEnabled
 	ib.UpdatedAt = now.UTC().Format(time.RFC3339)
-	s.state.Versions[ib.WorkerID]++
-	ver := s.state.Versions[ib.WorkerID]
+	s.invalidateWorkerConfigLocked(ib.WorkerID)
 	s.activeSnapshot[ib.WorkerID] = s.workerActiveSignatureLocked(ib.WorkerID, now.UnixMilli())
-	s.markDirtyTablesLocked(tableInbounds | tableWorkerState)
+	s.markDirtyTablesLocked(tableInbounds)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
 	cp := s.materializeInboundLocked(ib, now)
 	s.mu.Unlock()
 
-	logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound toggled", "op", "inbound.toggle", "inbound_id", inboundID, "enabled", cp.Enabled, "worker_id", cp.WorkerID, "version", ver)
+	logging.L(r.Context(), "api").InfoContext(r.Context(), "inbound toggled", "op", "inbound.toggle", "inbound_id", inboundID, "enabled", cp.Enabled, "worker_id", cp.WorkerID)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"success":       true,
-		"inbound":       cp,
-		"configVersion": ver,
+		"success": true,
+		"inbound": cp,
 	})
 }
 
@@ -909,11 +900,11 @@ func (s *MasterServer) handleInboundsBatch(w http.ResponseWriter, r *http.Reques
 	}
 
 	for workerID := range affectedWorkers {
-		s.state.Versions[workerID]++
+		s.invalidateWorkerConfigLocked(workerID)
 		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, nowMs)
 	}
 	if len(affectedWorkers) > 0 {
-		s.markDirtyTablesLocked(tableInbounds | tableHosts | tableWorkerState)
+		s.markDirtyTablesLocked(tableInbounds | tableHosts)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}

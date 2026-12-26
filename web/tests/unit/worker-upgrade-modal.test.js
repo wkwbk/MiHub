@@ -9,7 +9,7 @@ const workerOnlineA = {
   name: 'JP-Edge',
   region: 'JP',
   online: true,
-  configVersion: 1,
+  configHash: 'a3f9c21deadbeef',
 };
 
 const workerOnlineB = {
@@ -17,7 +17,7 @@ const workerOnlineB = {
   name: 'SG-Relay',
   region: 'SG',
   online: true,
-  configVersion: 2,
+  configHash: 'b4e8d10deadbeef',
 };
 
 const workerOfflineC = {
@@ -25,7 +25,7 @@ const workerOfflineC = {
   name: 'HK-Down',
   region: 'HK',
   online: false,
-  configVersion: 1,
+  configHash: 'c5f7e20deadbeef',
 };
 
 describe('WorkerLogsModal upgrade options and batch upgrade mode', () => {

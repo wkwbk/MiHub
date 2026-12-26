@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -17,13 +18,13 @@ import (
 	"github.com/wkwbk/MiHub/internal/logging"
 )
 
-func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest, preserveMasterMetadata bool) (int64, error) {
+func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest, preserveMasterMetadata bool) (string, error) {
 	if req == nil {
-		return 0, fmt.Errorf("request is required")
+		return "", fmt.Errorf("request is required")
 	}
 	reqID := strings.TrimSpace(req.ID)
 	if reqID == "" {
-		return 0, fmt.Errorf("worker id is required")
+		return "", fmt.Errorf("worker id is required")
 	}
 
 	preparedCerts := s.prepareAutoSyncCertsForWorker(reqID)
@@ -33,7 +34,7 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 	if wk == nil {
 		if preserveMasterMetadata {
 			s.mu.Unlock()
-			return 0, fmt.Errorf("dial worker %q not found", reqID)
+			return "", fmt.Errorf("dial worker %q not found", reqID)
 		}
 		wk = &protocol.WorkerInfo{ID: reqID, ConnectionMode: "pull"}
 		s.state.Workers[reqID] = wk
@@ -73,9 +74,7 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 	wk.OSDistro = strings.TrimSpace(req.OSDistro)
 	wk.Arch = req.Arch
 	wk.Version = req.Version
-	if req.AppliedVersion > 0 {
-		wk.AppliedVersion = req.AppliedVersion
-	}
+	wk.AppliedHash = strings.TrimSpace(req.AppliedHash)
 	if req.ConfigSync != nil {
 		wk.ConfigSync = protocol.CloneConfigSyncStatus(req.ConfigSync)
 	}
@@ -87,33 +86,28 @@ func (s *MasterServer) processWorkerRegister(req *protocol.WorkerRegisterRequest
 	if s.hub != nil && s.hub.hasSession(reqID) {
 		wk.WSConnected = true
 	}
-	if s.state.Versions[reqID] == 0 {
-		s.state.Versions[reqID] = 1
-	}
-	ver := s.state.Versions[reqID]
 	s.activeSnapshot[reqID] = s.workerActiveSignatureLocked(reqID, time.Now().UnixMilli())
 	if s.dirtyWorkers != nil {
 		s.dirtyWorkers[reqID] = true
 	}
-	s.markDirtyTablesLocked(tableWorkers | tableWorkerState)
+	s.markDirtyTablesLocked(tableWorkers)
 	if err := s.saveStateLocked(); err != nil {
 		s.mu.Unlock()
-		return 0, fmt.Errorf("failed to persist state: %w", err)
+		return "", fmt.Errorf("failed to persist state: %w", err)
 	}
 	wkID, wkName, wkPublicHost, wkXrayInstalled, wkDryRun := wk.ID, wk.Name, wk.PublicHost, wk.CoreStatus(cores.CoreXray).Installed, wk.DryRun
 	s.mu.Unlock()
 
+	_, desiredHash, _, _ := s.resolveWorkerDesiredConfig(wkID, time.Now())
 	logging.Module("worker").Info("worker registered", "op", "worker.register", "worker_id", wkID, "name", wkName, "host", wkPublicHost, "xray", wkXrayInstalled, "dry_run", wkDryRun, "dial", preserveMasterMetadata)
-	return ver, nil
+	return desiredHash, nil
 }
 
 type heartbeatPendingAlert struct {
 	key, eventType, title, body string
 }
 
-type workerHeartbeatConfigSnapshot struct {
-	desiredVer  int64
-	needsUpdate bool
+type workerConfigSnapshot struct {
 	inbounds    []protocol.InboundSpec
 	outbounds   []protocol.OutboundSpec
 	balancers   []protocol.BalancerSpec
@@ -148,7 +142,7 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 ) bool {
 	wasOnline := wk.Online
 	prevMetricsNil := wk.Metrics == nil
-	prevApplied := wk.AppliedVersion
+	prevAppliedHash := wk.AppliedHash
 	prevConfigSync := protocol.CloneConfigSyncStatus(wk.ConfigSync)
 	prevCores := wk.Cores
 	prevDryRun := wk.DryRun
@@ -159,16 +153,9 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 	wk.LastSeen = now
 	wk.Online = true
 	s.workerWasOnline[req.ID] = true
-	wk.AppliedVersion = req.AppliedVersion
+	wk.AppliedHash = strings.TrimSpace(req.AppliedHash)
 	if req.ConfigSync != nil {
 		wk.ConfigSync = protocol.CloneConfigSyncStatus(req.ConfigSync)
-	} else if wk.ConfigSync != nil && req.AppliedVersion >= s.state.Versions[req.ID] {
-		tNow := now.UTC()
-		wk.ConfigSync = &protocol.ConfigSyncStatus{
-			State:         protocol.ConfigSyncStateSynced,
-			TargetVersion: req.AppliedVersion,
-			UpdatedAt:     &tNow,
-		}
 	}
 	if req.Cores != nil {
 		wk.Cores = maps.Clone(req.Cores)
@@ -237,7 +224,7 @@ func (s *MasterServer) mergeWorkerHeartbeatStatusLocked(
 
 	return !wasOnline ||
 		(prevMetricsNil && wk.Metrics != nil) ||
-		wk.AppliedVersion != prevApplied ||
+		wk.AppliedHash != prevAppliedHash ||
 		!protocol.ConfigSyncStatusEqual(prevConfigSync, wk.ConfigSync) ||
 		!maps.Equal(prevCores, wk.Cores) ||
 		wk.DryRun != prevDryRun ||
@@ -635,26 +622,23 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 	}
 }
 
-func (s *MasterServer) buildWorkerHeartbeatSnapshotNoCertIOLocked(
+func (s *MasterServer) buildWorkerConfigSnapshotLocked(
 	workerID string,
-	appliedVersion int64,
 	now time.Time,
-) workerHeartbeatConfigSnapshot {
-	desiredVer := s.state.Versions[workerID]
-	needsUpdate := appliedVersion < desiredVer
-	snap := workerHeartbeatConfigSnapshot{
-		desiredVer:  desiredVer,
-		needsUpdate: needsUpdate,
-	}
-	if !needsUpdate {
-		return snap
-	}
+) workerConfigSnapshot {
+	snap := workerConfigSnapshot{}
 	snap.inbounds = make([]protocol.InboundSpec, 0)
 	for _, ib := range s.state.Inbounds {
 		if ib.WorkerID == workerID {
 			snap.inbounds = append(snap.inbounds, s.materializeInboundLocked(ib, now))
 		}
 	}
+	slices.SortFunc(snap.inbounds, func(a, b protocol.InboundSpec) int {
+		if c := cmp.Compare(a.Port, b.Port); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
 	snap.outbounds = s.compileWorkerOutboundsLocked(workerID)
 	snap.balancers = s.compileWorkerBalancersLocked(workerID, snap.outbounds)
 	snap.rules = s.compileWorkerRoutingRulesLocked(workerID, snap.outbounds, snap.balancers)
@@ -666,8 +650,8 @@ func (s *MasterServer) buildWorkerHeartbeatSnapshotNoCertIOLocked(
 	return snap
 }
 
-func renderWorkerHeartbeatConfigs(
-	snap *workerHeartbeatConfigSnapshot,
+func renderWorkerConfigs(
+	snap *workerConfigSnapshot,
 	nowMs int64,
 ) (renderedConfig, renderedSingboxConfig string, portHoppingRules []protocol.PortHopRule, sniMuxConfigs []protocol.SniMuxConfig, err error) {
 	effectiveInbounds, muxConfigs := planWorkerSniMux(snap.inbounds)
@@ -706,6 +690,12 @@ func renderWorkerHeartbeatConfigs(
 			})
 		}
 	}
+	slices.SortFunc(portHoppingRules, func(a, b protocol.PortHopRule) int {
+		if c := cmp.Compare(a.Port, b.Port); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Ranges, b.Ranges)
+	})
 	return renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, nil
 }
 

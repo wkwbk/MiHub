@@ -87,10 +87,10 @@ func connectRecordingWorker(t *testing.T, base, wkID, name, region, publicHost s
 					rec.pushes = append(rec.pushes, push)
 					rec.mu.Unlock()
 					_ = protocol.WriteWSMessage(context.Background(), conn, protocol.WSMsgConfigAck, protocol.WorkerConfigAck{
-						ID:             wkID,
-						ConfigVersion:  push.ConfigVersion,
-						AppliedVersion: push.ConfigVersion,
-						OK:             true,
+						ID:          wkID,
+						ConfigHash:  push.ConfigHash,
+						AppliedHash: push.ConfigHash,
+						OK:          true,
 					})
 				}
 			case protocol.WSMsgCommand:

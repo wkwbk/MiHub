@@ -43,7 +43,7 @@ func TestWorkerOnDemandLogPullProtocolOverWS(t *testing.T) {
 		OS:             "linux",
 		Arch:           "amd64",
 		Version:        "1.0.0",
-		AppliedVersion: 1,
+		AppliedHash: "abc1234",
 	}); err != nil {
 		t.Fatalf("send register: %v", err)
 	}

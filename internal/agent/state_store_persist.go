@@ -238,9 +238,6 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 		nextDigests["agent_worker_state"] = prevDigests["agent_worker_state"]
 	} else {
 		workerStateIDsSet := make(map[string]struct{})
-		for wid := range s.state.Versions {
-			workerStateIDsSet[wid] = struct{}{}
-		}
 		for wid := range s.state.WorkerDefaultOutbound {
 			workerStateIDsSet[wid] = struct{}{}
 		}
@@ -267,13 +264,12 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			if err != nil {
 				return false, err
 			}
-			ver := s.state.Versions[wid]
 			defOut := s.state.WorkerDefaultOutbound[wid]
-			d := dh.digestStrings(strconv.FormatInt(ver, 10), defOut, string(outJSON), string(rulesJSON))
+			d := dh.digestStrings("0", defOut, string(outJSON), string(rulesJSON))
 			nextDigests["agent_worker_state"][wid] = d
 			if prevDigest("agent_worker_state", wid) != d {
 				upsertedWorkerStates = append(upsertedWorkerStates, workerStateRow{
-					workerID: wid, ver: ver, defOut: defOut, outJSON: string(outJSON), rulesJSON: string(rulesJSON),
+					workerID: wid, ver: 0, defOut: defOut, outJSON: string(outJSON), rulesJSON: string(rulesJSON),
 				})
 			}
 		}

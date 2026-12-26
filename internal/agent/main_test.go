@@ -344,7 +344,7 @@ func TestCrossWorkerRelayOrchestration(t *testing.T) {
 	}
 
 	// Heartbeat hk-entry to pull rendered xray-config.json and confirm relay outbound + routing rule
-	hbEntryResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{ID: "hk-entry", AppliedVersion: 0})
+	hbEntryResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{ID: "hk-entry", AppliedHash: ""})
 	if !hbEntryResp.NeedsUpdate || !strings.Contains(hbEntryResp.XrayConfig, `"tag": "relay-to-jp-exit"`) {
 		t.Fatalf("expected relay-to-jp-exit outbound in rendered hk-entry xrayConfig, got: %s", hbEntryResp.XrayConfig)
 	}
@@ -450,8 +450,8 @@ func TestDualCoreConfigAndSingboxLifecycle(t *testing.T) {
 	}
 
 	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
-		ID:             "dual-1",
-		AppliedVersion: 0,
+		ID:          "dual-1",
+		AppliedHash: "",
 		Cores: map[string]protocol.CoreRuntimeStatus{
 			"xray":     {Installed: true, Running: true},
 			"sing-box": {Installed: true, Running: true},
@@ -493,8 +493,7 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 		t.Fatalf("create inbound failed: %d", createRec.Code)
 	}
 	var createPayload struct {
-		Inbound       protocol.InboundSpec `json:"inbound"`
-		ConfigVersion int64                `json:"configVersion"`
+		Inbound protocol.InboundSpec `json:"inbound"`
 	}
 	_ = json.Unmarshal(createRec.Body.Bytes(), &createPayload)
 	if !createPayload.Inbound.Enabled {
@@ -512,6 +511,10 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 		Mode:       protocol.SelfHostedModeManual,
 		InboundIDs: []string{createPayload.Inbound.ID},
 	}, bkUsr.ID)
+	_, hashBeforeToggle, _, err := srv.resolveWorkerDesiredConfig("bk-1", time.Now())
+	if err != nil || hashBeforeToggle == "" {
+		t.Fatalf("expected valid hashBeforeToggle, got %q err=%v", hashBeforeToggle, err)
+	}
 
 	// Toggle inbound OFF with empty body (flips enabled)
 	toggleRec := httptest.NewRecorder()
@@ -520,12 +523,15 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 		t.Fatalf("toggle off failed: %d %s", toggleRec.Code, toggleRec.Body.String())
 	}
 	var toggleResp struct {
-		Inbound       protocol.InboundSpec `json:"inbound"`
-		ConfigVersion int64                `json:"configVersion"`
+		Inbound protocol.InboundSpec `json:"inbound"`
 	}
 	_ = json.Unmarshal(toggleRec.Body.Bytes(), &toggleResp)
-	if toggleResp.Inbound.Enabled || toggleResp.ConfigVersion <= createPayload.ConfigVersion {
-		t.Fatalf("expected enabled=false and incremented configVersion, got enabled=%v v%d", toggleResp.Inbound.Enabled, toggleResp.ConfigVersion)
+	_, hashAfterToggle, _, err := srv.resolveWorkerDesiredConfig("bk-1", time.Now())
+	if err != nil || hashAfterToggle == "" {
+		t.Fatalf("expected valid hashAfterToggle, got %q err=%v", hashAfterToggle, err)
+	}
+	if toggleResp.Inbound.Enabled || hashAfterToggle == hashBeforeToggle {
+		t.Fatalf("expected enabled=false and changed configHash, got enabled=%v hash=%q", toggleResp.Inbound.Enabled, hashAfterToggle)
 	}
 
 	// Explicit toggle ON
@@ -548,12 +554,13 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 	}
 	var prevResp struct {
 		Success       bool   `json:"success"`
+		ConfigHash    string `json:"configHash"`
 		XrayConfig    string `json:"xrayConfig"`
 		SingboxConfig string `json:"singboxConfig"`
 	}
 	_ = json.Unmarshal(prevRec.Body.Bytes(), &prevResp)
-	if !prevResp.Success || !strings.Contains(prevResp.XrayConfig, `"protocol": "vless"`) {
-		t.Fatalf("expected rendered xrayConfig in preview, got: %+v", prevResp)
+	if !prevResp.Success || prevResp.ConfigHash == "" || !strings.Contains(prevResp.XrayConfig, `"protocol": "vless"`) {
+		t.Fatalf("expected rendered xrayConfig and configHash in preview, got: %+v", prevResp)
 	}
 
 	// Export state and import into fresh MasterServer
@@ -576,8 +583,17 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 	if len(srv2.state.Workers) != 1 || len(srv2.state.Inbounds) != 1 {
 		t.Fatalf("expected restored 1 worker & 1 inbound, got workers=%d inbounds=%d", len(srv2.state.Workers), len(srv2.state.Inbounds))
 	}
-	if srv2.state.Versions["bk-1"] <= toggleResp.ConfigVersion {
-		t.Fatalf("expected imported worker version bumped above %d, got %d", toggleResp.ConfigVersion, srv2.state.Versions["bk-1"])
+	if srv2.desiredGen["bk-1"] == 0 {
+		t.Fatalf("expected imported worker desiredGen invalidated, got 0")
+	}
+	testBindUsersToSource(t, srv2, "prof-bk", protocol.ProfileSelfHostedSource{
+		Enabled:    true,
+		Mode:       protocol.SelfHostedModeManual,
+		InboundIDs: []string{createPayload.Inbound.ID},
+	}, bkUsr.ID)
+	_, importedHash, _, impErr := srv2.resolveWorkerDesiredConfig("bk-1", time.Now())
+	if impErr != nil || importedHash != prevResp.ConfigHash {
+		t.Fatalf("expected imported worker desired configHash %q, got %q (err=%v)", prevResp.ConfigHash, importedHash, impErr)
 	}
 }
 
@@ -665,8 +681,8 @@ func TestDeleteWorkerCleansUpStateAndInbounds(t *testing.T) {
 	if _, exists := srv.state.Rules["old-1"]; exists {
 		t.Fatalf("expected rules deleted from state")
 	}
-	if _, exists := srv.state.Versions["old-1"]; exists {
-		t.Fatalf("expected versions deleted from state")
+	if _, exists := srv.desiredGen["old-1"]; exists {
+		t.Fatalf("expected desiredGen deleted from state")
 	}
 	if srv.workerLogBuf.HasLogs("old-1") {
 		t.Fatalf("expected workerLogs deleted")
@@ -1061,8 +1077,8 @@ func TestPortConflictMonthlyResetBatchOpsOnlineUsersAndIPStrategy(t *testing.T) 
 		t.Fatalf("expected IP strategy in Xray and sing-box preview, xray=%s\nsingbox=%s", prevPayload.XrayConfig, prevPayload.SingboxConfig)
 	}
 
-	// 4. Batch disable + delete with single version bump
-	verBefore := srv.state.Versions["ops-1"]
+	// 4. Batch disable + delete with single config invalidation
+	genBefore := srv.desiredGen["ops-1"]
 	batchDisBody, _ := json.Marshal(map[string]any{
 		"action": "disable",
 		"ids":    []string{tcpCreated.Inbound.ID, hy2Created.Inbound.ID},
@@ -1072,8 +1088,8 @@ func TestPortConflictMonthlyResetBatchOpsOnlineUsersAndIPStrategy(t *testing.T) 
 	if batchRec.Code != http.StatusOK {
 		t.Fatalf("batch disable failed: %d %s", batchRec.Code, batchRec.Body.String())
 	}
-	if srv.state.Versions["ops-1"] != verBefore+1 {
-		t.Fatalf("expected single version bump from %d to %d, got %d", verBefore, verBefore+1, srv.state.Versions["ops-1"])
+	if srv.desiredGen["ops-1"] != genBefore+1 {
+		t.Fatalf("expected single config invalidation from %d to %d, got %d", genBefore, genBefore+1, srv.desiredGen["ops-1"])
 	}
 
 	// 5. Monthly auto-reset & QuotaDisabled re-enable vs manually disabled preservation
@@ -1198,8 +1214,8 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 
 	// 2. Heartbeat receives SniMux + PortHopping + loopback rewrites and saves NetDiag & TrafficHistory
 	hbResp := testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
-		ID:             "adv-1",
-		AppliedVersion: 0,
+		ID:          "adv-1",
+		AppliedHash: "",
 		Traffic: &protocol.TrafficReport{
 			Inbounds: map[string]protocol.TrafficCounter{
 				"vless-443": {Up: 1024, Down: 2048},
@@ -1400,8 +1416,8 @@ func TestStandardStateImportAndGlobalUserSharedQuota(t *testing.T) {
 		t.Fatalf("unexpected imported user: %+v", user)
 	}
 
-	// Report 600 bytes on wk-1 (150+350+600 = 1100 >= 1000) -> global quota exceeded, bumps BOTH wk-1 and wk-2
-	ver2Before := srv.state.Versions["wk-2"]
+	// Report 600 bytes on wk-1 (150+350+600 = 1100 >= 1000) -> global quota exceeded, invalidates BOTH wk-1 and wk-2
+	gen2Before := srv.desiredGen["wk-2"]
 	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
 		ID: "wk-1",
 		Traffic: &protocol.TrafficReport{
@@ -1411,8 +1427,8 @@ func TestStandardStateImportAndGlobalUserSharedQuota(t *testing.T) {
 	if user.Enable || !user.QuotaDisabled {
 		t.Fatalf("expected user auto-disabled by shared quota, got %+v", user)
 	}
-	if srv.state.Versions["wk-2"] <= ver2Before {
-		t.Fatalf("expected wk-2 version bumped when shared user exceeded quota on wk-1")
+	if srv.desiredGen["wk-2"] <= gen2Before {
+		t.Fatalf("expected wk-2 desiredGen invalidated when shared user exceeded quota on wk-1")
 	}
 }
 

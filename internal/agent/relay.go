@@ -144,8 +144,8 @@ func (s *MasterServer) ensureLandingInboundLocked(targetWk *protocol.WorkerInfo)
 	s.hydrateShareLinksLocked(landingIB)
 	s.state.Inbounds[landingIB.ID] = landingIB
 	s.activeSnapshot[targetWk.ID] = s.workerActiveSignatureLocked(targetWk.ID, nowMs)
-	s.state.Versions[targetWk.ID]++
-	logging.Module("api").Info("internal relay inbound created", "op", "inbound.relay_auto_create", "inbound_id", landingIB.ID, "port", landingIB.Port, "worker_id", targetWk.ID, "version", s.state.Versions[targetWk.ID])
+	s.invalidateWorkerConfigLocked(targetWk.ID)
+	logging.Module("api").Info("internal relay inbound created", "op", "inbound.relay_auto_create", "inbound_id", landingIB.ID, "port", landingIB.Port, "worker_id", targetWk.ID)
 	return landingIB, landingIB.Clients[0], true, nil
 }
 
@@ -209,12 +209,11 @@ func (s *MasterServer) reconcileInboundRelayLocked(entryInbound *protocol.Inboun
 	entryInbound.RelayLandingInboundID = landingIB.ID
 
 	return map[string]any{
-		"targetWorkerId":      targetID,
-		"targetWorkerName":    targetWk.Name,
-		"landingInboundId":    landingIB.ID,
-		"landingCreated":      landingCreated,
-		"outboundTag":         outboundTag,
-		"ruleId":              ruleID,
-		"targetConfigVersion": s.state.Versions[targetID],
+		"targetWorkerId":   targetID,
+		"targetWorkerName": targetWk.Name,
+		"landingInboundId": landingIB.ID,
+		"landingCreated":   landingCreated,
+		"outboundTag":      outboundTag,
+		"ruleId":           ruleID,
 	}, nil
 }

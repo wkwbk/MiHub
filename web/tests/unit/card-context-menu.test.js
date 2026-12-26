@@ -150,8 +150,8 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
       connectionMode: 'dial',
       cores: { 'sing-box': { installed: true, running: false } },
       inboundsCount: 2,
-      appliedVersion: 1,
-      configVersion: 1,
+      appliedHash: 'a3f9c21deadbeef',
+      configHash: 'a3f9c21deadbeef',
     };
     const offlineWorker = {
       id: 'w-off',
@@ -160,8 +160,8 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
       publicHost: '5.6.7.8',
       online: false,
       inboundsCount: 0,
-      appliedVersion: 1,
-      configVersion: 1,
+      appliedHash: 'a3f9c21deadbeef',
+      configHash: 'a3f9c21deadbeef',
     };
 
     wrapper = mount(HostSidebar, {

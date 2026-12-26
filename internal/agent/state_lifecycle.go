@@ -192,14 +192,14 @@ func (s *MasterServer) runLifecycleTickLocked(now time.Time) bool {
 		sig := s.workerActiveSignatureLocked(workerID, nowMs)
 		prev, existed := s.activeSnapshot[workerID]
 		if bumpedWorkers[workerID] || (existed && prev != sig) {
-			s.state.Versions[workerID]++
+			s.invalidateWorkerConfigLocked(workerID)
 			changed = true
-			logging.Module("worker").Info("worker config version bumped", "op", "worker.version_bump", "worker_id", workerID, "version", s.state.Versions[workerID])
+			logging.Module("worker").Info("worker config invalidated", "op", "worker.config_invalidate", "worker_id", workerID)
 		}
 		s.activeSnapshot[workerID] = sig
 	}
 	if changed {
-		s.markDirtyTablesLocked(tableInbounds | tableUsers | tableWorkerState)
+		s.markDirtyTablesLocked(tableInbounds | tableUsers)
 		if err := s.saveStateLocked(); err != nil {
 			logging.Module("system").Warn("lifecycle state save failed", "op", "lifecycle.save_state", "err", err.Error())
 		}

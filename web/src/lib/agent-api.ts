@@ -152,13 +152,13 @@ export function fetchAgentWorkerLogs<
 }
 
 export function fetchAgentWorkerOutbounds<
-  T = AgentSuccessResponse & { outbounds?: OutboundSpec[]; configVersion?: number },
+  T = AgentSuccessResponse & { outbounds?: OutboundSpec[] },
 >(id: string): Promise<T> {
   return request<T>(AGENT_PATHS.workerOutbounds(id));
 }
 
 export function updateAgentWorkerOutbound<
-  T = AgentSuccessResponse & { outbounds?: OutboundSpec[]; configVersion?: number },
+  T = AgentSuccessResponse & { outbounds?: OutboundSpec[] },
 >(workerId: string, outboundId: string, payload: unknown): Promise<T> {
   return putJSON<T>(AGENT_PATHS.workerOutbound(workerId, outboundId), payload);
 }

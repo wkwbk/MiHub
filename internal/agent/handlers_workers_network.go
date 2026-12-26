@@ -1,14 +1,12 @@
 package agent
 
 import (
-	"cmp"
 	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/probe"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
@@ -22,59 +20,28 @@ func (s *MasterServer) handleWorkerConfigPreview(w http.ResponseWriter, r *http.
 	}
 	s.mu.RLock()
 	wk, exists := s.state.Workers[workerID]
+	var workerName string
+	if wk != nil {
+		workerName = wk.Name
+	}
+	s.mu.RUnlock()
 	if !exists {
-		s.mu.RUnlock()
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
-	now := time.Now()
-	inbounds := make([]protocol.InboundSpec, 0)
-	for _, ib := range s.state.Inbounds {
-		if ib.WorkerID == workerID {
-			inbounds = append(inbounds, s.materializeInboundLocked(ib, now))
-		}
-	}
-	slices.SortFunc(inbounds, func(a, b protocol.InboundSpec) int { return cmp.Compare(a.Port, b.Port) })
-	outbounds := s.compileWorkerOutboundsLocked(workerID)
-	balancers := s.compileWorkerBalancersLocked(workerID, outbounds)
-	rules := s.compileWorkerRoutingRulesLocked(workerID, outbounds, balancers)
-	var obsCopy *protocol.ObservatoryConfig
-	if s.state.Observatory != nil {
-		c := *s.state.Observatory
-		obsCopy = &c
-	}
-	ver := s.state.Versions[workerID]
-	workerName := wk.Name
-	s.mu.RUnlock()
-
-	effectiveInbounds, _ := planWorkerSniMux(inbounds)
-	renderCtx := cores.RenderContext{
-		Inbounds:    effectiveInbounds,
-		Outbounds:   outbounds,
-		Rules:       rules,
-		Balancers:   balancers,
-		Observatory: obsCopy,
-		NowMs:       now.UnixMilli(),
-	}
-	coreConfigs := make(map[string]string)
-	for _, drv := range cores.List() {
-		rendered, err := drv.RenderConfig(renderCtx)
-		if err != nil {
-			writeInternalError(w, r, http.StatusInternalServerError, "worker", "workers.render_"+drv.ID(), err, "failed to render "+drv.ID()+" config", "worker_id", workerID)
-			return
-		}
-		if rendered != "" {
-			coreConfigs[drv.ID()] = rendered
-		}
+	push, configHash, _, err := s.resolveWorkerDesiredConfig(workerID, time.Now())
+	if err != nil {
+		writeInternalError(w, r, http.StatusInternalServerError, "worker", "workers.render_config", err, "failed to render worker config", "worker_id", workerID)
+		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":       true,
 		"workerId":      workerID,
 		"workerName":    workerName,
-		"configVersion": ver,
-		"xrayConfig":    coreConfigs[cores.CoreXray],
-		"singboxConfig": coreConfigs[cores.CoreSingbox],
+		"configHash":    configHash,
+		"xrayConfig":    push.XrayConfig,
+		"singboxConfig": push.SingboxConfig,
 	})
 }
 
@@ -249,8 +216,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		}
 		list = append(list, ob)
 		s.state.Outbounds[workerID] = list
-		s.state.Versions[workerID]++
-		ver := s.state.Versions[workerID]
+		s.invalidateWorkerConfigLocked(workerID)
 		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
@@ -258,8 +224,8 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		outboundsSnap := slices.Clone(list)
 		s.mu.Unlock()
 
-		logging.L(r.Context(), "api").InfoContext(r.Context(), "worker outbound added", "op", "worker.outbound_add", "worker_id", workerID, "tag", ob.Tag, "protocol", ob.Protocol, "version", ver)
-		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "outbound": ob, "outbounds": outboundsSnap, "configVersion": ver})
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "worker outbound added", "op", "worker.outbound_add", "worker_id", workerID, "tag", ob.Tag, "protocol", ob.Protocol)
+		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "outbound": ob, "outbounds": outboundsSnap})
 
 	case http.MethodPut:
 		if outboundID == "" {
@@ -311,8 +277,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 					list[i].IsDefault = false
 				}
 				s.state.Outbounds[workerID] = list
-				s.state.Versions[workerID]++
-				ver := s.state.Versions[workerID]
+				s.invalidateWorkerConfigLocked(workerID)
 				s.markDirtyTablesLocked(tableWorkerState)
 				if !s.persistOrAbortLocked(w, r) {
 					return
@@ -326,7 +291,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 					}
 				}
 				s.mu.Unlock()
-				writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbound": updated, "outbounds": compiled, "configVersion": ver})
+				writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbound": updated, "outbounds": compiled})
 				return
 			}
 			s.mu.Unlock()
@@ -372,8 +337,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 			list[idx].StreamSettings = req.StreamSettings
 		}
 		s.state.Outbounds[workerID] = list
-		s.state.Versions[workerID]++
-		ver := s.state.Versions[workerID]
+		s.invalidateWorkerConfigLocked(workerID)
 		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
@@ -382,7 +346,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		compiled := s.compileWorkerOutboundsLocked(workerID)
 		s.mu.Unlock()
 
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbound": updated, "outbounds": compiled, "configVersion": ver})
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbound": updated, "outbounds": compiled})
 
 	case http.MethodDelete:
 		if outboundID == "" {
@@ -424,8 +388,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 			}
 		}
 		s.state.Outbounds[workerID] = list
-		s.state.Versions[workerID]++
-		ver := s.state.Versions[workerID]
+		s.invalidateWorkerConfigLocked(workerID)
 		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
@@ -433,7 +396,7 @@ func (s *MasterServer) handleWorkerOutbounds(w http.ResponseWriter, r *http.Requ
 		outboundsSnap := slices.Clone(list)
 		s.mu.Unlock()
 
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbounds": outboundsSnap, "configVersion": ver})
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "outbounds": outboundsSnap})
 
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -556,8 +519,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		rules := append([]protocol.RoutingRuleSpec(nil), s.state.Rules[workerID]...)
 		rules = append(rules, toAdd...)
 		s.state.Rules[workerID] = rules
-		s.state.Versions[workerID]++
-		ver := s.state.Versions[workerID]
+		s.invalidateWorkerConfigLocked(workerID)
 		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
@@ -565,8 +527,8 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		rulesSnap := slices.Clone(rules)
 		s.mu.Unlock()
 
-		logging.L(r.Context(), "api").InfoContext(r.Context(), "worker routing rules added", "op", "worker.rule_add", "worker_id", workerID, "count", len(toAdd), "version", ver)
-		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "rules": rulesSnap, "configVersion": ver})
+		logging.L(r.Context(), "api").InfoContext(r.Context(), "worker routing rules added", "op", "worker.rule_add", "worker_id", workerID, "count", len(toAdd))
+		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "rules": rulesSnap})
 
 	case http.MethodPut:
 		var req struct {
@@ -587,8 +549,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 			rules = slices.Clone(req.Rules)
 		}
 		s.state.Rules[workerID] = rules
-		s.state.Versions[workerID]++
-		ver := s.state.Versions[workerID]
+		s.invalidateWorkerConfigLocked(workerID)
 		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
@@ -596,7 +557,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		rulesSnap := slices.Clone(rules)
 		s.mu.Unlock()
 
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "rules": rulesSnap, "configVersion": ver})
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "rules": rulesSnap})
 
 	case http.MethodDelete:
 		if ruleID == "" {
@@ -624,8 +585,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		}
 		rules = append(rules[:idx], rules[idx+1:]...)
 		s.state.Rules[workerID] = rules
-		s.state.Versions[workerID]++
-		ver := s.state.Versions[workerID]
+		s.invalidateWorkerConfigLocked(workerID)
 		s.markDirtyTablesLocked(tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
@@ -633,7 +593,7 @@ func (s *MasterServer) handleWorkerRouting(w http.ResponseWriter, r *http.Reques
 		rulesSnap := slices.Clone(rules)
 		s.mu.Unlock()
 
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "rules": rulesSnap, "configVersion": ver})
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "rules": rulesSnap})
 
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")

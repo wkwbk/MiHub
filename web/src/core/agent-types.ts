@@ -272,7 +272,7 @@ export type ConfigSyncState = 'synced' | 'syncing' | 'retrying' | 'failed';
 
 export interface ConfigSyncStatus {
   state: ConfigSyncState;
-  targetVersion?: number;
+  targetHash?: string;
   error?: string;
   attempt?: number;
   nextRetryAt?: string;
@@ -296,8 +296,8 @@ export interface WorkerInfo {
   version: string;
   cores?: Record<string, CoreRuntimeStatus>;
   dryRun: boolean;
-  configVersion: number;
-  appliedVersion: number;
+  configHash?: string;
+  appliedHash?: string;
   configSync?: ConfigSyncStatus;
   inboundsCount: number;
   online: boolean;
@@ -824,7 +824,7 @@ export interface PendingImportSummary {
 
 export interface ConfigPreviewData {
   workerName: string;
-  configVersion: number;
+  configHash: string;
   xrayConfig: string;
   singboxConfig: string;
 }

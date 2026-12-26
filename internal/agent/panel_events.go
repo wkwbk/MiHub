@@ -228,6 +228,8 @@ func (s *MasterServer) publishPanelEvent(mask uint32) {
 }
 
 func (s *MasterServer) buildWorkersSnapshot() (list []protocol.WorkerInfo, onlineCount int, totalCount int) {
+	s.resolveMissingDesiredConfigs(time.Now())
+
 	s.mu.RLock()
 	counts := make(map[string]int)
 	for _, ib := range s.state.Inbounds {
@@ -240,7 +242,8 @@ func (s *MasterServer) buildWorkersSnapshot() (list []protocol.WorkerInfo, onlin
 			onlineCount++
 		}
 		wsConn := s.hub != nil && s.hub.hasSession(wk.ID)
-		cp := sanitizeWorkerResponse(wk, s.state.Versions[wk.ID], counts[wk.ID], online, wsConn, s.workerOnlineUsers[wk.ID])
+		desired, _ := s.getCachedDesiredConfigLocked(wk.ID)
+		cp := sanitizeWorkerResponse(wk, desired.hash, desired.renderErr, counts[wk.ID], online, wsConn, s.workerOnlineUsers[wk.ID])
 		list = append(list, cp)
 	}
 	s.mu.RUnlock()

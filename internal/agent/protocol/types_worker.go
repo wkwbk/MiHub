@@ -24,12 +24,12 @@ const (
 
 // ConfigSyncStatus captures orthogonal config synchronization state independently of core runtime errors.
 type ConfigSyncStatus struct {
-	State         ConfigSyncState `json:"state"`
-	TargetVersion int64           `json:"targetVersion,omitempty"`
-	Error         string          `json:"error,omitempty"`
-	Attempt       int             `json:"attempt,omitempty"`
-	NextRetryAt   *time.Time      `json:"nextRetryAt,omitempty"`
-	UpdatedAt     *time.Time      `json:"updatedAt,omitempty"`
+	State       ConfigSyncState `json:"state"`
+	TargetHash  string          `json:"targetHash,omitempty"`
+	Error       string          `json:"error,omitempty"`
+	Attempt     int             `json:"attempt,omitempty"`
+	NextRetryAt *time.Time      `json:"nextRetryAt,omitempty"`
+	UpdatedAt   *time.Time      `json:"updatedAt,omitempty"`
 }
 
 // CloneConfigSyncStatus returns a deep copy of src.
@@ -62,7 +62,7 @@ func ConfigSyncStatusEqual(a, b *ConfigSyncStatus) bool {
 		return a == b
 	}
 	return a.State == b.State &&
-		a.TargetVersion == b.TargetVersion &&
+		a.TargetHash == b.TargetHash &&
 		a.Error == b.Error &&
 		a.Attempt == b.Attempt &&
 		timePtrEqual(a.NextRetryAt, b.NextRetryAt) &&
@@ -109,8 +109,8 @@ type WorkerInfo struct {
 	Version            string                       `json:"version"`
 	Cores              map[string]CoreRuntimeStatus `json:"cores,omitempty"`
 	DryRun             bool                         `json:"dryRun"`
-	ConfigVersion      int64                        `json:"configVersion"`
-	AppliedVersion     int64                        `json:"appliedVersion"`
+	ConfigHash         string                       `json:"configHash,omitempty"`
+	AppliedHash        string                       `json:"appliedHash,omitempty"`
 	ConfigSync         *ConfigSyncStatus            `json:"configSync,omitempty"`
 	InboundsCount      int                          `json:"inboundsCount"`
 	Online             bool                         `json:"online"`
@@ -231,9 +231,9 @@ type WorkerRegisterRequest struct {
 	OS             string                       `json:"os"`
 	OSDistro       string                       `json:"osDistro,omitempty"`
 	Arch           string                       `json:"arch"`
-	Version        string                       `json:"version"`
-	AppliedVersion int64                        `json:"appliedVersion,omitempty"`
-	ConfigSync     *ConfigSyncStatus            `json:"configSync,omitempty"`
+	Version     string                       `json:"version"`
+	AppliedHash string                       `json:"appliedHash,omitempty"`
+	ConfigSync  *ConfigSyncStatus            `json:"configSync,omitempty"`
 	Cores          map[string]CoreRuntimeStatus `json:"cores,omitempty"`
 	DryRun         bool                         `json:"dryRun"`
 }
@@ -254,7 +254,7 @@ type TrafficReport struct {
 // WorkerHeartbeatRequest is sent periodically by a Worker Agent.
 type WorkerHeartbeatRequest struct {
 	ID                 string                       `json:"id"`
-	AppliedVersion     int64                        `json:"appliedVersion"`
+	AppliedHash        string                       `json:"appliedHash,omitempty"`
 	ConfigSync         *ConfigSyncStatus            `json:"configSync,omitempty"`
 	Cores              map[string]CoreRuntimeStatus `json:"cores,omitempty"`
 	DryRun             bool                         `json:"dryRun"`

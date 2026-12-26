@@ -42,8 +42,8 @@ function makeWorker(overrides = {}) {
     os: 'linux',
     arch: 'amd64',
     online: true,
-    appliedVersion: 3,
-    configVersion: 3,
+    appliedHash: 'a3f9c21deadbeef',
+    configHash: 'a3f9c21deadbeef',
     cores: {
       xray: { installed: true, running: true },
       'sing-box': { installed: false, running: false },
@@ -338,16 +338,16 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
     expect(wrapper.emitted('ddns-synced')).toHaveLength(2);
   });
 
-  it('renders explicit configSync failed and retrying states and emits retry-sync on click', async () => {
+  it('renders explicit configSync failed, retrying, syncing, and synced states with 7-char config hash fingerprint and emits retry-sync on click', async () => {
     requestMock.mockResolvedValue({ samples: [] });
 
     wrapper = mountTelemetryBar(
       makeWorker({
-        appliedVersion: 0,
-        configVersion: 1,
+        appliedHash: '',
+        configHash: 'a3f9c21deadbeef',
         configSync: {
           state: 'failed',
-          targetVersion: 1,
+          targetHash: 'a3f9c21deadbeef',
           error: 'invalid inbound port',
           attempt: 1,
         },
@@ -356,7 +356,8 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
     await flushPromises();
 
     const failedBadge = wrapper.get('[data-testid="worker-sync-badge"]');
-    expect(failedBadge.text()).toContain('配置同步失败 v0/v1');
+    expect(failedBadge.text()).toContain('配置同步失败');
+    expect(wrapper.get('[data-testid="worker-config-fingerprint"]').text()).toContain('配置 a3f9c21');
     const failedCallout = wrapper.get('[data-testid="worker-sync-callout"]');
     expect(failedCallout.text()).toContain('invalid inbound port');
 
@@ -365,11 +366,11 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
 
     await wrapper.setProps({
       worker: makeWorker({
-        appliedVersion: 0,
-        configVersion: 1,
+        appliedHash: '',
+        configHash: 'b4e8d10deadbeef',
         configSync: {
           state: 'retrying',
-          targetVersion: 1,
+          targetHash: 'b4e8d10deadbeef',
           error: 'xray config validation timed out after 30s',
           attempt: 2,
         },
@@ -378,18 +379,35 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
     await flushPromises();
 
     const retryBadge = wrapper.get('[data-testid="worker-sync-badge"]');
-    expect(retryBadge.text()).toContain('同步重试中 v0/v1');
+    expect(retryBadge.text()).toContain('同步重试中');
+    expect(wrapper.get('[data-testid="worker-config-fingerprint"]').text()).toContain('配置 b4e8d10');
     const retryCallout = wrapper.get('[data-testid="worker-sync-callout"]');
     expect(retryCallout.text()).toContain('第 2 次');
     expect(retryCallout.text()).toContain('xray config validation timed out after 30s');
 
     await wrapper.setProps({
       worker: makeWorker({
-        appliedVersion: 1,
-        configVersion: 1,
+        appliedHash: '1111111aaaa',
+        configHash: 'c5f7e20deadbeef',
+        configSync: {
+          state: 'syncing',
+          targetHash: 'c5f7e20deadbeef',
+        },
+      }),
+    });
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="worker-sync-badge"]').text()).toContain('配置同步中');
+    expect(wrapper.get('[data-testid="worker-config-fingerprint"]').text()).toContain('配置 1111111');
+    expect(wrapper.find('[data-testid="worker-sync-callout"]').exists()).toBe(false);
+
+    await wrapper.setProps({
+      worker: makeWorker({
+        appliedHash: 'a3f9c21deadbeef',
+        configHash: 'a3f9c21deadbeef',
         configSync: {
           state: 'synced',
-          targetVersion: 1,
+          targetHash: 'a3f9c21deadbeef',
         },
       }),
     });
@@ -397,6 +415,18 @@ describe('HostTelemetryBar metrics-history watcher & abort behavior', () => {
 
     expect(wrapper.find('[data-testid="worker-sync-badge"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="worker-sync-callout"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="worker-config-fingerprint"]').text()).toContain('配置 a3f9c21');
+
+    // Pure Master configSync state source of truth: no fallback badge when configSync is omitted.
+    await wrapper.setProps({
+      worker: makeWorker({
+        appliedHash: '1111111deadbeef',
+        configHash: '2222222deadbeef',
+        configSync: undefined,
+      }),
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="worker-sync-badge"]').exists()).toBe(false);
   });
 
   it('switches between live speed and 24h traffic distribution from metrics-history', async () => {

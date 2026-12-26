@@ -73,7 +73,13 @@ func TestWorkerPullRuntimeSessionPushAckLogsAndReconnect(t *testing.T) {
 	ackCh := make(chan protocol.WorkerConfigAck, 4)
 	cmdResCh := make(chan protocol.CommandResult, 4)
 	logsCh := make(chan protocol.WorkerLogsUploadRequest, 4)
-	regVerCh := make(chan int64, 4)
+	regHashCh := make(chan string, 4)
+
+	pullPush := protocol.WorkerConfigPush{
+		XrayConfig: `{"inbounds":[],"outbounds":[{"protocol":"freedom","tag":"direct"}]}`,
+	}
+	pullPushHash := protocol.HashConfigPush(pullPush)
+	pullPush.ConfigHash = pullPushHash
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/worker/ws" {
@@ -100,19 +106,16 @@ func TestWorkerPullRuntimeSessionPushAckLogsAndReconnect(t *testing.T) {
 		}
 		var reg protocol.WorkerRegisterRequest
 		_ = json.Unmarshal(env.Payload, &reg)
-		regVerCh <- reg.AppliedVersion
+		regHashCh <- reg.AppliedHash
 
 		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
-			OK:            true,
-			WorkerID:      reg.ID,
-			ConfigVersion: 2,
+			OK:         true,
+			WorkerID:   reg.ID,
+			ConfigHash: pullPushHash,
 		})
 
 		if n == 1 {
-			_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
-				ConfigVersion: 2,
-				XrayConfig:    `{"inbounds":[],"outbounds":[{"protocol":"freedom","tag":"direct"}]}`,
-			})
+			_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigPush, pullPush)
 			_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgCommand, protocol.WorkerCommand{
 				ID:     "cmd-1",
 				Action: "restart_xray",
@@ -147,7 +150,7 @@ func TestWorkerPullRuntimeSessionPushAckLogsAndReconnect(t *testing.T) {
 				}
 			}
 			if n == 1 && gotAck && gotCmd && gotLogs {
-				// Drop first connection to verify Worker automatically reconnects with AppliedVersion=2.
+				// Drop first connection to verify Worker automatically reconnects with AppliedHash=pullPushHash.
 				return
 			}
 		}
@@ -174,7 +177,7 @@ func TestWorkerPullRuntimeSessionPushAckLogsAndReconnect(t *testing.T) {
 
 	select {
 	case ack := <-ackCh:
-		if !ack.OK || ack.AppliedVersion != 2 {
+		if !ack.OK || ack.AppliedHash != pullPushHash {
 			t.Fatalf("unexpected config ack: %+v", ack)
 		}
 	case <-time.After(4 * time.Second):
@@ -199,20 +202,20 @@ func TestWorkerPullRuntimeSessionPushAckLogsAndReconnect(t *testing.T) {
 		t.Fatal("timed out waiting for logs upload")
 	}
 
-	// Expect second connection reporting AppliedVersion=2 after reconnect.
-	var firstVer, secondVer int64
+	// Expect second connection reporting AppliedHash=pullPushHash after reconnect.
+	var firstHash, secondHash string
 	select {
-	case firstVer = <-regVerCh:
+	case firstHash = <-regHashCh:
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for first register")
 	}
 	select {
-	case secondVer = <-regVerCh:
+	case secondHash = <-regHashCh:
 	case <-time.After(4 * time.Second):
 		t.Fatal("timed out waiting for reconnect register")
 	}
-	if firstVer != 0 || secondVer != 2 {
-		t.Fatalf("expected AppliedVersion 0 -> 2 across reconnect, got %d -> %d", firstVer, secondVer)
+	if firstHash != "" || secondHash != pullPushHash {
+		t.Fatalf("expected AppliedHash '' -> %q across reconnect, got %q -> %q", pullPushHash, firstHash, secondHash)
 	}
 
 	cancel()
@@ -238,9 +241,9 @@ func TestWorkerTelemetryRetainsDeltaOnSendFailure(t *testing.T) {
 		defer conn.CloseNow()
 		_, _ = protocol.ReadWSMessage(r.Context(), conn)
 		_ = protocol.WriteWSMessage(r.Context(), conn, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
-			OK:            true,
-			WorkerID:      "wk-delta",
-			ConfigVersion: 1,
+			OK:         true,
+			WorkerID:   "wk-delta",
+			ConfigHash: "hash-delta-1",
 		})
 		// Close immediately before client sends telemetry.
 		_ = conn.CloseNow()
@@ -363,17 +366,20 @@ func TestWorkerListenServerAntiProbingConfigAndSessionReplace(t *testing.T) {
 	if err != nil || env.Type != protocol.WSMsgRegister {
 		t.Fatalf("expected register from listen worker, got %+v err=%v", env, err)
 	}
+	listenPush := protocol.WorkerConfigPush{
+		XrayConfig: `{"inbounds":[],"outbounds":[{"protocol":"freedom","tag":"direct"}]}`,
+	}
+	listenHash := protocol.HashConfigPush(listenPush)
+	listenPush.ConfigHash = listenHash
+
 	if err := protocol.WriteWSMessage(ctx, conn1, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
-		OK:            true,
-		WorkerID:      "wk-listen",
-		ConfigVersion: 3,
+		OK:         true,
+		WorkerID:   "wk-listen",
+		ConfigHash: listenHash,
 	}); err != nil {
 		t.Fatalf("write register_ack: %v", err)
 	}
-	if err := protocol.WriteWSMessage(ctx, conn1, protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
-		ConfigVersion: 3,
-		XrayConfig:    `{"inbounds":[],"outbounds":[{"protocol":"freedom","tag":"direct"}]}`,
-	}); err != nil {
+	if err := protocol.WriteWSMessage(ctx, conn1, protocol.WSMsgConfigPush, listenPush); err != nil {
 		t.Fatalf("write config_push: %v", err)
 	}
 
@@ -387,13 +393,13 @@ func TestWorkerListenServerAntiProbingConfigAndSessionReplace(t *testing.T) {
 		if m.Type == protocol.WSMsgConfigAck {
 			var ack protocol.WorkerConfigAck
 			_ = json.Unmarshal(m.Payload, &ack)
-			if ack.OK && ack.AppliedVersion == 3 {
+			if ack.OK && ack.AppliedHash == listenHash {
 				gotConfigAck = true
 			}
 		}
 	}
 	if !gotConfigAck {
-		t.Fatal("expected config_ack for v3")
+		t.Fatal("expected config_ack for listenHash")
 	}
 	if cfgBytes, err := os.ReadFile(filepath.Join(filepath.Dir(rt.supervisor.configPath), "xray-config.json")); err != nil || !strings.Contains(string(cfgBytes), `"direct"`) {
 		t.Fatalf("expected xray-config.json written on listen worker, err=%v", err)
@@ -416,8 +422,8 @@ func TestWorkerListenServerAntiProbingConfigAndSessionReplace(t *testing.T) {
 	}
 	var reg2 protocol.WorkerRegisterRequest
 	_ = json.Unmarshal(env2.Payload, &reg2)
-	if reg2.AppliedVersion != 3 {
-		t.Fatalf("expected replacement session to report AppliedVersion=3, got %d", reg2.AppliedVersion)
+	if reg2.AppliedHash != listenHash {
+		t.Fatalf("expected replacement session to report AppliedHash=%q, got %q", listenHash, reg2.AppliedHash)
 	}
 
 	cancel()
@@ -543,6 +549,13 @@ func TestWorkerSyncCertClearsFailedConfigAndRetries(t *testing.T) {
 	cmdResCh := make(chan protocol.CommandResult, 4)
 	certPEM, keyPEM := generateTestSyncCertPEM(t, "retry.example.com")
 
+	push2 := protocol.WorkerConfigPush{
+		XrayConfig:    `{"inbounds":[]}`,
+		SingboxConfig: `{"inbounds":[]}`,
+	}
+	hash2 := protocol.HashConfigPush(push2)
+	push2.ConfigHash = hash2
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 		if err != nil {
@@ -556,9 +569,9 @@ func TestWorkerSyncCertClearsFailedConfigAndRetries(t *testing.T) {
 			return
 		}
 		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
-			OK:            true,
-			WorkerID:      "wk-sync-retry",
-			ConfigVersion: 2,
+			OK:         true,
+			WorkerID:   "wk-sync-retry",
+			ConfigHash: hash2,
 		})
 		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgCommand, protocol.WorkerCommand{
 			ID:      "cmd-sync-retry",
@@ -595,17 +608,12 @@ func TestWorkerSyncCertClearsFailedConfigAndRetries(t *testing.T) {
 		WorkerID:       "wk-sync-retry",
 		WorkerName:     "SyncRetryNode",
 	})
-	push2 := protocol.WorkerConfigPush{
-		ConfigVersion: 2,
-		XrayConfig:    `{"inbounds":[]}`,
-		SingboxConfig: `{"inbounds":[]}`,
-	}
 	rt.verMu.Lock()
 	rt.syncPermanent = true
 	rt.syncState = protocol.ConfigSyncStateFailed
-	rt.syncTargetVer = 2
+	rt.syncTargetHash = hash2
 	rt.desiredPush = &push2
-	rt.desiredHash = hashConfigPush(push2)
+	rt.desiredHash = hash2
 	rt.verMu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -630,7 +638,7 @@ func TestWorkerSyncCertClearsFailedConfigAndRetries(t *testing.T) {
 				gotCmdRes = true
 			}
 		case ack := <-ackCh:
-			if ack.ConfigVersion == 2 && ack.OK && ack.AppliedVersion == 2 {
+			if ack.ConfigHash == hash2 && ack.OK && ack.AppliedHash == hash2 {
 				gotAck = true
 			}
 		case <-ctx.Done():
@@ -703,6 +711,18 @@ func TestWorkerReconcilerTransientRetryAndManualRetry(t *testing.T) {
 	var valAttempts atomic.Int32
 	var allowV2 atomic.Bool
 
+	push1 := protocol.WorkerConfigPush{
+		XrayConfig: `{"mode":"ok","inbounds":[{"port":11111}]}`,
+	}
+	h1 := protocol.HashConfigPush(push1)
+	push1.ConfigHash = h1
+
+	push2 := protocol.WorkerConfigPush{
+		XrayConfig: `{"mode":"ok","inbounds":[{"port":22222}]}`,
+	}
+	h2 := protocol.HashConfigPush(push2)
+	push2.ConfigHash = h2
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 		if err != nil {
@@ -716,15 +736,12 @@ func TestWorkerReconcilerTransientRetryAndManualRetry(t *testing.T) {
 			return
 		}
 		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgRegisterAck, protocol.WorkerRegisterAck{
-			OK:            true,
-			WorkerID:      "wk-reconcile",
-			ConfigVersion: 2,
+			OK:         true,
+			WorkerID:   "wk-reconcile",
+			ConfigHash: h2,
 		})
-		// 1. Push v1 (transient failure first, then auto-retry succeeds).
-		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
-			ConfigVersion: 1,
-			XrayConfig:    `{"mode":"ok","inbounds":[{"port":11111}]}`,
-		})
+		// 1. Push h1 (transient failure first, then auto-retry succeeds).
+		_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigPush, push1)
 
 		sentV2 := false
 		sentRetryCmd := false
@@ -738,13 +755,10 @@ func TestWorkerReconcilerTransientRetryAndManualRetry(t *testing.T) {
 				var ack protocol.WorkerConfigAck
 				_ = json.Unmarshal(msg.Payload, &ack)
 				ackCh <- ack
-				if ack.ConfigVersion == 1 && ack.OK && !sentV2 {
+				if ack.ConfigHash == h1 && ack.OK && !sentV2 {
 					sentV2 = true
-					_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigPush, protocol.WorkerConfigPush{
-						ConfigVersion: 2,
-						XrayConfig:    `{"mode":"ok","inbounds":[{"port":22222}]}`,
-					})
-				} else if ack.ConfigVersion == 2 && !ack.OK && !sentRetryCmd {
+					_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgConfigPush, push2)
+				} else if ack.ConfigHash == h2 && !ack.OK && !sentRetryCmd {
 					sentRetryCmd = true
 					allowV2.Store(true)
 					_ = protocol.WriteWSMessage(ctx, conn, protocol.WSMsgCommand, protocol.WorkerCommand{
@@ -827,17 +841,17 @@ func TestWorkerReconcilerTransientRetryAndManualRetry(t *testing.T) {
 	for !(sawRetryingV1 && sawSyncedV1 && sawFailedV2 && sawRetryCmdOK && sawSyncedV2) {
 		select {
 		case ack := <-ackCh:
-			if ack.ConfigVersion == 1 && !ack.OK && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateRetrying {
+			if ack.ConfigHash == h1 && !ack.OK && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateRetrying {
 				sawRetryingV1 = true
 			}
-			if ack.ConfigVersion == 1 && ack.OK && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateSynced {
+			if ack.ConfigHash == h1 && ack.OK && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateSynced {
 				sawSyncedV1 = true
 			}
-			if ack.ConfigVersion == 2 && !ack.OK && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateFailed {
+			if ack.ConfigHash == h2 && !ack.OK && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateFailed {
 				sawFailedV2 = true
 				allowV2.Store(true)
 			}
-			if ack.ConfigVersion == 2 && ack.OK && ack.AppliedVersion == 2 && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateSynced {
+			if ack.ConfigHash == h2 && ack.OK && ack.AppliedHash == h2 && ack.ConfigSync != nil && ack.ConfigSync.State == protocol.ConfigSyncStateSynced {
 				sawSyncedV2 = true
 			}
 		case res := <-cmdResCh:
@@ -881,29 +895,32 @@ func TestWorkerRestorePersistedState(t *testing.T) {
 	defer rt1.supervisor.Stop()
 	defer rt1.sbSupervisor.Stop()
 
-	ack := rt1.applyConfigPush(protocol.WorkerConfigPush{
-		ConfigVersion: 5,
-		XrayConfig:    `{"mode":"ok","inbounds":[]}`,
-	})
-	if !ack.OK || ack.AppliedVersion != 5 {
-		t.Fatalf("expected applyConfigPush v5 OK, got %+v", ack)
+	persistPush := protocol.WorkerConfigPush{
+		XrayConfig: `{"mode":"ok","inbounds":[]}`,
+	}
+	persistHash := protocol.HashConfigPush(persistPush)
+	persistPush.ConfigHash = persistHash
+
+	ack := rt1.applyConfigPush(persistPush)
+	if !ack.OK || ack.AppliedHash != persistHash {
+		t.Fatalf("expected applyConfigPush OK, got %+v", ack)
 	}
 	rt1.supervisor.Stop()
 
-	// New runtime restores persisted v5 when on-disk config hash matches.
+	// New runtime restores persisted hash when on-disk config hash matches.
 	rt2 := newTestRT()
 	defer rt2.supervisor.Stop()
 	defer rt2.sbSupervisor.Stop()
 	rt2.restorePersistedState()
-	if rt2.appliedVersion != 5 {
-		t.Fatalf("expected restored appliedVersion=5, got %d", rt2.appliedVersion)
+	if rt2.appliedHash != persistHash {
+		t.Fatalf("expected restored appliedHash=%q, got %q", persistHash, rt2.appliedHash)
 	}
 	if running, _ := rt2.supervisor.Status(); !running {
 		t.Fatal("expected restored xray supervisor to be running")
 	}
 	rt2.supervisor.Stop()
 
-	// Tampered on-disk config must reject persisted state and fall back to v0.
+	// Tampered on-disk config must reject persisted state and fall back to empty appliedHash.
 	if err := os.WriteFile(xrayCfgPath, []byte(`{"mode":"ok","tampered":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -911,8 +928,8 @@ func TestWorkerRestorePersistedState(t *testing.T) {
 	defer rt3.supervisor.Stop()
 	defer rt3.sbSupervisor.Stop()
 	rt3.restorePersistedState()
-	if rt3.appliedVersion != 0 {
-		t.Fatalf("expected hash mismatch fallback to appliedVersion=0, got %d", rt3.appliedVersion)
+	if rt3.appliedHash != "" {
+		t.Fatalf("expected hash mismatch fallback to empty appliedHash, got %q", rt3.appliedHash)
 	}
 }
 

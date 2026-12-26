@@ -1,6 +1,12 @@
 import { BUILTIN_CORE_CATALOG } from './modals/inbound-editor/coreCapabilities.js';
 import type { WorkerMetrics } from './types.js';
 
+export function formatShortConfigHash(hash?: string | null): string {
+  const clean = String(hash || '').trim();
+  if (!clean) return '';
+  return clean.slice(0, 7);
+}
+
 export const BYTES_PER_GB = 1024 * 1024 * 1024;
 const MASKED_IP_TEXT = '•••.•••.•••.•••';
 export const HIDE_IP_STORAGE_KEY = 'mihub_agent_hide_ip';

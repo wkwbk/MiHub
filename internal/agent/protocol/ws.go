@@ -55,14 +55,14 @@ type WSEnvelope struct {
 type WorkerRegisterAck struct {
 	OK             bool            `json:"ok"`
 	WorkerID       string          `json:"workerId,omitempty"`
-	ConfigVersion  int64           `json:"configVersion,omitempty"`
+	ConfigHash     string          `json:"configHash,omitempty"`
 	NetDiagTargets []NetDiagTarget `json:"netDiagTargets,omitempty"`
 	Error          string          `json:"error,omitempty"`
 }
 
 // WorkerConfigPush pushes rendered proxy configurations from Master to Worker in real time.
 type WorkerConfigPush struct {
-	ConfigVersion int64          `json:"configVersion"`
+	ConfigHash    string         `json:"configHash"`
 	XrayConfig    string         `json:"xrayConfig,omitempty"`
 	SingboxConfig string         `json:"singboxConfig,omitempty"`
 	PortHopping   []PortHopRule  `json:"portHopping,omitempty"`
@@ -71,12 +71,12 @@ type WorkerConfigPush struct {
 
 // WorkerConfigAck reports the result of applying a pushed configuration on a Worker.
 type WorkerConfigAck struct {
-	ID             string            `json:"id,omitempty"`
-	ConfigVersion  int64             `json:"configVersion"`
-	AppliedVersion int64             `json:"appliedVersion"`
-	ConfigSync     *ConfigSyncStatus `json:"configSync,omitempty"`
-	OK             bool              `json:"ok"`
-	Error          string            `json:"error,omitempty"`
+	ID          string            `json:"id,omitempty"`
+	ConfigHash  string            `json:"configHash"`
+	AppliedHash string            `json:"appliedHash"`
+	ConfigSync  *ConfigSyncStatus `json:"configSync,omitempty"`
+	OK          bool              `json:"ok"`
+	Error       string            `json:"error,omitempty"`
 }
 
 // WorkerLogsRequest asks a connected Worker to immediately stream back recent ring logs.

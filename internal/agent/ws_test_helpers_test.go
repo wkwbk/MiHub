@@ -81,19 +81,19 @@ func testSetWorkerOnline(t *testing.T, srv *MasterServer, workerID string, onlin
 	}
 }
 
-func testRegisterWorker(t *testing.T, srv *MasterServer, req protocol.WorkerRegisterRequest) int64 {
+func testRegisterWorker(t *testing.T, srv *MasterServer, req protocol.WorkerRegisterRequest) string {
 	t.Helper()
-	ver, err := srv.processWorkerRegister(&req, false)
+	hash, err := srv.processWorkerRegister(&req, false)
 	if err != nil {
 		t.Fatalf("processWorkerRegister(%s) failed: %v", req.ID, err)
 	}
 	testSetWorkerOnline(t, srv, req.ID, true)
-	return ver
+	return hash
 }
 
 type testHeartbeatSnapshot struct {
 	OK            bool
-	ConfigVersion int64
+	ConfigHash    string
 	NeedsUpdate   bool
 	XrayConfig    string
 	SingboxConfig string
@@ -111,32 +111,35 @@ func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.W
 	}
 
 	now := time.Now()
-	nowMs := now.UnixMilli()
+	push, desiredHash, _, renderErr := srv.resolveWorkerDesiredConfig(req.ID, now)
+	if renderErr != nil {
+		t.Fatalf("resolveWorkerDesiredConfig(%s) failed: %v", req.ID, renderErr)
+	}
+	needsUpdate := desiredHash != "" && strings.TrimSpace(req.AppliedHash) != desiredHash
 
 	srv.mu.Lock()
-	snap := srv.buildWorkerHeartbeatSnapshotNoCertIOLocked(req.ID, req.AppliedVersion, now)
 	var cmds []protocol.WorkerCommand
 	var pendingCertDomains []string
 	var certStore *certstore.Store
-	if !snap.needsUpdate {
+	if needsUpdate {
+		cmds, _ = srv.drainWorkerCommandsLocked(req.ID)
+	} else {
 		cmds, pendingCertDomains, certStore, _ = srv.takeWorkerCommandsAndPendingCertsLocked(req.ID)
 	}
 	srv.mu.Unlock()
 	wantLogs := srv.workerLogBuf.IsWanted(req.ID, now)
-	cmds = hydratePendingCertCommands(req.ID, certStore, cmds, pendingCertDomains)
+	if !needsUpdate {
+		cmds = hydratePendingCertCommands(req.ID, certStore, cmds, pendingCertDomains)
+	}
 
 	var renderedConfig, renderedSingboxConfig string
 	var portHoppingRules []protocol.PortHopRule
 	var sniMuxConfigs []protocol.SniMuxConfig
-	if snap.needsUpdate {
-		var err error
-		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, err = renderWorkerHeartbeatConfigs(&snap, nowMs)
-		if err != nil {
-			t.Fatalf("renderWorkerHeartbeatConfigs(%s) failed: %v", req.ID, err)
-		}
-		srv.mu.Lock()
-		cmds, _ = srv.drainWorkerCommandsLocked(req.ID)
-		srv.mu.Unlock()
+	if needsUpdate {
+		renderedConfig = push.XrayConfig
+		renderedSingboxConfig = push.SingboxConfig
+		portHoppingRules = push.PortHopping
+		sniMuxConfigs = push.SniMux
 	}
 
 	logsLimit := 0
@@ -146,8 +149,8 @@ func testWorkerHeartbeatSnapshot(t *testing.T, srv *MasterServer, req protocol.W
 
 	return testHeartbeatSnapshot{
 		OK:            true,
-		ConfigVersion: snap.desiredVer,
-		NeedsUpdate:   snap.needsUpdate,
+		ConfigHash:    desiredHash,
+		NeedsUpdate:   needsUpdate,
 		XrayConfig:    renderedConfig,
 		SingboxConfig: renderedSingboxConfig,
 		PortHopping:   portHoppingRules,

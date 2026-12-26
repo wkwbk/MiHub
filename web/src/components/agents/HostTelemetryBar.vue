@@ -105,7 +105,8 @@ const {
   xrayStatusText,
   singboxStatusText,
   syncBadgeState,
-  syncTargetVersion,
+  appliedConfigHashShort,
+  targetConfigHashShort,
   hasStatusCallouts,
 } = useHostTelemetry(props, emit);
 </script>
@@ -147,26 +148,25 @@ const {
             </Badge>
             <Badge
               v-if="syncBadgeState !== 'synced'"
-              :title="worker.configSync?.error || ''"
+              :title="
+                worker.configSync?.error ||
+                t('agents.telemetry.configHashTitle', {
+                  applied: appliedConfigHashShort || '-',
+                  target: targetConfigHashShort || '-',
+                })
+              "
               :variant="syncBadgeState === 'failed' ? 'danger' : 'warning'"
               data-testid="worker-sync-badge"
               size="xs"
             >
               <template v-if="syncBadgeState === 'failed'">
-                {{
-                  t('agents.telemetry.configSyncFailed', { applied: worker.appliedVersion, target: syncTargetVersion })
-                }}
+                {{ t('agents.telemetry.configSyncFailed') }}
               </template>
               <template v-else-if="syncBadgeState === 'retrying'">
-                {{
-                  t('agents.telemetry.configSyncRetrying', {
-                    applied: worker.appliedVersion,
-                    target: syncTargetVersion,
-                  })
-                }}
+                {{ t('agents.telemetry.configSyncRetrying') }}
               </template>
               <template v-else>
-                {{ t('agents.telemetry.configSyncing', { applied: worker.appliedVersion, target: syncTargetVersion }) }}
+                {{ t('agents.telemetry.configSyncing') }}
               </template>
             </Badge>
             <Badge v-if="worker.online && (worker.onlineUsersCount || 0) > 0" size="xs" variant="success">
@@ -338,15 +338,25 @@ const {
                 Agent v{{ worker.version.replace(/^v/i, '') }}
               </span>
             </template>
-            <span class="hidden sm:inline text-fg-subtle">·</span>
-            <span
-              :title="
-                t('agents.telemetry.versionTitle', { applied: worker.appliedVersion, target: worker.configVersion })
-              "
-              class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
-            >
-              {{ t('agents.telemetry.configVersion', { applied: worker.appliedVersion }) }}
-            </span>
+            <template v-if="appliedConfigHashShort || targetConfigHashShort">
+              <span class="hidden sm:inline text-fg-subtle">·</span>
+              <span
+                :title="
+                  t('agents.telemetry.configHashTitle', {
+                    applied: appliedConfigHashShort || '-',
+                    target: targetConfigHashShort || '-',
+                  })
+                "
+                class="rounded-sm bg-inset/70 border border-line/70 px-1.5 py-0.5 sm:bg-transparent sm:border-0 sm:p-0"
+                data-testid="worker-config-fingerprint"
+              >
+                {{
+                  t('agents.telemetry.configFingerprint', {
+                    hash: appliedConfigHashShort || targetConfigHashShort,
+                  })
+                }}
+              </span>
+            </template>
           </div>
           <span class="hidden sm:inline text-fg-subtle">·</span>
           <div class="flex flex-wrap items-center gap-1.5 sm:gap-x-2 sm:gap-y-1">

@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { formatShortConfigHash } from '../constants.js';
 import type { ConfigPreviewData, WorkerInfo } from '../types.js';
 
 const props = defineProps<{
@@ -41,7 +42,7 @@ async function fetchConfigPreview(seq?: number) {
     const res = await fetchAgentWorkerConfigPreview<{
       success: boolean;
       workerName?: string;
-      configVersion?: number;
+      configHash?: string;
       xrayConfig?: string;
       singboxConfig?: string;
       error?: string;
@@ -50,7 +51,7 @@ async function fetchConfigPreview(seq?: number) {
     if (res.success) {
       configPreviewData.value = {
         workerName: res.workerName || target.name,
-        configVersion: res.configVersion ?? target.configVersion,
+        configHash: res.configHash ?? target.configHash ?? '',
         xrayConfig: res.xrayConfig || '',
         singboxConfig: res.singboxConfig || '',
       };
@@ -114,8 +115,8 @@ async function copyPreviewConfig() {
             </DialogTitle>
             <p class="text-xs text-fg-muted mt-0.5 font-mono">
               {{
-                t('agents.modals.masterOps.targetVersion', {
-                  version: configPreviewData?.configVersion ?? previewWorker?.configVersion ?? 0,
+                t('agents.modals.masterOps.targetHash', {
+                  hash: formatShortConfigHash(configPreviewData?.configHash || previewWorker?.configHash) || '-',
                 })
               }}
             </p>

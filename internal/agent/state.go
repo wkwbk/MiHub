@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -73,7 +74,6 @@ type persistedState struct {
 	Balancers             map[string]*protocol.BalancerSpec         `json:"balancers,omitempty"`
 	Observatory           *protocol.ObservatoryConfig               `json:"observatory,omitempty"`
 	WorkerDefaultOutbound map[string]string                         `json:"workerDefaultOutbound,omitempty"`
-	Versions              map[string]int64                          `json:"versions"`
 	Outbounds             map[string][]protocol.OutboundSpec        `json:"outbounds,omitempty"`
 	Rules                 map[string][]protocol.RoutingRuleSpec     `json:"rules,omitempty"`
 	DNSProviders          map[string]*dnsProviderRecord             `json:"dnsProviders,omitempty"`
@@ -84,6 +84,13 @@ type persistedState struct {
 	NetDiagConfig         *protocol.NetDiagConfig                   `json:"netDiagConfig,omitempty"`
 	RevokedWorkers        map[string]int64                          `json:"revokedWorkers,omitempty"`
 	WorkerTags            []string                                  `json:"workerTags,omitempty"`
+}
+
+type desiredWorkerConfig struct {
+	gen       uint64
+	hash      string
+	push      protocol.WorkerConfigPush
+	renderErr string
 }
 
 // MasterServer holds the single source of truth for Workers, Inbounds, Users, Outbounds, Routing, and telemetry.
@@ -134,6 +141,8 @@ type MasterServer struct {
 	dirtyMemberTraffic      map[memberTrafficBucketKey]protocol.TrafficCounter
 	hub                    *wsHub
 	activeSnapshot         map[string]string // workerID -> active client signature for expiry detection
+	desiredGen             map[string]uint64
+	desiredConfigs         map[string]*desiredWorkerConfig
 	workerLogBuf           workerLogStore
 	pendingCommands        map[string][]protocol.WorkerCommand // workerID -> queued remote commands
 	pendingCertSyncDomains map[string][]string                 // workerID -> sorted unique domains awaiting sync_cert (persisted in agent_kv_config)
@@ -200,6 +209,8 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		dirtyMemberTraffic:      make(map[memberTrafficBucketKey]protocol.TrafficCounter),
 		hub:                     newWSHub(context.Background()),
 		activeSnapshot:          make(map[string]string),
+		desiredGen:              make(map[string]uint64),
+		desiredConfigs:          make(map[string]*desiredWorkerConfig),
 		pendingCommands:         make(map[string][]protocol.WorkerCommand),
 		pendingCertSyncDomains:  make(map[string][]string),
 		cmdWaiters:              make(map[string]chan protocol.CommandResult),
@@ -218,7 +229,6 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 			RoutingProfiles:       make(map[string]*protocol.RoutingProfileSpec),
 			Balancers:             make(map[string]*protocol.BalancerSpec),
 			WorkerDefaultOutbound: make(map[string]string),
-			Versions:              make(map[string]int64),
 			Outbounds:             make(map[string][]protocol.OutboundSpec),
 			Rules:                 make(map[string][]protocol.RoutingRuleSpec),
 			DNSProviders:          make(map[string]*dnsProviderRecord),
@@ -231,7 +241,105 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 	}
 	s.loadState()
 	s.refreshAllSnapshotsLocked(time.Now().UnixMilli())
+	s.resolveMissingDesiredConfigs(time.Now())
 	return s, nil
+}
+
+func (s *MasterServer) invalidateWorkerConfigLocked(workerID string) {
+	if s == nil || workerID == "" {
+		return
+	}
+	s.desiredGen[workerID]++
+	delete(s.desiredConfigs, workerID)
+}
+
+func (s *MasterServer) getCachedDesiredConfigLocked(workerID string) (desiredWorkerConfig, bool) {
+	if s == nil || workerID == "" {
+		return desiredWorkerConfig{}, false
+	}
+	cached := s.desiredConfigs[workerID]
+	if cached == nil || cached.gen != s.desiredGen[workerID] {
+		return desiredWorkerConfig{}, false
+	}
+	return *cached, true
+}
+
+func (s *MasterServer) resolveWorkerDesiredConfig(workerID string, now time.Time) (protocol.WorkerConfigPush, string, uint64, error) {
+	if s == nil || workerID == "" {
+		return protocol.WorkerConfigPush{}, "", 0, nil
+	}
+	for {
+		s.mu.RLock()
+		if _, exists := s.state.Workers[workerID]; !exists {
+			s.mu.RUnlock()
+			return protocol.WorkerConfigPush{}, "", 0, errors.New("worker not found")
+		}
+		gen := s.desiredGen[workerID]
+		if cached := s.desiredConfigs[workerID]; cached != nil && cached.gen == gen {
+			var err error
+			if cached.renderErr != "" {
+				err = errors.New(cached.renderErr)
+			}
+			push := cached.push
+			hash := cached.hash
+			s.mu.RUnlock()
+			return push, hash, gen, err
+		}
+		snap := s.buildWorkerConfigSnapshotLocked(workerID, now)
+		s.mu.RUnlock()
+
+		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, renderErr := renderWorkerConfigs(&snap, now.UnixMilli())
+		var push protocol.WorkerConfigPush
+		var hash string
+		var errText string
+		if renderErr != nil {
+			errText = "render config failed: " + renderErr.Error()
+		} else {
+			push = protocol.WorkerConfigPush{
+				XrayConfig:    renderedConfig,
+				SingboxConfig: renderedSingboxConfig,
+				PortHopping:   portHoppingRules,
+				SniMux:        sniMuxConfigs,
+			}
+			hash = protocol.HashConfigPush(push)
+			push.ConfigHash = hash
+		}
+
+		s.mu.Lock()
+		if _, exists := s.state.Workers[workerID]; !exists {
+			s.mu.Unlock()
+			return protocol.WorkerConfigPush{}, "", 0, errors.New("worker not found")
+		}
+		if s.desiredGen[workerID] != gen {
+			s.mu.Unlock()
+			continue
+		}
+		s.desiredConfigs[workerID] = &desiredWorkerConfig{
+			gen:       gen,
+			hash:      hash,
+			push:      push,
+			renderErr: errText,
+		}
+		s.mu.Unlock()
+		return push, hash, gen, renderErr
+	}
+}
+
+func (s *MasterServer) resolveMissingDesiredConfigs(now time.Time) {
+	if s == nil {
+		return
+	}
+	s.mu.RLock()
+	var missing []string
+	for wid := range s.state.Workers {
+		if _, ok := s.getCachedDesiredConfigLocked(wid); !ok {
+			missing = append(missing, wid)
+		}
+	}
+	s.mu.RUnlock()
+	for _, wid := range missing {
+		_, _, _, _ = s.resolveWorkerDesiredConfig(wid, now)
+	}
 }
 
 // WorkerToken returns the active Worker authentication Bearer token.

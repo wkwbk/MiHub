@@ -3,7 +3,7 @@ import { confirmAction } from '@/composables/useConfirm.js';
 import { useI18n } from '@/i18n/index.js';
 import { fetchAgentWorkerMetricsHistory, syncAgentWorkerDdns, updateAgentWorkerDdns } from '@/lib/agent-api.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
-import { formatCoreVersion, getDiskPercent } from '../constants.js';
+import { formatCoreVersion, formatShortConfigHash, getDiskPercent } from '../constants.js';
 import type { MetricsSample, MetricsTimeWindow, TrafficBucket, WorkerInfo, WorkerMetrics } from '../types.js';
 
 export interface SparkChartSeries {
@@ -426,18 +426,17 @@ export function useHostTelemetry(props: HostTelemetryBarProps, emit: HostTelemet
   }
 
   const syncBadgeState = computed<'synced' | 'syncing' | 'retrying' | 'failed'>(() => {
-    const sync = props.worker.configSync;
-    if (sync?.state === 'failed') return 'failed';
-    if (sync?.state === 'retrying') return 'retrying';
-    if (sync?.state === 'syncing') return 'syncing';
-    if (props.worker.appliedVersion !== props.worker.configVersion) return 'syncing';
+    const state = props.worker.configSync?.state;
+    if (state === 'failed' || state === 'retrying' || state === 'syncing') {
+      return state;
+    }
     return 'synced';
   });
 
-  const syncTargetVersion = computed(() => {
-    const target = props.worker.configSync?.targetVersion;
-    return typeof target === 'number' && target > 0 ? target : props.worker.configVersion;
-  });
+  const appliedConfigHashShort = computed(() => formatShortConfigHash(props.worker.appliedHash));
+  const targetConfigHashShort = computed(() =>
+    formatShortConfigHash(props.worker.configSync?.targetHash || props.worker.configHash),
+  );
 
   const hasStatusCallouts = computed(
     () =>
@@ -496,7 +495,8 @@ export function useHostTelemetry(props: HostTelemetryBarProps, emit: HostTelemet
     xrayStatusText,
     singboxStatusText,
     syncBadgeState,
-    syncTargetVersion,
+    appliedConfigHashShort,
+    targetConfigHashShort,
     hasStatusCallouts,
   };
 }
