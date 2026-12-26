@@ -636,7 +636,7 @@ async function submitProfile() {
               <datalist v-if="availableInboundTags.length > 0" id="routing-inbound-tags-list">
                 <option v-for="tag in availableInboundTags" :key="tag" :value="tag" />
               </datalist>
-              <div class="border-t border-line/60 pt-2.5 space-y-2">
+              <div class="border-t border-line-subtle pt-2.5 space-y-2">
                 <div
                   v-if="availableInboundTags.length > 0"
                   class="grid grid-cols-1 sm:grid-cols-[4.5rem_1fr] items-start gap-y-1 sm:gap-x-2.5"
@@ -740,7 +740,7 @@ async function submitProfile() {
                       v-for="(r, idx) in form.rules"
                       :key="r.id || idx"
                       :class="editingRuleIndex === idx ? 'bg-active/50' : ''"
-                      class="border-b border-line/40 last:border-0"
+                      class="border-b border-line-subtle last:border-0"
                     >
                       <td class="py-2 px-2.5 align-middle">
                         <Switch

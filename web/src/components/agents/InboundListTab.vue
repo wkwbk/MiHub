@@ -550,7 +550,7 @@ async function deleteInbound(id: string) {
                 v-for="ib in visibleInbounds"
                 :key="ib.id"
                 :class="ib.enabled ? '' : 'opacity-65'"
-                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+                class="border-b border-line-subtle last:border-b-0 hover:bg-hover/40 transition-colors"
               >
                 <td class="py-2.5 px-3 whitespace-nowrap">
                   <Checkbox

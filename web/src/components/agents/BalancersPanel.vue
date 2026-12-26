@@ -218,7 +218,7 @@ async function deleteBalancer(b: BalancerSpec) {
                 v-for="b in balancers"
                 :key="b.id"
                 :class="b.enabled ? '' : 'opacity-65'"
-                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+                class="border-b border-line-subtle last:border-b-0 hover:bg-hover/40 transition-colors"
               >
                 <td class="py-2.5 px-3">
                   <div class="font-mono font-semibold text-fg">{{ b.tag }}</div>

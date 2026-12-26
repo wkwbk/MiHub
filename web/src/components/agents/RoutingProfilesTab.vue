@@ -351,7 +351,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                   v-for="rp in filteredProfiles"
                   :key="rp.id"
                   :class="rp.enabled ? '' : 'opacity-65'"
-                  class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+                  class="border-b border-line-subtle last:border-b-0 hover:bg-hover/40 transition-colors"
                 >
                   <td class="py-2.5 px-3 min-w-45">
                     <div class="flex flex-col gap-0.5">
@@ -517,7 +517,7 @@ async function deleteProfile(rp: RoutingProfileSpec) {
                   <tr
                     v-for="r in rulesModalProfile.rules || []"
                     :key="r.id"
-                    class="border-b border-line/60 last:border-0 hover:bg-hover/40 transition-colors"
+                    class="border-b border-line-subtle last:border-0 hover:bg-hover/40 transition-colors"
                   >
                     <td :title="r.remark || r.id" class="py-2 px-3 font-medium text-fg truncate">
                       {{ r.remark || r.id }}

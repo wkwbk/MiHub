@@ -149,7 +149,7 @@ export const useThemeStore = defineStore('theme', () => {
   ): void {
     const { canvas, card, cardHover, textMuted, textPrimary } = colors;
     const lineNormal = `color-mix(in srgb, ${textPrimary} 13%, transparent)`;
-    const lineSubtle = `color-mix(in srgb, ${textPrimary} 7%, transparent)`;
+    const lineSubtle = `color-mix(in srgb, ${textPrimary} 9%, transparent)`;
     const lineStrong = `color-mix(in srgb, ${textPrimary} 24%, transparent)`;
     const shellBg = `color-mix(in srgb, ${card} 72%, ${canvas})`;
     const wellBg = `color-mix(in srgb, ${canvas} 82%, ${card})`;

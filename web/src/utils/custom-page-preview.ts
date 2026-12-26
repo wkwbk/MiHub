@@ -554,9 +554,9 @@ function assemblePreviewHtml(params: {
   --fg: #0a0a0a;
   --fg-muted: #525252;
   --fg-subtle: #737373;
-  --line: rgba(0, 0, 0, 0.1);
-  --line-strong: rgba(0, 0, 0, 0.2);
-  --line-subtle: rgba(0, 0, 0, 0.06);
+  --line: rgba(0, 0, 0, 0.13);
+  --line-strong: rgba(0, 0, 0, 0.24);
+  --line-subtle: rgba(0, 0, 0, 0.085);
   --status-success-fg: #065f46;
   --status-success-bg: #ecfdf5;
   --status-success-border: #a7f3d0;
@@ -582,9 +582,9 @@ html.dark {
   --fg: #fafafa;
   --fg-muted: #a3a3a3;
   --fg-subtle: #737373;
-  --line: rgba(255, 255, 255, 0.11);
-  --line-strong: rgba(255, 255, 255, 0.2);
-  --line-subtle: rgba(255, 255, 255, 0.055);
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(255, 255, 255, 0.24);
+  --line-subtle: rgba(255, 255, 255, 0.09);
   --status-success-fg: #6ee7b7;
   --status-success-bg: rgba(16, 185, 129, 0.08);
   --status-success-border: rgba(16, 185, 129, 0.25);

@@ -170,7 +170,7 @@ function selectTab(tabId: string) {
 
     <!-- 移动端全部分类速查按钮与浮层 -->
     <div class="sm:hidden shrink-0 flex items-center gap-1.5">
-      <span aria-hidden="true" class="h-4 w-px bg-line/70"></span>
+      <span aria-hidden="true" class="h-4 w-px bg-line"></span>
       <Popover v-model:open="isMobileMenuOpen" modal>
         <PopoverTrigger as-child>
           <button

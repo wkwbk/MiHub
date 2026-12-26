@@ -116,7 +116,7 @@ function handleItemsPerPageChange(value: string | number) {
 
       <div
         v-if="totalPages > 1"
-        class="w-full sm:w-auto flex shrink-0 items-center justify-center sm:justify-end gap-1 sm:gap-1.5 pt-2 sm:pt-0 border-t border-line/60 sm:border-t-0"
+        class="w-full sm:w-auto flex shrink-0 items-center justify-center sm:justify-end gap-1 sm:gap-1.5 pt-2 sm:pt-0 border-t border-line-subtle sm:border-t-0"
       >
         <button
           :aria-label="t('common.firstPage')"

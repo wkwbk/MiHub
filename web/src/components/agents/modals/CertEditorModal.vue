@@ -657,7 +657,7 @@ const submitDisabled = computed(() => {
               </label>
             </div>
 
-            <div :class="workers.length > 0 ? 'pt-2 border-t border-line/60' : ''" class="space-y-2">
+            <div :class="workers.length > 0 ? 'pt-2 border-t border-line-subtle' : ''" class="space-y-2">
               <label
                 v-if="activeMode === 'auto' && challengeMethod === 'dns'"
                 class="flex items-center gap-2 text-xs text-fg-muted cursor-pointer select-none"

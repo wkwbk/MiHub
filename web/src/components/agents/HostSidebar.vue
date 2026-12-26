@@ -670,7 +670,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
               <!-- Right Telemetry Grid -->
               <div
                 :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
-                class="flex-1 min-w-0 flex flex-col justify-center border-t border-line/70 pt-2.5 @[520px]:border-t-0 @[520px]:pt-0 @[520px]:border-l @[520px]:border-line/70 @[520px]:pl-3.5"
+                class="flex-1 min-w-0 flex flex-col justify-center border-t border-line-subtle pt-2.5 @[520px]:border-t-0 @[520px]:pt-0 @[520px]:border-l @[520px]:border-line-subtle @[520px]:pl-3.5"
               >
                 <div v-if="wk.metrics" class="grid grid-cols-5 gap-2 font-mono tabular-nums">
                   <!-- CPU -->
@@ -996,7 +996,7 @@ function handleHostContextMenu(event: MouseEvent, wk: WorkerInfo): void {
             <!-- Compact Narrow-Container Metrics Strip (< 700px container width) -->
             <div
               :class="wk.online ? '' : 'grayscale opacity-60 group-hover:opacity-85 transition-opacity'"
-              class="grid grid-cols-5 gap-2 @[700px]:hidden font-mono tabular-nums text-[11px] pt-1.5 border-t border-line/50"
+              class="grid grid-cols-5 gap-2 @[700px]:hidden font-mono tabular-nums text-[11px] pt-1.5 border-t border-line-subtle"
             >
               <div class="min-w-0 space-y-1">
                 <span class="block text-[11px] font-sans text-fg-muted truncate">{{ t('agents.sidebar.colCpu') }}</span>

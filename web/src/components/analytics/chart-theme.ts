@@ -24,9 +24,9 @@ export function readChartThemeTokens(dark: boolean): ChartThemeTokens {
 
   return {
     labelColor: readCssVar(style, '--fg-subtle', dark ? '#a1a1aa' : '#737373'),
-    splitColor: readCssVar(style, '--line-subtle', dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)'),
-    axisLineColor: readCssVar(style, '--line', dark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.1)'),
-    pointerColor: readCssVar(style, '--line-strong', dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.2)'),
+    splitColor: readCssVar(style, '--line-subtle', dark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.085)'),
+    axisLineColor: readCssVar(style, '--line', dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.13)'),
+    pointerColor: readCssVar(style, '--line-strong', dark ? 'rgba(255,255,255,0.24)' : 'rgba(0,0,0,0.24)'),
     areaBase: readCssVar(style, '--active', dark ? '#1f2937' : '#e5e7eb'),
     areaBorder: readCssVar(style, '--line', dark ? '#374151' : '#cbd5e1'),
     areaHover: readCssVar(style, '--hover', dark ? '#334155' : '#d1d5db'),

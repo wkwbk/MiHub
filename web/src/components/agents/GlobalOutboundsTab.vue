@@ -208,7 +208,7 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
                 v-for="ob in filteredOutbounds"
                 :key="ob.id"
                 :class="ob.enabled ? '' : 'opacity-65'"
-                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+                class="border-b border-line-subtle last:border-b-0 hover:bg-hover/40 transition-colors"
               >
                 <td class="py-2.5 px-3 font-mono font-semibold text-fg whitespace-nowrap">
                   {{ ob.tag }}

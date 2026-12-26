@@ -121,7 +121,7 @@ function getKindLabel(kind: CertKind): string {
               <tr
                 v-for="row in filteredCerts"
                 :key="row.id"
-                class="border-b border-line/60 last:border-b-0 hover:bg-hover/40 transition-colors"
+                class="border-b border-line-subtle last:border-b-0 hover:bg-hover/40 transition-colors"
               >
                 <td class="py-3 px-4 align-middle min-w-[200px]">
                   <div class="flex flex-col gap-1">

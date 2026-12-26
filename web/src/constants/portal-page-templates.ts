@@ -46,7 +46,7 @@ export const PORTAL_PAGE_TEMPLATES = [
   --mp-surface: var(--surface, #ffffff);
   --mp-fg: var(--fg, #0a0a0a);
   --mp-muted: var(--fg-muted, #525252);
-  --mp-line: var(--line, rgba(0, 0, 0, 0.1));
+  --mp-line: var(--line, rgba(0, 0, 0, 0.13));
   min-height: 100dvh;
   background: var(--mp-bg);
   color: var(--mp-fg);

@@ -594,7 +594,7 @@ onUnmounted(() => {
                   {{ liveEnabled ? t('logsCenter.system.liveConnected') : t('logsCenter.system.livePaused') }}
                 </span>
               </button>
-              <span aria-hidden="true" class="h-3.5 w-px bg-line/70" />
+              <span aria-hidden="true" class="h-3.5 w-px bg-line" />
               <button
                 :aria-label="t('logsCenter.system.refresh')"
                 :disabled="loading || manualRefreshing"

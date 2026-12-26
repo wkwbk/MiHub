@@ -788,7 +788,7 @@ onUnmounted(() => {
                 }}
               </TooltipContent>
             </Tooltip>
-            <span aria-hidden="true" class="h-3.5 w-px bg-line/70" />
+            <span aria-hidden="true" class="h-3.5 w-px bg-line" />
             <Tooltip>
               <TooltipTrigger as-child>
                 <button

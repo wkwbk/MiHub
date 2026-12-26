@@ -157,7 +157,7 @@ async function confirmDeleteWorker() {
               </div>
               <Switch v-model="deleteRevokeReconnect" class="shrink-0" />
             </div>
-            <div class="border-t border-line/70 pt-2 space-y-1.5">
+            <div class="border-t border-line-subtle pt-2 space-y-1.5">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-medium text-fg">{{ t('agents.hub.removeWorkerUninstallTitle') }}</span>
                 <button

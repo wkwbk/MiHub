@@ -384,7 +384,7 @@ async function runRouteTest() {
                 v-for="tr in result.trace"
                 :key="tr.index"
                 :class="tr.matched ? 'bg-status-success-bg/30' : ''"
-                class="border-b border-line/60 last:border-0"
+                class="border-b border-line-subtle last:border-0"
               >
                 <td class="py-2 px-3 font-mono text-fg-muted">{{ tr.index }}</td>
                 <td class="py-2 px-3 text-fg-muted">{{ tr.source || '-' }}</td>

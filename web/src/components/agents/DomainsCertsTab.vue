@@ -370,7 +370,7 @@ defineExpose({
 
           <div
             v-if="hasDnsProviders && records.length > 0"
-            class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pt-2.5 border-t border-line/70"
+            class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pt-2.5 border-t border-line-subtle"
           >
             <div class="relative w-full lg:w-64">
               <Search

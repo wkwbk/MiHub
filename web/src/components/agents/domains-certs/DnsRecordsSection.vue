@@ -347,7 +347,7 @@ const { t } = useI18n();
               v-for="(rec, idx) in filteredDnsRecords"
               :key="rec.id || `${rec.type}-${rec.name}`"
               :class="[
-                'border-b border-line/60 last:border-b-0 transition-colors',
+                'border-b border-line-subtle last:border-b-0 transition-colors',
                 isDnsRowSelected(rec) ? 'bg-accent/5' : 'hover:bg-hover/40',
               ]"
               :data-testid="rec.id ? `dns-record-row-${rec.id}` : undefined"
