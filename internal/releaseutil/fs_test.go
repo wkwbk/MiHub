@@ -72,3 +72,47 @@ func TestAtomicWriteFileCreatesOverwritesAndLeavesNoTemps(t *testing.T) {
 		t.Fatalf("expected error writing when parent path is a regular file")
 	}
 }
+
+func TestReplaceExecutableWithBackupAndRestore(t *testing.T) {
+	dir := t.TempDir()
+	exePath := filepath.Join(dir, "mihub-worker")
+	oldBytes := []byte("worker-v1.0.0-binary")
+	newBytes := []byte("worker-v1.1.0-binary")
+	tmpPath := filepath.Join(dir, "mihub-worker.new.123")
+
+	if err := os.WriteFile(exePath, oldBytes, 0o755); err != nil {
+		t.Fatalf("write original exe: %v", err)
+	}
+	if err := os.WriteFile(tmpPath, newBytes, 0o755); err != nil {
+		t.Fatalf("write staged exe: %v", err)
+	}
+
+	backupPath, err := ReplaceExecutableWithBackup(tmpPath, exePath, "linux")
+	if err != nil {
+		t.Fatalf("ReplaceExecutableWithBackup: %v", err)
+	}
+	wantBackup := exePath + ".bak"
+	if backupPath != wantBackup {
+		t.Fatalf("backupPath = %q, want %q", backupPath, wantBackup)
+	}
+
+	gotExe, err := os.ReadFile(exePath)
+	if err != nil || !bytes.Equal(gotExe, newBytes) {
+		t.Fatalf("replaced exe mismatch: got=%q err=%v", gotExe, err)
+	}
+	gotBak, err := os.ReadFile(backupPath)
+	if err != nil || !bytes.Equal(gotBak, oldBytes) {
+		t.Fatalf("backup bytes mismatch: got=%q err=%v", gotBak, err)
+	}
+
+	if err := RestoreExecutableBackup(backupPath, exePath, "linux"); err != nil {
+		t.Fatalf("RestoreExecutableBackup: %v", err)
+	}
+	restoredExe, err := os.ReadFile(exePath)
+	if err != nil || !bytes.Equal(restoredExe, oldBytes) {
+		t.Fatalf("restored exe mismatch: got=%q err=%v", restoredExe, err)
+	}
+	if _, err := os.Stat(backupPath); !os.IsNotExist(err) {
+		t.Fatalf("expected backup %s removed after restore, err=%v", backupPath, err)
+	}
+}

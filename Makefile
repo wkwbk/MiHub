@@ -1,4 +1,4 @@
-.PHONY: dev dev-master dev-desktop dev-web build build-master build-worker build-desktop test vet e2e clean
+.PHONY: dev dev-master dev-desktop dev-web build build-master build-worker build-desktop test vet check-fmt fuzz e2e clean
 
 dev:
 	@echo "Start backend and frontend in separate terminals:"
@@ -32,6 +32,14 @@ test:
 
 vet:
 	CGO_ENABLED=0 go vet ./...
+
+check-fmt:
+	@unformatted=$$(gofmt -l cmd internal scripts); if [ -n "$$unformatted" ]; then echo "Unformatted Go files:"; echo "$$unformatted"; exit 1; fi
+
+fuzz:
+	CGO_ENABLED=0 go test -fuzz=FuzzParseURLToNodeIR -fuzztime=5s ./internal/core
+	CGO_ENABLED=0 go test -fuzz=FuzzExtractNodeIRs -fuzztime=5s ./internal/core
+	CGO_ENABLED=0 go test -fuzz=FuzzApplyFilterRulesAndOperators -fuzztime=5s ./internal/core
 
 e2e: build-master
 	pnpm --dir web exec playwright test

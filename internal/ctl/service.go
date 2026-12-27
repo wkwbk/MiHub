@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -513,38 +514,80 @@ func (a *App) cmdUpgrade(args []string) error {
 	}
 
 	if upgradeMaster {
-		a.logInfo("正在原地升级 MiHub Master 至 %s（保留原有数据库）...", tag)
-		if err := a.DownloadAndVerify(ctx, tag, "mihub-master-linux-"+arch, a.Cfg.MasterBin); err != nil {
+		if err := a.upgradeComponentWithRollback(ctx, "Master", "mihub-master-linux-"+arch, a.Cfg.MasterBin, "mihub-master", a.Cfg.MasterServicePath(), tag, "正在原地升级 MiHub Master 至 %s（保留原有数据库）..."); err != nil {
 			return err
-		}
-		if _, err := os.Stat(a.Cfg.MasterServicePath()); err == nil {
-			if err := a.Runner.Run("systemctl", "restart", "mihub-master.service"); err != nil {
-				if err2 := a.Runner.Run("systemctl", "start", "mihub-master.service"); err2 != nil {
-					return err2
-				}
-			}
-			a.logOK("Master 已升级至 %s 并恢复运行。", tag)
 		}
 	}
 
 	if upgradeWorker {
-		a.logInfo("正在原地升级 MiHub Worker 至 %s（保留原有配置）...", tag)
-		if err := a.DownloadAndVerify(ctx, tag, "mihub-worker-linux-"+arch, a.Cfg.WorkerBin); err != nil {
+		if err := a.upgradeComponentWithRollback(ctx, "Worker", "mihub-worker-linux-"+arch, a.Cfg.WorkerBin, "mihub-worker", a.Cfg.WorkerServicePath(), tag, "正在原地升级 MiHub Worker 至 %s（保留原有配置）..."); err != nil {
 			return err
-		}
-		if _, err := os.Stat(a.Cfg.WorkerServicePath()); err == nil {
-			if err := a.Runner.Run("systemctl", "restart", "mihub-worker.service"); err != nil {
-				if err2 := a.Runner.Run("systemctl", "start", "mihub-worker.service"); err2 != nil {
-					return err2
-				}
-			}
-			a.logOK("Worker 已升级至 %s 并恢复运行。", tag)
 		}
 	}
 
 	if err := a.EnsureCLIWrapper(); err != nil {
 		a.logWarn("刷新 %s 失败: %v", a.Cfg.CLIBin, err)
 	}
+	return nil
+}
+
+func (a *App) upgradeComponentWithRollback(ctx context.Context, label, assetName, binPath, serviceName, servicePath, tag, progressMsg string) error {
+	a.logInfo(progressMsg, tag)
+
+	if err := os.MkdirAll(filepath.Dir(binPath), 0o755); err != nil {
+		return err
+	}
+	stagedFile, err := os.CreateTemp(filepath.Dir(binPath), filepath.Base(binPath)+".stage.*")
+	if err != nil {
+		return fmt.Errorf("创建 %s 暂存文件失败: %w", label, err)
+	}
+	stagedPath := stagedFile.Name()
+	_ = stagedFile.Close()
+	defer func() { _ = os.Remove(stagedPath) }()
+
+	if err := a.DownloadAndVerifyTo(ctx, tag, assetName, stagedPath); err != nil {
+		return err
+	}
+	if _, err := a.Runner.Output(stagedPath, "--version"); err != nil {
+		return fmt.Errorf("新版本 %s 自检失败 (--version): %w", label, err)
+	}
+
+	targetOS := a.GOOS
+	if targetOS == "" {
+		targetOS = runtime.GOOS
+	}
+	backupPath, err := releaseutil.ReplaceExecutableWithBackup(stagedPath, binPath, targetOS)
+	if err != nil {
+		return err
+	}
+
+	if _, statErr := os.Stat(servicePath); statErr == nil {
+		restartErr := a.Runner.Run("systemctl", "restart", serviceName+".service")
+		if restartErr != nil {
+			restartErr = a.Runner.Run("systemctl", "start", serviceName+".service")
+		}
+		active := restartErr == nil && a.isServiceActive(serviceName)
+		if !active {
+			a.logWarn("%s 升级后重启或健康检查失败，正在自动回滚至上一版本...", label)
+			if backupPath != "" {
+				if rbErr := releaseutil.RestoreExecutableBackup(backupPath, binPath, targetOS); rbErr != nil {
+					return fmt.Errorf("%s 升级后服务未就绪 (%v) 且回滚失败: %w", label, restartErr, rbErr)
+				}
+				if recErr := a.Runner.Run("systemctl", "restart", serviceName+".service"); recErr != nil {
+					_ = a.Runner.Run("systemctl", "start", serviceName+".service")
+				}
+			}
+			if restartErr != nil {
+				return fmt.Errorf("%s 升级后重启失败并已回滚: %w", label, restartErr)
+			}
+			return fmt.Errorf("%s 升级后服务未能保持 active 状态，已自动回滚至旧版本", label)
+		}
+	}
+
+	if backupPath != "" {
+		_ = os.Remove(backupPath)
+	}
+	a.logOK("%s 已升级至 %s 并通过健康检查。", label, tag)
 	return nil
 }
 

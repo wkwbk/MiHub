@@ -115,3 +115,51 @@ func ReplaceExecutableFile(tmpPath, exePath, goos string) error {
 	}
 	return nil
 }
+
+// ReplaceExecutableWithBackup preserves the existing exePath at exePath+".bak" before atomically
+// swapping tmpPath into place. If exePath does not exist yet, backupPath is empty.
+func ReplaceExecutableWithBackup(tmpPath, exePath, goos string) (string, error) {
+	backupPath := ""
+	if info, err := os.Stat(exePath); err == nil && !info.IsDir() {
+		candidate := exePath + ".bak"
+		if err := AtomicInstallFile(exePath, candidate, 0o755); err != nil {
+			_ = os.Remove(tmpPath)
+			return "", fmt.Errorf("backup existing executable to %s failed: %w", candidate, err)
+		}
+		backupPath = candidate
+	}
+	if err := ReplaceExecutableFile(tmpPath, exePath, goos); err != nil {
+		return backupPath, err
+	}
+	return backupPath, nil
+}
+
+// RestoreExecutableBackup restores a previously captured .bak binary back into exePath
+// and removes backupPath once the restore swap succeeds.
+func RestoreExecutableBackup(backupPath, exePath, goos string) error {
+	if backupPath == "" {
+		return fmt.Errorf("missing executable backup path")
+	}
+	info, err := os.Stat(backupPath)
+	if err != nil || info.IsDir() {
+		return fmt.Errorf("executable backup %s unavailable: %w", backupPath, err)
+	}
+
+	dir := filepath.Dir(exePath)
+	tmpRestore, err := os.CreateTemp(dir, filepath.Base(exePath)+".restore.*")
+	if err != nil {
+		return fmt.Errorf("create restore staging file failed: %w", err)
+	}
+	tmpPath := tmpRestore.Name()
+	_ = tmpRestore.Close()
+
+	if err := AtomicInstallFile(backupPath, tmpPath, 0o755); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("stage backup restore failed: %w", err)
+	}
+	if err := ReplaceExecutableFile(tmpPath, exePath, goos); err != nil {
+		return err
+	}
+	_ = os.Remove(backupPath)
+	return nil
+}

@@ -57,8 +57,13 @@ func (a *App) ResolveReleaseTag(ctx context.Context) (string, error) {
 	return "", fmt.Errorf("无法从 %s 获取 Release 标签；请检查网络或通过 --version <vX.Y.Z> 指定版本", a.Cfg.Repo)
 }
 
-// DownloadAndVerify downloads assetName and checksums.txt, validates SHA-256, and installs atomically.
+// DownloadAndVerify downloads assetName and checksums.txt, validates SHA-256, and installs atomically to destPath.
 func (a *App) DownloadAndVerify(ctx context.Context, tag, assetName, destPath string) error {
+	return a.DownloadAndVerifyTo(ctx, tag, assetName, destPath)
+}
+
+// DownloadAndVerifyTo downloads assetName and checksums.txt, validates SHA-256, and installs atomically to stagedPath.
+func (a *App) DownloadAndVerifyTo(ctx context.Context, tag, assetName, stagedPath string) error {
 	tmpDir, err := os.MkdirTemp("", "mihub-dl-*")
 	if err != nil {
 		return err
@@ -89,7 +94,7 @@ func (a *App) DownloadAndVerify(ctx context.Context, tag, assetName, destPath st
 	}
 	a.logOK("SHA-256 校验通过: %s", assetName)
 
-	return releaseutil.AtomicInstallFile(tmpAsset, destPath, 0o755)
+	return releaseutil.AtomicInstallFile(tmpAsset, stagedPath, 0o755)
 }
 
 func (a *App) installedBinaryVersion(binPath string) string {

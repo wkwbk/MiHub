@@ -9,6 +9,8 @@ MiHub 提供标准化的 REST API（路由前缀 `/api/ext/v1/*`），供外部�
 
 入口路由与核心实现位于 `internal/api/handlers_external_api.go`。
 
+> 机器可读契约（OpenAPI 3.1.0）：仓库内维护在 [external-openapi.json](./external-openapi.json)，在线实例亦可通过已鉴权的 `GET /api/ext/v1/openapi.json` 实时获取。
+
 ---
 
 ## 1. 鉴权方式（Bearer Token）

@@ -16,15 +16,15 @@ import (
 )
 
 const (
-	EncryptedFormatV3         = "mihub-backup-v3"
-	BinaryEncryptedMagic      = "MHENC3\x00\x01"
-	binaryHeaderLen           = 8 + 4 + 4 + 1 + 1 + 1
-	binaryNonceLen            = 12
-	DefaultArgon2Time  uint32 = 3
-	DefaultArgon2Mem   uint32 = 65536
-	DefaultArgon2Thrds uint8  = 2
-	DefaultArgon2Key   uint32 = 32
-	DefaultSaltLen            = 16
+	EncryptedFormatV3           = "mihub-backup-v3"
+	BinaryEncryptedMagic        = "MHENC3\x00\x01"
+	binaryHeaderLen             = 8 + 4 + 4 + 1 + 1 + 1
+	binaryNonceLen              = 12
+	DefaultArgon2Time    uint32 = 3
+	DefaultArgon2Mem     uint32 = 65536
+	DefaultArgon2Thrds   uint8  = 2
+	DefaultArgon2Key     uint32 = 32
+	DefaultSaltLen              = 16
 )
 
 var (

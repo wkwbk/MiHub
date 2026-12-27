@@ -144,6 +144,7 @@ func allowExtMethod(method string, h http.HandlerFunc) http.HandlerFunc {
 
 func (rt *Router) buildExternalAPIMux() *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/ext/v1/openapi.json", allowExtMethod(http.MethodGet, rt.extOpenAPISpec))
 	mux.HandleFunc("/api/ext/v1/subscriptions", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:

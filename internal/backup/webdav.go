@@ -25,7 +25,7 @@ var hrefElementRe = regexp.MustCompile(`(?is)<[^:>]*:?href[^>]*>([^<]+)</[^:>]*:
 
 func parseWebdavConfig(raw map[string]any) WebdavConfig {
 	common := parseCommonRemoteBackupConfig(raw)
-		cfg := WebdavConfig{
+	cfg := WebdavConfig{
 		Enabled:             common.Enabled,
 		Endpoint:            common.Endpoint,
 		EncryptionPassword:  common.EncryptionPassword,

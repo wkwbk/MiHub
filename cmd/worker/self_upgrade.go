@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -13,6 +14,28 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
+
+var workerBinarySmokeCheck = defaultWorkerBinarySmokeCheck
+
+func defaultWorkerBinarySmokeCheck(ctx context.Context, binPath string) error {
+	out, err := exec.CommandContext(ctx, binPath, "--version").CombinedOutput()
+	if err != nil {
+		trimmed := strings.TrimSpace(string(out))
+		if trimmed != "" {
+			return fmt.Errorf("worker binary smoke check failed (%s): %w (%s)", binPath, err, trimmed)
+		}
+		return fmt.Errorf("worker binary smoke check failed (%s): %w", binPath, err)
+	}
+	return nil
+}
+
+func validateAndReplaceWorkerBinary(ctx context.Context, tmpPath, exePath, goos string) (string, error) {
+	if err := workerBinarySmokeCheck(ctx, tmpPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return "", err
+	}
+	return releaseutil.ReplaceExecutableWithBackup(tmpPath, exePath, goos)
+}
 
 type ghReleaseAsset struct {
 	Name               string `json:"name"`
@@ -159,12 +182,17 @@ func UpgradeWorker(ctx context.Context, repo, proxyPrefix, masterBase, workerTok
 		return "", false, err
 	}
 
-	if err := releaseutil.ReplaceExecutableFile(tmpPath, exePath, runtime.GOOS); err != nil {
+	backupPath, err := validateAndReplaceWorkerBinary(ctx, tmpPath, exePath, runtime.GOOS)
+	if err != nil {
 		return "", false, err
 	}
 
 	if logs != nil {
-		logs.AppendLine(fmt.Sprintf("[worker] verified SHA256 and staged %s (%s) at %s", assetName, tagName, exePath))
+		if backupPath != "" {
+			logs.AppendLine(fmt.Sprintf("[worker] verified SHA256, backed up previous binary to %s, and staged %s (%s) at %s", backupPath, assetName, tagName, exePath))
+		} else {
+			logs.AppendLine(fmt.Sprintf("[worker] verified SHA256 and staged %s (%s) at %s", assetName, tagName, exePath))
+		}
 	}
 	return tagName, true, nil
 }
