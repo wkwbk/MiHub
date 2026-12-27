@@ -107,7 +107,7 @@ func (rt *Router) handleResourceCreate(w http.ResponseWriter, r *http.Request, c
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	item, svcErr := rt.createResource(r.Context(), cfg, body, adminResourceOpts(cfg))
+	item, svcErr := rt.resources.createResource(r.Context(), cfg, body, adminResourceOpts(cfg))
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
@@ -127,7 +127,7 @@ func (rt *Router) handleResourcePatch(w http.ResponseWriter, r *http.Request, cf
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	saved, svcErr := rt.patchResource(r.Context(), cfg, id, body, adminResourceOpts(cfg))
+	saved, svcErr := rt.resources.patchResource(r.Context(), cfg, id, body, adminResourceOpts(cfg))
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
@@ -142,7 +142,7 @@ func (rt *Router) handleResourcePatch(w http.ResponseWriter, r *http.Request, cf
 }
 
 func (rt *Router) handleResourceDelete(w http.ResponseWriter, r *http.Request, cfg resourceConfig, id string) {
-	updatedProfiles, svcErr := rt.deleteResource(r.Context(), cfg, id, adminResourceOpts(cfg))
+	updatedProfiles, svcErr := rt.resources.deleteResource(r.Context(), cfg, id, adminResourceOpts(cfg))
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
@@ -163,40 +163,11 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 		return
 	}
 	if rawItems, hasItems := body["items"].([]any); hasItems {
-		if len(rawItems) == 0 {
-			writeFailMessage(w, http.StatusBadRequest, "批量导入列表不能为空")
+		created, svcErr := rt.resources.batchImportResources(r.Context(), cfg, rawItems, adminResourceOpts(cfg))
+		if svcErr != nil {
+			rt.writeAdminServiceError(w, r, svcErr)
 			return
 		}
-		peers, err := rt.listPeersByKind(r.Context(), cfg)
-		if err != nil {
-			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
-			return
-		}
-		baseSort := 0
-		if len(peers) > 0 {
-			baseSort = minPeerSortIndex(peers) - len(rawItems)
-		}
-		now := nowISO()
-		opts := adminResourceOpts(cfg)
-		created := make([]map[string]any, 0, len(rawItems))
-		for i, rawEl := range rawItems {
-			rawMap, ok := rawEl.(map[string]any)
-			if !ok {
-				writeFailMessage(w, http.StatusBadRequest, cfg.invalidURLMsg)
-				return
-			}
-			item, svcErr := buildNewResourceItemWithOpts(cfg, rawMap, baseSort+i, now, opts)
-			if svcErr != nil {
-				rt.writeAdminServiceError(w, r, svcErr)
-				return
-			}
-			created = append(created, item)
-		}
-		if err := rt.data.PutManyResources(r.Context(), created); err != nil {
-			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
-			return
-		}
-		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		outCreated := created
 		if cfg.kind == kindNode {
 			outCreated = attachManualNodesClientCompat(created)
@@ -218,17 +189,11 @@ func (rt *Router) handleResourceBatch(w http.ResponseWriter, r *http.Request, cf
 			writeFailMessage(w, http.StatusBadRequest, "请指定要操作的 ID 列表或传入 all: true")
 			return
 		}
-		peers, err := rt.listPeersByKind(r.Context(), cfg)
-		if err != nil {
-			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
+		changed, svcErr := rt.resources.batchToggleResources(r.Context(), cfg, targetAll, idSet, enableVal)
+		if svcErr != nil {
+			rt.writeAdminServiceError(w, r, svcErr)
 			return
 		}
-		changed := toggleEnabledItems(peers, targetAll, idSet, enableVal, nowISO())
-		if err := rt.data.PutManyResources(r.Context(), changed); err != nil {
-			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
-			return
-		}
-		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		if cfg.kind == kindSubscription {
 			changed = attachProtectiveCacheMeta(r.Context(), rt.cache, changed)
 		}
@@ -251,36 +216,17 @@ func (rt *Router) handleResourceBatchDelete(w http.ResponseWriter, r *http.Reque
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	peers, err := rt.listPeersByKind(r.Context(), cfg)
-	if err != nil {
-		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
 	targetAll, _ := body["all"].(bool)
 	idSet := toStringSet(body["ids"])
 	if !targetAll && len(idSet) == 0 {
 		writeFailMessage(w, http.StatusBadRequest, "请指定要删除的 ID 列表或传入 all: true")
 		return
 	}
-	deletedIDs := make([]string, 0)
-	for _, p := range peers {
-		pid := trimmedStr(p, "id")
-		selected := targetAll
-		if !selected {
-			_, selected = idSet[pid]
-		}
-		if !selected {
-			continue
-		}
-		deletedIDs = append(deletedIDs, pid)
-	}
-	updatedProfiles, err := rt.data.DeleteResourcesAndPruneProfiles(r.Context(), deletedIDs, cfg.kind == kindSubscription)
-	if err != nil {
-		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
+	deletedIDs, updatedProfiles, svcErr := rt.resources.batchDeleteResources(r.Context(), cfg, targetAll, idSet)
+	if svcErr != nil {
+		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
-	_, _ = rt.SyncMasterProfileBindings(r.Context())
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data": map[string]any{
@@ -301,17 +247,11 @@ func (rt *Router) handleResourceBatchTags(w http.ResponseWriter, r *http.Request
 		writeFailMessage(w, http.StatusBadRequest, "updates 必须为数组")
 		return
 	}
-	peers, err := rt.listPeersByKind(r.Context(), cfg)
-	if err != nil {
-		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
+	updated, svcErr := rt.resources.batchUpdateResourceTags(r.Context(), cfg, updatesRaw)
+	if svcErr != nil {
+		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
-	updated := applyBatchTagUpdates(peers, updatesRaw, nowISO())
-	if err := rt.data.PutManyResources(r.Context(), updated); err != nil {
-		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	if cfg.kind == kindSubscription {
 		updated = attachProtectiveCacheMeta(r.Context(), rt.cache, updated)
 	}
@@ -335,7 +275,7 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 		writeFailMessage(w, http.StatusBadRequest, "updates 必须为数组")
 		return
 	}
-	peers, err := rt.listPeersByKind(r.Context(), cfg)
+	peers, err := rt.resources.listPeersByKind(r.Context(), cfg)
 	if err != nil {
 		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
@@ -421,7 +361,7 @@ func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, 
 		writeFailMessage(w, http.StatusBadRequest, "orderedIds 必须为数组")
 		return
 	}
-	peers, err := rt.listPeersByKind(r.Context(), cfg)
+	peers, err := rt.resources.listPeersByKind(r.Context(), cfg)
 	if err != nil {
 		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
@@ -614,7 +554,7 @@ func (rt *Router) handleProfileCreate(w http.ResponseWriter, r *http.Request) {
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	next, svcErr := rt.createProfile(r.Context(), body, adminProfileOpts())
+	next, svcErr := rt.resources.createProfile(r.Context(), body, adminProfileOpts())
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
@@ -631,7 +571,7 @@ func (rt *Router) handleProfilePatch(w http.ResponseWriter, r *http.Request, id 
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	saved, syncSummary, svcErr := rt.patchProfile(r.Context(), id, body, adminProfileOpts())
+	saved, syncSummary, svcErr := rt.resources.patchProfile(r.Context(), id, body, adminProfileOpts())
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
@@ -647,7 +587,7 @@ func (rt *Router) handleProfilePatch(w http.ResponseWriter, r *http.Request, id 
 }
 
 func (rt *Router) handleProfileDelete(w http.ResponseWriter, r *http.Request, id string) {
-	realID, updatedProfiles, syncSummary, svcErr := rt.deleteProfile(r.Context(), id, adminProfileOpts())
+	realID, updatedProfiles, syncSummary, svcErr := rt.resources.deleteProfile(r.Context(), id, adminProfileOpts())
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
@@ -708,41 +648,17 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	all, err := rt.data.ListProfiles(r.Context())
-	if err != nil {
-		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
 	targetAll, _ := body["all"].(bool)
 	idSet := toStringSet(body["ids"])
 	if !targetAll && len(idSet) == 0 {
 		writeFailMessage(w, http.StatusBadRequest, "请指定要删除的 ID 列表或传入 all: true")
 		return
 	}
-	toDelete := make([]map[string]any, 0)
-	deletedIDs := make([]string, 0)
-	pruneTokens := make([]string, 0)
-	for _, p := range all {
-		pid := trimmedStr(p, "id")
-		if targetAll {
-			toDelete = append(toDelete, p)
-			deletedIDs = append(deletedIDs, pid)
-			pruneTokens = append(pruneTokens, pid)
-		} else if _, ok := idSet[pid]; ok {
-			toDelete = append(toDelete, p)
-			deletedIDs = append(deletedIDs, pid)
-			pruneTokens = append(pruneTokens, pid)
-		}
-	}
-	trackedLinks, _ := rt.data.ListProfileShortLinksByProfileIDs(r.Context(), deletedIDs)
-	updatedProfiles, err := rt.data.DeleteProfilesAndPruneSubRefs(r.Context(), toDelete, pruneTokens)
-	if err != nil {
-		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
+	deletedIDs, updatedProfiles, syncSummary, svcErr := rt.resources.batchDeleteProfiles(r.Context(), targetAll, idSet)
+	if svcErr != nil {
+		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
-	_, _ = rt.SyncMasterProfileBindings(r.Context())
-	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
-	syncSummary := rt.syncSinkOnProfilesDeleted(r.Context(), toDelete, trackedLinks)
 	resp := map[string]any{
 		"success": true,
 		"data": map[string]any{

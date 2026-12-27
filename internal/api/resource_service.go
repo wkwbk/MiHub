@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/httpx"
@@ -172,11 +173,49 @@ func extResourceOpts(cfg resourceConfig) resourceMutationOpts {
 	}
 }
 
-func (rt *Router) listPeersByKind(ctx context.Context, cfg resourceConfig) ([]map[string]any, error) {
-	if cfg.kind == kindNode {
-		return rt.data.ListRemoteManualNodes(ctx)
+type resourceServiceDeps struct {
+	data             *repo.DataRepo
+	cache            *repo.CacheRepo
+	settings         *repo.SettingsRepo
+	master           *agent.MasterServer
+	syncProfileUpd   func(ctx context.Context, oldProfile, newProfile map[string]any) *shortLinkSyncSummary
+	syncProfilesDel  func(ctx context.Context, deletedProfiles []map[string]any, trackedLinks []repo.ProfileShortLinkRecord) *shortLinkSyncSummary
+	syncAuthBindings func(ctx context.Context) ([]string, error)
+}
+
+type resourceService struct {
+	deps resourceServiceDeps
+}
+
+func newResourceService(deps resourceServiceDeps) *resourceService {
+	return &resourceService{deps: deps}
+}
+
+func (s *resourceService) syncBindings(ctx context.Context) {
+	if s != nil && s.deps.syncAuthBindings != nil {
+		_, _ = s.deps.syncAuthBindings(ctx)
 	}
-	return rt.data.ListSubscriptions(ctx)
+}
+
+func (s *resourceService) syncProfileUpdated(ctx context.Context, oldProfile, newProfile map[string]any) *shortLinkSyncSummary {
+	if s != nil && s.deps.syncProfileUpd != nil {
+		return s.deps.syncProfileUpd(ctx, oldProfile, newProfile)
+	}
+	return nil
+}
+
+func (s *resourceService) syncProfilesDeleted(ctx context.Context, deletedProfiles []map[string]any, trackedLinks []repo.ProfileShortLinkRecord) *shortLinkSyncSummary {
+	if s != nil && s.deps.syncProfilesDel != nil {
+		return s.deps.syncProfilesDel(ctx, deletedProfiles, trackedLinks)
+	}
+	return nil
+}
+
+func (s *resourceService) listPeersByKind(ctx context.Context, cfg resourceConfig) ([]map[string]any, error) {
+	if cfg.kind == kindNode {
+		return s.deps.data.ListRemoteManualNodes(ctx)
+	}
+	return s.deps.data.ListSubscriptions(ctx)
 }
 
 func resolveBoolField(raw any, defaultVal bool, strict bool) bool {
@@ -367,7 +406,7 @@ func buildNewResourceItemWithOpts(cfg resourceConfig, raw map[string]any, sortId
 	return item, nil
 }
 
-func (rt *Router) createResource(ctx context.Context, cfg resourceConfig, body map[string]any, opts resourceMutationOpts) (map[string]any, *serviceError) {
+func (s *resourceService) createResource(ctx context.Context, cfg resourceConfig, body map[string]any, opts resourceMutationOpts) (map[string]any, *serviceError) {
 	if opts.requireName && trimmedStr(body, "name") == "" {
 		return nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
 	}
@@ -387,7 +426,7 @@ func (rt *Router) createResource(ctx context.Context, cfg resourceConfig, body m
 		}
 	}
 
-	peers, err := rt.listPeersByKind(ctx, cfg)
+	peers, err := s.listPeersByKind(ctx, cfg)
 	if err != nil {
 		return nil, internalServiceError(err)
 	}
@@ -396,15 +435,15 @@ func (rt *Router) createResource(ctx context.Context, cfg resourceConfig, body m
 	if svcErr != nil {
 		return nil, svcErr
 	}
-	if err := rt.data.PutResource(ctx, item); err != nil {
+	if err := s.deps.data.PutResource(ctx, item); err != nil {
 		return nil, internalServiceError(err)
 	}
-	invalidateNodeCaches(ctx, rt.cache, rt.data)
+	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
 	return item, nil
 }
 
-func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id string, body map[string]any, opts resourceMutationOpts) (map[string]any, *serviceError) {
-	current, _, err := rt.data.GetResourceByID(ctx, id)
+func (s *resourceService) patchResource(ctx context.Context, cfg resourceConfig, id string, body map[string]any, opts resourceMutationOpts) (map[string]any, *serviceError) {
+	current, _, err := s.deps.data.GetResourceByID(ctx, id)
 	if err != nil {
 		return nil, internalServiceError(err)
 	}
@@ -541,7 +580,7 @@ func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id stri
 
 	var saved map[string]any
 	if opts.enableOCC && hasExpected && !force {
-		updated, latest, err := rt.data.CompareAndSwapResource(ctx, id, expectedVer, next)
+		updated, latest, err := s.deps.data.CompareAndSwapResource(ctx, id, expectedVer, next)
 		if err != nil {
 			return nil, internalServiceError(err)
 		}
@@ -559,38 +598,122 @@ func (rt *Router) patchResource(ctx context.Context, cfg resourceConfig, id stri
 		saved = latest
 	} else {
 		next["configVersion"] = repo.NormalizeConfigVersion(current["configVersion"]) + 1
-		if err := rt.data.PutResource(ctx, next); err != nil {
+		if err := s.deps.data.PutResource(ctx, next); err != nil {
 			return nil, internalServiceError(err)
 		}
 		saved = next
 	}
 
 	if cfg.kind == kindSubscription && (urlChanged || contentChanged || opts.invalidateIDOnAnySubPatch) {
-		invalidateNodeCaches(ctx, rt.cache, rt.data, id)
+		invalidateNodeCaches(ctx, s.deps.cache, s.deps.data, id)
 	} else {
-		invalidateNodeCaches(ctx, rt.cache, rt.data)
+		invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
 	}
 
 	if opts.attachCacheMeta && cfg.kind == kindSubscription {
-		saved = attachProtectiveCacheMeta(ctx, rt.cache, []map[string]any{saved})[0]
+		saved = attachProtectiveCacheMeta(ctx, s.deps.cache, []map[string]any{saved})[0]
 	}
 	return saved, nil
 }
 
-func (rt *Router) deleteResource(ctx context.Context, cfg resourceConfig, id string, opts resourceMutationOpts) ([]map[string]any, *serviceError) {
-	current, _, err := rt.data.GetResourceByID(ctx, id)
+func (s *resourceService) deleteResource(ctx context.Context, cfg resourceConfig, id string, opts resourceMutationOpts) ([]map[string]any, *serviceError) {
+	current, _, err := s.deps.data.GetResourceByID(ctx, id)
 	if err != nil {
 		return nil, internalServiceError(err)
 	}
 	if current == nil || !matchesResourceKind(cfg, current) {
 		return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 	}
-	updatedProfiles, err := rt.data.DeleteResourcesAndPruneProfiles(ctx, []string{id}, cfg.kind == kindSubscription)
+	updatedProfiles, err := s.deps.data.DeleteResourcesAndPruneProfiles(ctx, []string{id}, cfg.kind == kindSubscription)
 	if err != nil && !opts.ignorePruneErr {
 		return nil, internalServiceError(err)
 	}
-	invalidateNodeCaches(ctx, rt.cache, rt.data)
+	s.syncBindings(ctx)
+	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
 	return updatedProfiles, nil
+}
+
+func (s *resourceService) batchImportResources(ctx context.Context, cfg resourceConfig, rawItems []any, opts resourceMutationOpts) ([]map[string]any, *serviceError) {
+	if len(rawItems) == 0 {
+		return nil, &serviceError{status: http.StatusBadRequest, message: "批量导入列表不能为空"}
+	}
+	peers, err := s.listPeersByKind(ctx, cfg)
+	if err != nil {
+		return nil, internalServiceError(err)
+	}
+	baseSort := 0
+	if len(peers) > 0 {
+		baseSort = minPeerSortIndex(peers) - len(rawItems)
+	}
+	now := nowISO()
+	created := make([]map[string]any, 0, len(rawItems))
+	for i, rawEl := range rawItems {
+		rawMap, ok := rawEl.(map[string]any)
+		if !ok {
+			return nil, &serviceError{status: http.StatusBadRequest, message: cfg.invalidURLMsg}
+		}
+		item, svcErr := buildNewResourceItemWithOpts(cfg, rawMap, baseSort+i, now, opts)
+		if svcErr != nil {
+			return nil, svcErr
+		}
+		created = append(created, item)
+	}
+	if err := s.deps.data.PutManyResources(ctx, created); err != nil {
+		return nil, internalServiceError(err)
+	}
+	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
+	return created, nil
+}
+
+func (s *resourceService) batchToggleResources(ctx context.Context, cfg resourceConfig, targetAll bool, idSet map[string]struct{}, enableVal bool) ([]map[string]any, *serviceError) {
+	peers, err := s.listPeersByKind(ctx, cfg)
+	if err != nil {
+		return nil, internalServiceError(err)
+	}
+	changed := toggleEnabledItems(peers, targetAll, idSet, enableVal, nowISO())
+	if err := s.deps.data.PutManyResources(ctx, changed); err != nil {
+		return nil, internalServiceError(err)
+	}
+	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
+	return changed, nil
+}
+
+func (s *resourceService) batchDeleteResources(ctx context.Context, cfg resourceConfig, targetAll bool, idSet map[string]struct{}) ([]string, []map[string]any, *serviceError) {
+	peers, err := s.listPeersByKind(ctx, cfg)
+	if err != nil {
+		return nil, nil, internalServiceError(err)
+	}
+	deletedIDs := make([]string, 0)
+	for _, p := range peers {
+		pid := trimmedStr(p, "id")
+		selected := targetAll
+		if !selected {
+			_, selected = idSet[pid]
+		}
+		if selected {
+			deletedIDs = append(deletedIDs, pid)
+		}
+	}
+	updatedProfiles, err := s.deps.data.DeleteResourcesAndPruneProfiles(ctx, deletedIDs, cfg.kind == kindSubscription)
+	if err != nil {
+		return nil, nil, internalServiceError(err)
+	}
+	s.syncBindings(ctx)
+	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
+	return deletedIDs, updatedProfiles, nil
+}
+
+func (s *resourceService) batchUpdateResourceTags(ctx context.Context, cfg resourceConfig, updatesRaw []any) ([]map[string]any, *serviceError) {
+	peers, err := s.listPeersByKind(ctx, cfg)
+	if err != nil {
+		return nil, internalServiceError(err)
+	}
+	updated := applyBatchTagUpdates(peers, updatesRaw, nowISO())
+	if err := s.deps.data.PutManyResources(ctx, updated); err != nil {
+		return nil, internalServiceError(err)
+	}
+	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
+	return updated, nil
 }
 
 type profileMutationOpts struct {
@@ -641,11 +764,11 @@ func rotateProfileLinkID(next, current map[string]any) {
 	next["linkId"] = newLink
 }
 
-func (rt *Router) validateExtProfileRefs(ctx context.Context, subIDs, nodeIDs []string) *serviceError {
+func (s *resourceService) validateExtProfileRefs(ctx context.Context, subIDs, nodeIDs []string) *serviceError {
 	if len(subIDs) == 0 && len(nodeIDs) == 0 {
 		return nil
 	}
-	allResources, err := rt.data.ListResources(ctx)
+	allResources, err := s.deps.data.ListResources(ctx)
 	if err != nil {
 		return internalServiceError(err)
 	}
@@ -671,7 +794,7 @@ func (rt *Router) validateExtProfileRefs(ctx context.Context, subIDs, nodeIDs []
 	return nil
 }
 
-func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts profileMutationOpts) (map[string]any, *serviceError) {
+func (s *resourceService) createProfile(ctx context.Context, body map[string]any, opts profileMutationOpts) (map[string]any, *serviceError) {
 	if trimmedStr(body, "name") == "" {
 		return nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
 	}
@@ -681,13 +804,13 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 		subIDs = dedupStringSlice(toStringSlice(body["subscriptionIds"]), true)
 		mnIDs = dedupStringSlice(toStringSlice(body["manualNodeIds"]), true)
 		if opts.validateRefs {
-			if svcErr := rt.validateExtProfileRefs(ctx, subIDs, mnIDs); svcErr != nil {
+			if svcErr := s.validateExtProfileRefs(ctx, subIDs, mnIDs); svcErr != nil {
 				return nil, svcErr
 			}
 		}
 	}
 
-	allProfiles, err := rt.data.ListProfiles(ctx)
+	allProfiles, err := s.deps.data.ListProfiles(ctx)
 	if err != nil {
 		return nil, internalServiceError(err)
 	}
@@ -767,7 +890,7 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 		return nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: msg}
 	}
 	if linkID := strings.TrimSpace(strVal(next, "linkId")); linkID != "" {
-		if exists, sErr := rt.data.ShareTokenExists(ctx, linkID, ""); sErr != nil {
+		if exists, sErr := s.deps.data.ShareTokenExists(ctx, linkID, ""); sErr != nil {
 			return nil, internalServiceError(sErr)
 		} else if exists {
 			errCode := "duplicate"
@@ -777,15 +900,15 @@ func (rt *Router) createProfile(ctx context.Context, body map[string]any, opts p
 			return nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: "该订阅链接标识已被分享链接占用"}
 		}
 	}
-	if err := rt.data.PutProfile(ctx, next); err != nil {
+	if err := s.deps.data.PutProfile(ctx, next); err != nil {
 		return nil, internalServiceError(err)
 	}
-	_, _ = rt.SyncMasterProfileBindings(ctx)
+	s.syncBindings(ctx)
 	return next, nil
 }
 
-func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]any, opts profileMutationOpts) (map[string]any, *shortLinkSyncSummary, *serviceError) {
-	current, found, err := rt.data.GetProfileByID(ctx, id)
+func (s *resourceService) patchProfile(ctx context.Context, id string, body map[string]any, opts profileMutationOpts) (map[string]any, *shortLinkSyncSummary, *serviceError) {
+	current, found, err := s.deps.data.GetProfileByID(ctx, id)
 	if err != nil {
 		return nil, nil, internalServiceError(err)
 	}
@@ -846,7 +969,7 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 			hasNodeUpdate = true
 		}
 		if opts.validateRefs && (hasSubUpdate || hasNodeUpdate) {
-			if svcErr := rt.validateExtProfileRefs(ctx, checkSubs, checkNodes); svcErr != nil {
+			if svcErr := s.validateExtProfileRefs(ctx, checkSubs, checkNodes); svcErr != nil {
 				return nil, nil, svcErr
 			}
 		}
@@ -894,7 +1017,7 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 		return nil, nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
 	}
 
-	allProfiles, err := rt.data.ListProfiles(ctx)
+	allProfiles, err := s.deps.data.ListProfiles(ctx)
 	if err != nil {
 		return nil, nil, internalServiceError(err)
 	}
@@ -906,7 +1029,7 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 		return nil, nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: msg}
 	}
 	if linkID := strings.TrimSpace(strVal(next, "linkId")); linkID != "" {
-		if exists, sErr := rt.data.ShareTokenExists(ctx, linkID, ""); sErr != nil {
+		if exists, sErr := s.deps.data.ShareTokenExists(ctx, linkID, ""); sErr != nil {
 			return nil, nil, internalServiceError(sErr)
 		} else if exists {
 			errCode := "duplicate"
@@ -921,7 +1044,7 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 
 	var saved map[string]any
 	if opts.enableOCC && hasExpected && !force {
-		updated, latest, err := rt.data.CompareAndSwapProfile(ctx, realID, expectedVer, next)
+		updated, latest, err := s.deps.data.CompareAndSwapProfile(ctx, realID, expectedVer, next)
 		if err != nil {
 			return nil, nil, internalServiceError(err)
 		}
@@ -939,20 +1062,33 @@ func (rt *Router) patchProfile(ctx context.Context, id string, body map[string]a
 		saved = latest
 	} else {
 		next["configVersion"] = repo.NormalizeConfigVersion(current["configVersion"]) + 1
-		if err := rt.data.PutProfile(ctx, next); err != nil {
+		if err := s.deps.data.PutProfile(ctx, next); err != nil {
 			return nil, nil, internalServiceError(err)
 		}
 		saved = next
 	}
 
-	_, _ = rt.SyncMasterProfileBindings(ctx)
-	invalidateNodeCaches(ctx, rt.cache, rt.data)
-	syncSummary := rt.syncSinkOnProfileUpdated(ctx, current, saved)
+	s.syncBindings(ctx)
+	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
+	syncSummary := s.syncProfileUpdated(ctx, current, saved)
 	return saved, syncSummary, nil
 }
 
-func (rt *Router) deleteProfile(ctx context.Context, id string, opts profileMutationOpts) (string, []map[string]any, *shortLinkSyncSummary, *serviceError) {
-	current, found, err := rt.data.GetProfileByID(ctx, id)
+func appendProfileDeleteTokens(tokens []string, p map[string]any) []string {
+	if p == nil {
+		return tokens
+	}
+	if pid := trimmedStr(p, "id"); pid != "" {
+		tokens = append(tokens, pid)
+	}
+	if lid := trimmedStr(p, "linkId"); lid != "" {
+		tokens = append(tokens, lid)
+	}
+	return tokens
+}
+
+func (s *resourceService) deleteProfile(ctx context.Context, id string, opts profileMutationOpts) (string, []map[string]any, *shortLinkSyncSummary, *serviceError) {
+	current, found, err := s.deps.data.GetProfileByID(ctx, id)
 	if err != nil {
 		return "", nil, nil, internalServiceError(err)
 	}
@@ -960,16 +1096,44 @@ func (rt *Router) deleteProfile(ctx context.Context, id string, opts profileMuta
 		return "", nil, nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 	}
 	realID := strVal(current, "id")
-	trackedLinks, _ := rt.data.ListProfileShortLinksByProfileIDs(ctx, []string{realID})
-	tokens := []string{realID}
-	updatedProfiles, err := rt.data.DeleteProfilesAndPruneSubRefs(ctx, []map[string]any{current}, tokens)
+	trackedLinks, _ := s.deps.data.ListProfileShortLinksByProfileIDs(ctx, []string{realID})
+	tokens := appendProfileDeleteTokens(nil, current)
+	updatedProfiles, err := s.deps.data.DeleteProfilesAndPruneSubRefs(ctx, []map[string]any{current}, tokens)
 	if err != nil && !opts.ignorePruneErr {
 		return "", nil, nil, internalServiceError(err)
 	}
-	_, _ = rt.SyncMasterProfileBindings(ctx)
-	invalidateNodeCaches(ctx, rt.cache, rt.data)
-	syncSummary := rt.syncSinkOnProfilesDeleted(ctx, []map[string]any{current}, trackedLinks)
+	s.syncBindings(ctx)
+	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
+	syncSummary := s.syncProfilesDeleted(ctx, []map[string]any{current}, trackedLinks)
 	return realID, updatedProfiles, syncSummary, nil
+}
+
+func (s *resourceService) batchDeleteProfiles(ctx context.Context, targetAll bool, idSet map[string]struct{}) ([]string, []map[string]any, *shortLinkSyncSummary, *serviceError) {
+	all, err := s.deps.data.ListProfiles(ctx)
+	if err != nil {
+		return nil, nil, nil, internalServiceError(err)
+	}
+	toDelete := make([]map[string]any, 0)
+	deletedIDs := make([]string, 0)
+	pruneTokens := make([]string, 0)
+	for _, p := range all {
+		pid := trimmedStr(p, "id")
+		_, selected := idSet[pid]
+		if targetAll || selected {
+			toDelete = append(toDelete, p)
+			deletedIDs = append(deletedIDs, pid)
+			pruneTokens = appendProfileDeleteTokens(pruneTokens, p)
+		}
+	}
+	trackedLinks, _ := s.deps.data.ListProfileShortLinksByProfileIDs(ctx, deletedIDs)
+	updatedProfiles, err := s.deps.data.DeleteProfilesAndPruneSubRefs(ctx, toDelete, pruneTokens)
+	if err != nil {
+		return nil, nil, nil, internalServiceError(err)
+	}
+	s.syncBindings(ctx)
+	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
+	syncSummary := s.syncProfilesDeleted(ctx, toDelete, trackedLinks)
+	return deletedIDs, updatedProfiles, syncSummary, nil
 }
 
 // =========================================================================

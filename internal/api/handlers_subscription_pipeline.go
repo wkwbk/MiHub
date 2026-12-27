@@ -112,15 +112,7 @@ func resolveRequestIdentity(share *repo.ProfileShare) subscriptionRequestIdentit
 }
 
 func (rt *Router) isRequestMemberInactive(identity subscriptionRequestIdentity) bool {
-	if !identity.IsMemberShare || rt == nil || rt.master == nil {
-		return false
-	}
-	u, ok := rt.master.GetUserSnapshot(identity.MemberID)
-	if !ok {
-		return true
-	}
-	inactive, _ := isBoundAgentUserInactive(u, time.Now().UnixMilli())
-	return inactive
+	return rt.subSvc.isRequestMemberInactive(identity)
 }
 
 func profileUsesSelfHostedSource(p map[string]any) (protocol.ProfileSelfHostedSource, bool) {
@@ -139,15 +131,7 @@ func profileUsesSelfHostedSource(p map[string]any) (protocol.ProfileSelfHostedSo
 }
 
 func (rt *Router) newOperatorContext(ctx context.Context, subName string) *core.OperatorContext {
-	opCtx := &core.OperatorContext{
-		SubName: subName,
-	}
-	if rt != nil && rt.probe != nil {
-		opCtx.ResolveDomains = func(domains []string, provider string, ipType string) map[string]string {
-			return rt.probe.ResolveDomainsBatch(ctx, domains, provider, ipType)
-		}
-	}
-	return opCtx
+	return rt.subSvc.newOperatorContext(ctx, subName)
 }
 
 func (rt *Router) collectAndBuildSubscription(
@@ -174,7 +158,7 @@ type subItemOverride struct {
 }
 
 type subscriptionPipelineBuilder struct {
-	rt           *Router
+	svc          *subscriptionService
 	ctx          context.Context
 	profile      map[string]any
 	settingsMain map[string]any
@@ -209,7 +193,7 @@ type subscriptionPipelineBuilder struct {
 }
 
 func newSubscriptionPipelineBuilder(
-	rt *Router,
+	svc *subscriptionService,
 	ctx context.Context,
 	profile map[string]any,
 	settingsMain map[string]any,
@@ -218,7 +202,7 @@ func newSubscriptionPipelineBuilder(
 	identity subscriptionRequestIdentity,
 ) *subscriptionPipelineBuilder {
 	return &subscriptionPipelineBuilder{
-		rt:                rt,
+		svc:               svc,
 		ctx:               ctx,
 		profile:           profile,
 		settingsMain:      settingsMain,
@@ -263,8 +247,8 @@ func (b *subscriptionPipelineBuilder) mergeAgentUserInfo(u protocol.UserSpec) {
 
 func (b *subscriptionPipelineBuilder) checkInactiveOrExpired(nowMs int64) (builtSubscriptionPipeline, bool) {
 	// Enforce user UserInfo isolation & full-subscription block when a concrete user is inactive.
-	if b.identity.IsMemberShare && b.rt.master != nil {
-		u, uFound := b.rt.master.GetUserSnapshot(b.identity.MemberID)
+	if b.identity.IsMemberShare && b.svc.deps.master != nil {
+		u, uFound := b.svc.deps.master.GetUserSnapshot(b.identity.MemberID)
 		if uFound {
 			if u.TotalGB > 0 || u.ExpiryTime > 0 {
 				b.isolateMemberUserInfo = true
@@ -323,7 +307,7 @@ func (b *subscriptionPipelineBuilder) checkInactiveOrExpired(nowMs int64) (built
 }
 
 func (b *subscriptionPipelineBuilder) loadCatalogAndCollectRemoteSubs() {
-	if catalog, err := b.rt.data.GetSubscriptionCatalog(b.ctx); err == nil && catalog != nil {
+	if catalog, err := b.svc.deps.data.GetSubscriptionCatalog(b.ctx); err == nil && catalog != nil {
 		b.allResources = catalog.Resources
 		b.resourceMap = catalog.ResourceByID
 		b.profMap = catalog.ProfileByID
@@ -419,8 +403,8 @@ func (b *subscriptionPipelineBuilder) fetchUpstreamSubs() {
 			cacheTTL = d
 		}
 	}
-	policy := b.rt.getOutboundPolicy()
-	b.fetchResults = subscription.FetchSubscriptionsConcurrent(b.ctx, b.rt.cache, b.rt.data, b.remoteSubs, subscription.FetchSubscriptionOptions{
+	policy := b.svc.getOutboundPolicy()
+	b.fetchResults = b.svc.fetcher.FetchConcurrent(b.ctx, b.svc.deps.cache, b.svc.deps.data, b.remoteSubs, subscription.FetchSubscriptionOptions{
 		CacheTTL:           cacheTTL,
 		InsecureSkipVerify: toBoolFlag(b.settingsMain["skipCertVerify"]),
 		ForceRefresh:       b.forceRefresh,
@@ -525,7 +509,7 @@ func (b *subscriptionPipelineBuilder) processSubNodes(sub map[string]any, ownerP
 		opsRaw = ov.Operators
 	}
 	if !b.skipTransform {
-		subNodes = applyOperatorsIR(subNodes, opsRaw, b.rt.newOperatorContext(b.ctx, subName))
+		subNodes = applyOperatorsIR(subNodes, opsRaw, b.svc.newOperatorContext(b.ctx, subName))
 	}
 
 	// 3. Per-sub exclude / include (respecting profile item overrides)
@@ -622,9 +606,9 @@ func (b *subscriptionPipelineBuilder) assembleProfileNodes() []*core.NodeIR {
 
 		// Source 1: dynamic self-hosted source evaluated with request identity (anonymous emits clientless only).
 		shSrc, hasSelfHosted := profileUsesSelfHostedSource(p)
-		if hasSelfHosted && b.rt.master != nil {
+		if hasSelfHosted && b.svc.deps.master != nil {
 			b.sawSelfHostedSource = true
-			shRes, shErr := b.rt.master.ResolveProfileNodesForMember(b.ctx, shSrc, b.identity.MemberID)
+			shRes, shErr := b.svc.deps.master.ResolveProfileNodesForMember(b.ctx, shSrc, b.identity.MemberID)
 			if shErr == nil {
 				b.skippedAuthSelfHosted += shRes.SkippedAuthRequired
 				if !shRes.MemberInactive {
@@ -713,7 +697,7 @@ func (b *subscriptionPipelineBuilder) assembleProfileNodes() []*core.NodeIR {
 		if isChild && len(scopeNodes) > 0 {
 			scopeNodes = core.DedupNodeIRs(scopeNodes)
 			if !b.skipTransform {
-				scopeNodes = applyOperatorsIR(scopeNodes, p["operators"], b.rt.newOperatorContext(b.ctx, ""))
+				scopeNodes = applyOperatorsIR(scopeNodes, p["operators"], b.svc.newOperatorContext(b.ctx, ""))
 			}
 			if excl := trimmedStr(p, "exclude"); excl != "" {
 				scopeNodes = core.ApplyFilterRulesIR(scopeNodes, excl)
@@ -741,7 +725,7 @@ func (b *subscriptionPipelineBuilder) finalizeNodes(combinedIRs []*core.NodeIR) 
 		if !hasNonEmptyOperators(opsRaw) {
 			opsRaw = b.settingsMain["defaultOperators"]
 		}
-		combinedIRs = applyOperatorsIR(combinedIRs, opsRaw, b.rt.newOperatorContext(b.ctx, ""))
+		combinedIRs = applyOperatorsIR(combinedIRs, opsRaw, b.svc.newOperatorContext(b.ctx, ""))
 		if renameOp := parseRenameQueryToOperator(b.searchParams["rename"]); renameOp != nil {
 			combinedIRs = core.RunOperatorChainIR(combinedIRs, []core.OperatorRule{*renameOp}, &core.OperatorContext{})
 		}
@@ -852,18 +836,5 @@ func (rt *Router) collectAndBuildSubscriptionWithIdentity(
 	forceRefresh bool,
 	identity subscriptionRequestIdentity,
 ) builtSubscriptionPipeline {
-	b := newSubscriptionPipelineBuilder(rt, ctx, profile, settingsMain, searchParams, forceRefresh, identity)
-	if res, blocked := b.checkInactiveOrExpired(time.Now().UnixMilli()); blocked {
-		return res
-	}
-	b.loadCatalogAndCollectRemoteSubs()
-	b.fetchUpstreamSubs()
-
-	var combinedIRs []*core.NodeIR
-	if b.profile == nil {
-		combinedIRs = b.assembleGlobalNodes()
-	} else {
-		combinedIRs = b.assembleProfileNodes()
-	}
-	return b.finalizeNodes(combinedIRs)
+	return rt.subSvc.collectAndBuild(ctx, profile, settingsMain, searchParams, forceRefresh, identity)
 }

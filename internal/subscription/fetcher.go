@@ -650,48 +650,71 @@ type cachedSubNodesPayload struct {
 	FilterFingerprint string           `json:"filterFingerprint,omitempty"`
 }
 
-var (
-	subFetchGroup netutil.Singleflight[FetchSubscriptionResult]
-	swrSem        = make(chan struct{}, defaultSWRConcurrency)
-	swrWG         sync.WaitGroup
-	swrMu         sync.Mutex
-	swrParentCtx  context.Context
-	swrCancel     context.CancelFunc
-)
-
-func getSWRParentContext() context.Context {
-	swrMu.Lock()
-	defer swrMu.Unlock()
-	if swrParentCtx == nil {
-		swrParentCtx, swrCancel = context.WithCancel(context.Background())
-	}
-	return swrParentCtx
+// Fetcher manages instance-scoped singleflight deduplication and bounded SWR background refreshes
+// so independent server or test instances never share cancellation or in-flight groups.
+type Fetcher struct {
+	subFetchGroup      netutil.Singleflight[FetchSubscriptionResult]
+	templateFetchGroup netutil.Singleflight[RemoteTemplateResult]
+	swrSem             chan struct{}
+	swrWG              sync.WaitGroup
+	swrMu              sync.Mutex
+	swrParentCtx       context.Context
+	swrCancel          context.CancelFunc
 }
 
-// DrainBackgroundRefreshes waits for in-flight SWR background refreshes until all finish or ctx expires,
-// cancelling any remaining background refreshes when ctx is done so shutdown cannot leak hung fetches.
-func DrainBackgroundRefreshes(ctx context.Context) {
+// NewFetcher constructs an isolated subscription Fetcher with the given SWR concurrency limit.
+func NewFetcher(swrConcurrency int) *Fetcher {
+	if swrConcurrency <= 0 {
+		swrConcurrency = defaultSWRConcurrency
+	}
+	return &Fetcher{
+		swrSem: make(chan struct{}, swrConcurrency),
+	}
+}
+
+var defaultFetcher = NewFetcher(defaultSWRConcurrency)
+
+func (f *Fetcher) getSWRParentContext() context.Context {
+	f.swrMu.Lock()
+	defer f.swrMu.Unlock()
+	if f.swrParentCtx == nil {
+		f.swrParentCtx, f.swrCancel = context.WithCancel(context.Background())
+	}
+	return f.swrParentCtx
+}
+
+// DrainBackgroundRefreshes waits for in-flight SWR background refreshes on f until all finish or ctx expires,
+// cancelling only f's remaining background refreshes when ctx is done.
+func (f *Fetcher) DrainBackgroundRefreshes(ctx context.Context) {
+	if f == nil {
+		return
+	}
 	if ctx == nil {
-		swrWG.Wait()
+		f.swrWG.Wait()
 		return
 	}
 	done := make(chan struct{})
 	go func() {
-		swrWG.Wait()
+		f.swrWG.Wait()
 		close(done)
 	}()
 	select {
 	case <-done:
 	case <-ctx.Done():
-		swrMu.Lock()
-		cancel := swrCancel
-		swrParentCtx = nil
-		swrCancel = nil
-		swrMu.Unlock()
+		f.swrMu.Lock()
+		cancel := f.swrCancel
+		f.swrParentCtx = nil
+		f.swrCancel = nil
+		f.swrMu.Unlock()
 		if cancel != nil {
 			cancel()
 		}
 	}
+}
+
+// DrainBackgroundRefreshes waits for in-flight SWR background refreshes on the default fetcher until all finish or ctx expires.
+func DrainBackgroundRefreshes(ctx context.Context) {
+	defaultFetcher.DrainBackgroundRefreshes(ctx)
 }
 
 func computeFilterFingerprint(sub map[string]any) string {
@@ -823,7 +846,7 @@ func cloneFetchResult(res FetchSubscriptionResult) FetchSubscriptionResult {
 	return res
 }
 
-func scheduleSWRRefresh(
+func (f *Fetcher) scheduleSWRRefresh(
 	cacheRepo *repo.CacheRepo,
 	dataRepo *repo.DataRepo,
 	sub map[string]any,
@@ -834,24 +857,24 @@ func scheduleSWRRefresh(
 	curFingerprint string,
 	cached *cachedSubNodesPayload,
 ) {
-	if id == "" || cacheRepo == nil {
+	if f == nil || id == "" || cacheRepo == nil {
 		return
 	}
 	select {
-	case swrSem <- struct{}{}:
+	case f.swrSem <- struct{}{}:
 	default:
 		return
 	}
 	subCopy := maps.Clone(sub)
-	parentCtx := getSWRParentContext()
+	parentCtx := f.getSWRParentContext()
 	sfKey := fmt.Sprintf("%p:%s", cacheRepo, cacheKey)
-	swrWG.Add(1)
+	f.swrWG.Add(1)
 	go func() {
-		defer swrWG.Done()
-		defer func() { <-swrSem }()
+		defer f.swrWG.Done()
+		defer func() { <-f.swrSem }()
 		bgCtx, cancel := context.WithTimeout(parentCtx, 20*time.Second)
 		defer cancel()
-		_, _, _ = subFetchGroup.Do(bgCtx, sfKey, 20*time.Second, func(leaderCtx context.Context) (FetchSubscriptionResult, error) {
+		_, _, _ = f.subFetchGroup.Do(bgCtx, sfKey, 20*time.Second, func(leaderCtx context.Context) (FetchSubscriptionResult, error) {
 			fetchCtx, fetchCancel := context.WithCancel(leaderCtx)
 			stopWatch := context.AfterFunc(parentCtx, fetchCancel)
 			defer func() {
@@ -863,14 +886,17 @@ func scheduleSWRRefresh(
 	}()
 }
 
-// ResolveSubscriptionWithCache implements RFC 5861 SWR + L1 parsed cache + protective node caching.
-func ResolveSubscriptionWithCache(
+// ResolveWithCache implements RFC 5861 SWR + L1 parsed cache + protective node caching on f.
+func (f *Fetcher) ResolveWithCache(
 	ctx context.Context,
 	cacheRepo *repo.CacheRepo,
 	dataRepo *repo.DataRepo,
 	sub map[string]any,
 	opts FetchSubscriptionOptions,
 ) FetchSubscriptionResult {
+	if f == nil {
+		f = defaultFetcher
+	}
 	id, _ := sub["id"].(string)
 	enableNodeCache, _ := sub["enableNodeCache"].(bool)
 	cacheKey := repo.BuildSubscriptionNodeCacheKey(id)
@@ -894,14 +920,14 @@ func ResolveSubscriptionWithCache(
 			return cachedResultFromPayload(id, sub, cached, false)
 		}
 		if !opts.DisableSWR && staleTTL > cacheTTL && ageMs < staleTTL.Milliseconds() {
-			scheduleSWRRefresh(cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint, cached)
+			f.scheduleSWRRefresh(cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint, cached)
 			return cachedResultFromPayload(id, sub, cached, true)
 		}
 	}
 
 	if !opts.ForceRefresh && id != "" {
 		sfKey := fmt.Sprintf("%p:%s", cacheRepo, cacheKey)
-		res, _, err := subFetchGroup.Do(ctx, sfKey, 30*time.Second, func(leaderCtx context.Context) (FetchSubscriptionResult, error) {
+		res, _, err := f.subFetchGroup.Do(ctx, sfKey, 30*time.Second, func(leaderCtx context.Context) (FetchSubscriptionResult, error) {
 			return fetchAndPersistSubscription(leaderCtx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint, cached), nil
 		})
 		if err != nil {
@@ -910,6 +936,17 @@ func ResolveSubscriptionWithCache(
 		return cloneFetchResult(res)
 	}
 	return fetchAndPersistSubscription(ctx, cacheRepo, dataRepo, sub, opts, id, enableNodeCache, cacheKey, curFingerprint, cached)
+}
+
+// ResolveSubscriptionWithCache implements RFC 5861 SWR + L1 parsed cache + protective node caching using the default fetcher.
+func ResolveSubscriptionWithCache(
+	ctx context.Context,
+	cacheRepo *repo.CacheRepo,
+	dataRepo *repo.DataRepo,
+	sub map[string]any,
+	opts FetchSubscriptionOptions,
+) FetchSubscriptionResult {
+	return defaultFetcher.ResolveWithCache(ctx, cacheRepo, dataRepo, sub, opts)
 }
 
 func resolveLocalSubscription(
@@ -1049,14 +1086,17 @@ func fetchAndPersistSubscription(
 	return res
 }
 
-// FetchSubscriptionsConcurrent fetches multiple subscriptions with bounded concurrency (default 6).
-func FetchSubscriptionsConcurrent(
+// FetchConcurrent fetches multiple subscriptions with bounded concurrency (default 6) using f.
+func (f *Fetcher) FetchConcurrent(
 	ctx context.Context,
 	cacheRepo *repo.CacheRepo,
 	dataRepo *repo.DataRepo,
 	subs []map[string]any,
 	opts FetchSubscriptionOptions,
 ) []FetchSubscriptionResult {
+	if f == nil {
+		f = defaultFetcher
+	}
 	results := make([]FetchSubscriptionResult, len(subs))
 	if len(subs) == 0 {
 		return results
@@ -1085,9 +1125,20 @@ func FetchSubscriptionsConcurrent(
 				return
 			}
 			defer func() { <-sem }()
-			results[idx] = ResolveSubscriptionWithCache(ctx, cacheRepo, dataRepo, s, opts)
+			results[idx] = f.ResolveWithCache(ctx, cacheRepo, dataRepo, s, opts)
 		}(i, sub)
 	}
 	wg.Wait()
 	return results
+}
+
+// FetchSubscriptionsConcurrent fetches multiple subscriptions with bounded concurrency (default 6) using the default fetcher.
+func FetchSubscriptionsConcurrent(
+	ctx context.Context,
+	cacheRepo *repo.CacheRepo,
+	dataRepo *repo.DataRepo,
+	subs []map[string]any,
+	opts FetchSubscriptionOptions,
+) []FetchSubscriptionResult {
+	return defaultFetcher.FetchConcurrent(ctx, cacheRepo, dataRepo, subs, opts)
 }

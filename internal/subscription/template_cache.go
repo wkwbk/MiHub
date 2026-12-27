@@ -35,21 +35,32 @@ type RemoteTemplateResult struct {
 	Warning     string
 }
 
-var templateFetchGroup netutil.Singleflight[RemoteTemplateResult]
-
 func buildTemplateCacheKey(rawURL string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(rawURL)))
 	return "transform_template_" + hex.EncodeToString(sum[:16])
 }
 
 // FetchRemoteTemplateWithCache fetches a remote INI/YAML template with SSRF protection,
-// conditional ETag/Last-Modified revalidation, and 24-hour stale fallback.
+// conditional ETag/Last-Modified revalidation, and 24-hour stale fallback using the default fetcher.
 func FetchRemoteTemplateWithCache(
 	ctx context.Context,
 	cacheRepo *repo.CacheRepo,
 	rawURL string,
 	policy netutil.OutboundPolicy,
 ) (RemoteTemplateResult, error) {
+	return defaultFetcher.FetchRemoteTemplateWithCache(ctx, cacheRepo, rawURL, policy)
+}
+
+// FetchRemoteTemplateWithCache fetches a remote INI/YAML template scoped to f's singleflight group.
+func (f *Fetcher) FetchRemoteTemplateWithCache(
+	ctx context.Context,
+	cacheRepo *repo.CacheRepo,
+	rawURL string,
+	policy netutil.OutboundPolicy,
+) (RemoteTemplateResult, error) {
+	if f == nil {
+		f = defaultFetcher
+	}
 	trimmedURL := strings.TrimSpace(rawURL)
 	if trimmedURL == "" {
 		return RemoteTemplateResult{}, fmt.Errorf("empty template URL")
@@ -86,7 +97,7 @@ func FetchRemoteTemplateWithCache(
 	}
 
 	sfKey := fmt.Sprintf("%p:%s", cacheRepo, cacheKey)
-	res, _, err := templateFetchGroup.Do(ctx, sfKey, 15*time.Second, func(leaderCtx context.Context) (RemoteTemplateResult, error) {
+	res, _, err := f.templateFetchGroup.Do(ctx, sfKey, 15*time.Second, func(leaderCtx context.Context) (RemoteTemplateResult, error) {
 		return fetchRemoteTemplateUpstream(leaderCtx, cacheRepo, trimmedURL, cacheKey, nowMs, cached, policy)
 	})
 	if err != nil {

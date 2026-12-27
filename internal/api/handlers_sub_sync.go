@@ -87,7 +87,7 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 	if existingSub != nil && shouldPersist {
 		fetchOpts.ForceRefresh = true
 		fetchOpts.PersistRuntime = true
-		res = subscription.ResolveSubscriptionWithCache(r.Context(), rt.cache, rt.data, subItem, fetchOpts)
+		res = rt.subSvc.resolveSubscriptionWithCache(r.Context(), subItem, fetchOpts)
 	} else {
 		res = subscription.FetchSubscription(r.Context(), subItem, fetchOpts)
 	}
@@ -380,7 +380,7 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 	}
 
 	policy := rt.getOutboundPolicy()
-	res := subscription.ResolveSubscriptionWithCache(r.Context(), rt.cache, rt.data, sub, subscription.FetchSubscriptionOptions{
+	res := rt.subSvc.resolveSubscriptionWithCache(r.Context(), sub, subscription.FetchSubscriptionOptions{
 		UserAgent:          ua,
 		InsecureSkipVerify: toBoolFlag(settingsMain["skipCertVerify"]) || toBoolFlag(body["skipCertVerify"]),
 		PersistRuntime:     subID != "",

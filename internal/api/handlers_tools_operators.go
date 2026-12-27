@@ -62,7 +62,7 @@ func (rt *Router) handleOperatorsPreview(w http.ResponseWriter, r *http.Request)
 		}
 		subName = trimmedStr(sub, "name")
 		policy := rt.getOutboundPolicy()
-		fetchRes := subscription.ResolveSubscriptionWithCache(r.Context(), rt.cache, rt.data, sub, subscription.FetchSubscriptionOptions{
+		fetchRes := rt.subSvc.resolveSubscriptionWithCache(r.Context(), sub, subscription.FetchSubscriptionOptions{
 			CacheTTL:           subscription.ShortCacheTTL,
 			InsecureSkipVerify: toBoolFlag(settingsMain["skipCertVerify"]),
 			ForceRefresh:       false,

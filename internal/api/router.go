@@ -78,7 +78,6 @@ type routerLimiters struct {
 type routerFlights struct {
 	preview   netutil.Singleflight[map[string]any]
 	release   netutil.Singleflight[releaseFetchResult]
-	render    netutil.Singleflight[renderedSubEntry]
 	cnCloudIP netutil.Singleflight[bool]
 }
 
@@ -108,6 +107,8 @@ type Router struct {
 	limiters              routerLimiters
 	flights               routerFlights
 	probe                 *probeService
+	resources             *resourceService
+	subSvc                *subscriptionService
 	notifier              *telegram.NotificationDispatcher
 	telegram              *telegram.Service
 	bus                   *events.Bus
@@ -138,11 +139,20 @@ func (rt *Router) Shutdown(ctx context.Context) {
 	if rt.telemetry != nil {
 		rt.telemetry.Stop(ctx)
 	}
+	rt.subSvc.Shutdown(ctx)
 	subscription.DrainBackgroundRefreshes(ctx)
 	rt.FlushAnalytics(ctx)
 	if rt.analyticsBuf != nil {
 		rt.analyticsBuf.Stop(ctx)
 	}
+}
+
+// DrainSubscriptionRefreshes waits for in-flight SWR subscription refreshes on this router.
+func (rt *Router) DrainSubscriptionRefreshes(ctx context.Context) {
+	if rt == nil || rt.subSvc == nil {
+		return
+	}
+	rt.subSvc.Shutdown(ctx)
 }
 
 // WaitTelegramWebhooks waits until active asynchronous Telegram webhook tasks finish or ctx expires.
@@ -261,6 +271,23 @@ func NewRouter(opts RouterOptions) *Router {
 		telemetry:      newTelemetryFlusher(opts.Data),
 		streamStopCh:   make(chan struct{}),
 	}
+	rt.resources = newResourceService(resourceServiceDeps{
+		data:             opts.Data,
+		cache:            opts.Cache,
+		settings:         opts.Settings,
+		master:           opts.Master,
+		syncProfileUpd:   rt.syncSinkOnProfileUpdated,
+		syncProfilesDel:  rt.syncSinkOnProfilesDeleted,
+		syncAuthBindings: rt.SyncMasterProfileBindings,
+	})
+	rt.subSvc = newSubscriptionService(subscriptionServiceDeps{
+		data:           opts.Data,
+		cache:          opts.Cache,
+		settings:       opts.Settings,
+		master:         opts.Master,
+		probe:          rt.probe,
+		outboundPolicy: rt.getOutboundPolicy,
+	})
 	rt.registerEventSubscribers()
 	rt.telegram = telegram.NewService(telegram.Deps{
 		Settings:                opts.Settings,

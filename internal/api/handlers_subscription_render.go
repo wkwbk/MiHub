@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -127,114 +126,6 @@ func buildSubCacheUAVariant(targetFormat, ua string, searchParams map[string]str
 	)
 }
 
-func (rt *Router) buildGeneratorOptions(
-	ctx context.Context,
-	profile map[string]any,
-	settingsMain map[string]any,
-	targetFormat string,
-	ua string,
-	searchParams map[string]string,
-	subName string,
-	plan subscription.TransformPlan,
-	multiSocks *subscription.MultiSocksConfig,
-	pipeline builtSubscriptionPipeline,
-	tplSrc subscription.TemplateSourceDescriptor,
-	tplText string,
-	isChinaClient bool,
-	intervalSec int,
-) subscription.BuiltinGeneratorOptions {
-	enableUdp := plan.Flags.EnableUdp
-	skipCert := plan.Flags.SkipCertVerify
-	addEmoji := plan.Flags.EnableFlagEmoji
-	enableTfo := plan.Flags.EnableTfo
-
-	dnsMode := strings.TrimSpace(searchParams["dns-mode"])
-	if dnsMode == "" {
-		dnsMode = trimmedStr(settingsMain, "dnsMode")
-	}
-	if dnsMode == "" {
-		dnsMode = "clean"
-	}
-
-	isMeta := subscription.IsMetaCore(ua, searchParams) || (multiSocks != nil && multiSocks.Enabled)
-	preferMrs := isMeta
-	if rawMrs, exists := settingsMain["preferMrsRules"]; exists {
-		preferMrs = toBoolFlag(rawMrs)
-	}
-	if profile != nil {
-		if b, ok := profile["preferMrsRules"].(bool); ok {
-			preferMrs = b
-		}
-	}
-	injectSmart := plan.Mode != "template"
-
-	return subscription.BuiltinGeneratorOptions{
-		InjectSmartGroups:  &injectSmart,
-		SmartPreset:        plan.SmartPreset,
-		EnableRelay:        plan.EnableRelay,
-		CustomVisualRules:  plan.CustomVisualRules,
-		AdvancedBaseConfig: plan.AdvancedBaseConfig,
-		UserAgent:          ua,
-		HiddifyCompatible:  subscription.IsHiddifyAgent(ua),
-		SearchParams:       searchParams,
-		IsMeta:             &isMeta,
-		CustomDnsOverride:  strVal(settingsMain, "customDnsOverride"),
-		DnsMode:            dnsMode,
-		Interval:           intervalSec,
-		FileName:           subName,
-		IsChinaClient:      isChinaClient,
-		RegionOverrides:    resolveRegionOverrides(profile, settingsMain),
-		MultiSocks:         multiSocks,
-		PreferMrsRules:     &preferMrs,
-		AddFlagEmoji:       &addEmoji,
-		EnableUdp:          &enableUdp,
-		EnableTfo:          &enableTfo,
-		SkipCertVerify:     &skipCert,
-		ProxyProviders:     pipeline.ClashProxyProviders,
-	}
-}
-
-func (rt *Router) resolveTemplateSource(ctx context.Context, plan subscription.TransformPlan, profile, settingsMain map[string]any) (subscription.TemplateSourceDescriptor, string, map[string]string) {
-	headers := make(map[string]string)
-	if plan.Mode != "template" {
-		return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers
-	}
-	desc := plan.TemplateSource
-	switch desc.Kind {
-	case "", "none":
-		return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers
-	case "custom":
-		if rt.settings != nil {
-			var list []map[string]any
-			if found, err := rt.settings.GetJSON(ctx, repo.SettingsKeyRuleTemplates, &list); err == nil && found {
-				for _, item := range list {
-					if trimmedStr(item, "id") == desc.Value || trimmedStr(item, "name") == desc.Value {
-						return subscription.TemplateSourceDescriptor{Kind: "custom", Value: desc.Value}, strVal(item, "content"), headers
-					}
-				}
-			}
-		}
-		headers["X-MiHub-Template-Warning"] = "custom template not found: " + desc.Value
-		return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers
-	case "remote":
-		policy := rt.getOutboundPolicy()
-		res, err := subscription.FetchRemoteTemplateWithCache(ctx, rt.cache, desc.Value, policy)
-		if err != nil {
-			headers["X-MiHub-Template-Warning"] = err.Error()
-			return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers
-		}
-		if res.CacheStatus != "" {
-			headers["X-MiHub-Template-Cache"] = res.CacheStatus
-		}
-		if res.Warning != "" {
-			headers["X-MiHub-Template-Warning"] = res.Warning
-		}
-		return desc, res.Content, headers
-	default:
-		return subscription.TemplateSourceDescriptor{Kind: "none"}, "", headers
-	}
-}
-
 func resolveSubscriptionDisplayName(settingsMain, profile map[string]any, share *repo.ProfileShare) string {
 	subName := trimmedStr(settingsMain, "fileName")
 	if subName == "" {
@@ -289,36 +180,10 @@ func (rt *Router) renderPreparedSubscriptionOutput(
 	managedConfigURL string,
 	userInfoHdr string,
 ) (subscription.RenderOutputResult, map[string]string) {
-	isChinaClient := resolveIsChinaClient(r, searchParams)
-	tplSrc, tplText, tplHeaders := rt.resolveTemplateSource(r.Context(), plan, profile, settingsMain)
-	bOpts := rt.buildGeneratorOptions(r.Context(), profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, tplSrc, tplText, isChinaClient, intervalSec)
-
-	combinedList := strings.Join(pipeline.Nodes, "\n")
-
-	rendered := subscription.RenderOutput(subscription.RenderOutputOptions{
-		TargetFormat:     targetFormat,
-		CombinedNodeList: combinedList,
-		SubName:          subName,
-		Config:           settingsMain,
-		BuiltinOptions:   bOpts,
-		TemplateSource:   tplSrc,
-		TemplateText:     tplText,
-		ManagedConfigUrl: managedConfigURL,
-		UserInfoHeader:   userInfoHdr,
-		NodeIRs:          pipeline.NodeIRs,
-	})
-
-	listRequested := plan.List
-	if b, ok := parseOptionalBoolStr(searchParams["list"]); ok {
-		listRequested = b
-	}
-	if listRequested && !isRawNodeTarget(targetFormat) {
-		if extracted := subscription.ExtractProxySectionFromBuiltin(rendered.Content, targetFormat); extracted != "" {
-			rendered.Content = extracted
-			rendered.ContentType = "text/plain; charset=utf-8"
-		}
-	}
-	return rendered, tplHeaders
+	return rt.subSvc.renderPreparedOutput(
+		r, profile, settingsMain, targetFormat, ua, searchParams,
+		subName, plan, multiSocks, pipeline, intervalSec, managedConfigURL, userInfoHdr,
+	)
 }
 
 func (rt *Router) writePortalHTML(
@@ -396,7 +261,10 @@ func (rt *Router) writePortalHTML(
 		"bindings":       []any{},
 	}
 	if multiSocksCfg != nil && multiSocksCfg.Enabled && !pipeline.IsExpired {
-		irs := core.ParseURLsToNodeIRs(pipeline.Nodes, core.BatchParseOptions{})
+		irs := pipeline.NodeIRs
+		if len(irs) == 0 && len(pipeline.Nodes) > 0 {
+			irs = core.ParseURLsToNodeIRs(pipeline.Nodes, core.BatchParseOptions{})
+		}
 		bindings := subscription.BuildMultiSocksBindings(irs, multiSocksCfg)
 		bMaps := make([]map[string]any, 0, len(bindings))
 		for _, b := range bindings {

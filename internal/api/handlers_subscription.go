@@ -787,7 +787,16 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			topoRev = rt.master.TopologyRevision()
 		}
 		epochTag := fmt.Sprintf("%d_%d_%d_%d", settingsGen, catalogGen, runtimeEpoch, topoRev)
-		return fmt.Sprintf("%s%s:%s:%s:cn%d:%s:e%s:m%s", repo.RuntimePrefixSubResp, cacheScopeID, targetFormat, uaVariant, cnFlag, hex.EncodeToString(reqFP[:8]), epochTag, memberTag)
+		shareTag := "none"
+		if share != nil {
+			dnSum := sha256.Sum256([]byte(share.DisplayName))
+			var expVal int64
+			if share.ExpiresAt != nil {
+				expVal = *share.ExpiresAt
+			}
+			shareTag = fmt.Sprintf("%d_%t_%d_%s_%s", share.UpdatedAt, share.HideTrafficInfo, expVal, share.LockedTarget, hex.EncodeToString(dnSum[:4]))
+		}
+		return fmt.Sprintf("%s%s:%s:%s:cn%d:%s:e%s:m%s:s%s", repo.RuntimePrefixSubResp, cacheScopeID, targetFormat, uaVariant, cnFlag, hex.EncodeToString(reqFP[:8]), epochTag, memberTag, shareTag)
 	}
 	renderCacheKey := buildRenderCacheKey()
 
@@ -896,7 +905,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	if forceRefresh {
 		flightKey = renderCacheKey + ":refresh"
 	}
-	entry, _, buildErr := rt.flights.render.Do(r.Context(), flightKey, 30*time.Second, buildEntry)
+	entry, _, buildErr := rt.subSvc.renderFlight.Do(r.Context(), flightKey, 30*time.Second, buildEntry)
 	if buildErr != nil {
 		writeStandardError(w, http.StatusGatewayTimeout, buildErr.Error(), "INTERNAL_ERROR")
 		return

@@ -17,7 +17,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
-	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
 func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T) {
@@ -257,5 +256,5 @@ func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T
 	}
 
 	// Ensure background SWR refreshes drain cleanly before server close.
-	subscription.DrainBackgroundRefreshes(context.Background())
+	inst.Router().DrainSubscriptionRefreshes(context.Background())
 }

@@ -749,7 +749,7 @@ func (rt *Router) extCreateSubscription(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	item, svcErr := rt.createResource(r.Context(), subscriptionCfg, body, extResourceOpts(subscriptionCfg))
+	item, svcErr := rt.resources.createResource(r.Context(), subscriptionCfg, body, extResourceOpts(subscriptionCfg))
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
@@ -775,7 +775,7 @@ func (rt *Router) extPatchSubscription(w http.ResponseWriter, r *http.Request, i
 	if !ok {
 		return
 	}
-	saved, svcErr := rt.patchResource(r.Context(), subscriptionCfg, id, body, extResourceOpts(subscriptionCfg))
+	saved, svcErr := rt.resources.patchResource(r.Context(), subscriptionCfg, id, body, extResourceOpts(subscriptionCfg))
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
@@ -784,7 +784,7 @@ func (rt *Router) extPatchSubscription(w http.ResponseWriter, r *http.Request, i
 }
 
 func (rt *Router) extDeleteSubscription(w http.ResponseWriter, r *http.Request, id string) {
-	updatedProfs, svcErr := rt.deleteResource(r.Context(), subscriptionCfg, id, extResourceOpts(subscriptionCfg))
+	updatedProfs, svcErr := rt.resources.deleteResource(r.Context(), subscriptionCfg, id, extResourceOpts(subscriptionCfg))
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
@@ -869,7 +869,7 @@ func (rt *Router) extRefreshSubscriptionItem(ctx context.Context, sub map[string
 	id := strVal(sub, "id")
 	name := strVal(sub, "name")
 	policy := rt.getOutboundPolicy()
-	res := subscription.ResolveSubscriptionWithCache(ctx, rt.cache, rt.data, sub, subscription.FetchSubscriptionOptions{
+	res := rt.subSvc.resolveSubscriptionWithCache(ctx, sub, subscription.FetchSubscriptionOptions{
 		InsecureSkipVerify: toBoolFlag(settingsMain["skipCertVerify"]),
 		ForceRefresh:       true,
 		PersistRuntime:     true,
@@ -1006,7 +1006,7 @@ func (rt *Router) extCreateManualNode(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	item, svcErr := rt.createResource(r.Context(), nodeCfg, body, extResourceOpts(nodeCfg))
+	item, svcErr := rt.resources.createResource(r.Context(), nodeCfg, body, extResourceOpts(nodeCfg))
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
@@ -1032,7 +1032,7 @@ func (rt *Router) extPatchManualNode(w http.ResponseWriter, r *http.Request, id 
 	if !ok {
 		return
 	}
-	saved, svcErr := rt.patchResource(r.Context(), nodeCfg, id, body, extResourceOpts(nodeCfg))
+	saved, svcErr := rt.resources.patchResource(r.Context(), nodeCfg, id, body, extResourceOpts(nodeCfg))
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
@@ -1041,7 +1041,7 @@ func (rt *Router) extPatchManualNode(w http.ResponseWriter, r *http.Request, id 
 }
 
 func (rt *Router) extDeleteManualNode(w http.ResponseWriter, r *http.Request, id string) {
-	updatedProfs, svcErr := rt.deleteResource(r.Context(), nodeCfg, id, extResourceOpts(nodeCfg))
+	updatedProfs, svcErr := rt.resources.deleteResource(r.Context(), nodeCfg, id, extResourceOpts(nodeCfg))
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
@@ -1124,7 +1124,7 @@ func (rt *Router) extCreateProfile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	item, svcErr := rt.createProfile(r.Context(), body, extProfileOpts())
+	item, svcErr := rt.resources.createProfile(r.Context(), body, extProfileOpts())
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
@@ -1150,7 +1150,7 @@ func (rt *Router) extPatchProfile(w http.ResponseWriter, r *http.Request, id str
 	if !ok {
 		return
 	}
-	saved, _, svcErr := rt.patchProfile(r.Context(), id, body, extProfileOpts())
+	saved, _, svcErr := rt.resources.patchProfile(r.Context(), id, body, extProfileOpts())
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
@@ -1159,7 +1159,7 @@ func (rt *Router) extPatchProfile(w http.ResponseWriter, r *http.Request, id str
 }
 
 func (rt *Router) extDeleteProfile(w http.ResponseWriter, r *http.Request, id string) {
-	realID, _, _, svcErr := rt.deleteProfile(r.Context(), id, extProfileOpts())
+	realID, _, _, svcErr := rt.resources.deleteProfile(r.Context(), id, extProfileOpts())
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
@@ -1309,9 +1309,9 @@ func (rt *Router) extProfileModifyRefs(w http.ResponseWriter, r *http.Request, i
 	targetIDs := dedupStringSlice(toStringSlice(body[bodyKey]), true)
 	var svcErr *serviceError
 	if field == "subscriptions" {
-		svcErr = rt.validateExtProfileRefs(r.Context(), targetIDs, nil)
+		svcErr = rt.resources.validateExtProfileRefs(r.Context(), targetIDs, nil)
 	} else {
-		svcErr = rt.validateExtProfileRefs(r.Context(), nil, targetIDs)
+		svcErr = rt.resources.validateExtProfileRefs(r.Context(), nil, targetIDs)
 	}
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
