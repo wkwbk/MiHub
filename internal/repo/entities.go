@@ -488,6 +488,170 @@ func HydrateEntity(id, rawJSON string, cfgVer sql.NullInt64) (map[string]any, er
 	return item, nil
 }
 
+const (
+	ProfileRefKindSubscription = "subscription"
+	ProfileRefKindManualNode   = "manual_node"
+	ProfileRefKindSubProfile   = "sub_profile"
+)
+
+// ProfileResourceRef represents a normalized dependency row in profile_resource_refs.
+type ProfileResourceRef struct {
+	ProfileID string
+	RefKind   string
+	RefID     string
+	SortOrder int
+}
+
+// HydrateProfile parses stored profile JSON and overlays SSOT structured columns (download_count, short_link).
+func HydrateProfile(id, rawJSON string, cfgVer sql.NullInt64, downloadCount int64, shortLink string) (map[string]any, error) {
+	item, err := HydrateEntity(id, rawJSON, cfgVer)
+	if err != nil {
+		return nil, err
+	}
+	item["downloadCount"] = downloadCount
+	if shortLink != "" {
+		item["shortLink"] = shortLink
+	} else if cur, ok := item["shortLink"].(string); ok && cur != "" {
+		item["shortLink"] = ""
+	}
+	return item, nil
+}
+
+func extractBoolInt(v any, defaultVal int) int {
+	switch val := v.(type) {
+	case bool:
+		if val {
+			return 1
+		}
+		return 0
+	default:
+		if n, ok := ToInt64(v); ok {
+			if n == 0 {
+				return 0
+			}
+			return 1
+		}
+	}
+	return defaultVal
+}
+
+func extractSubscriptionColumns(item map[string]any) (name, rawURL string, enabled int, sourceType string, sortIndex float64, nodeCount int64, lastError string) {
+	name, _ = item["name"].(string)
+	rawURL, _ = item["url"].(string)
+	enabled = extractBoolInt(item["enabled"], 1)
+	if s, ok := item["sourceType"].(string); ok {
+		sourceType = strings.ToLower(strings.TrimSpace(s))
+	}
+	if sourceType == "" {
+		sourceType = "remote"
+	}
+	sortIndex, _ = ToFloat64(item["sortIndex"])
+	nodeCount, _ = ToInt64(item["nodeCount"])
+	lastError, _ = item["lastError"].(string)
+	return
+}
+
+func extractNodeColumns(item map[string]any) (name, protocol string, enabled int, sortIndex float64) {
+	name, _ = item["name"].(string)
+	if s, ok := item["protocol"].(string); ok {
+		protocol = strings.ToLower(strings.TrimSpace(s))
+	}
+	if protocol == "" {
+		if rc, ok := item["rawConfig"].(map[string]any); ok && rc != nil {
+			if s, ok := rc["type"].(string); ok {
+				protocol = strings.ToLower(strings.TrimSpace(s))
+			}
+		}
+	}
+	if protocol == "" {
+		if rawURL, ok := item["url"].(string); ok {
+			trimmed := strings.TrimSpace(rawURL)
+			if idx := strings.Index(trimmed, "://"); idx > 0 {
+				protocol = strings.ToLower(trimmed[:idx])
+			}
+		}
+	}
+	enabled = extractBoolInt(item["enabled"], 1)
+	sortIndex, _ = ToFloat64(item["sortIndex"])
+	return
+}
+
+func extractProfileColumns(item map[string]any) (name string, enabled, isPublic int, sortIndex float64, downloadCount int64, shortLink string) {
+	name, _ = item["name"].(string)
+	enabled = extractBoolInt(item["enabled"], 1)
+	isPublic = extractBoolInt(item["isPublic"], 0)
+	sortIndex, _ = ToFloat64(item["sortIndex"])
+	downloadCount, _ = ToInt64(item["downloadCount"])
+	shortLink, _ = item["shortLink"].(string)
+	return
+}
+
+func extractProfileResourceRefs(profileID string, item map[string]any) []ProfileResourceRef {
+	if item == nil {
+		return nil
+	}
+	pid := strings.TrimSpace(profileID)
+	if pid == "" {
+		return nil
+	}
+	type refSpec struct {
+		field    string
+		kind     string
+		allowObj bool
+	}
+	specs := []refSpec{
+		{field: "subscriptions", kind: ProfileRefKindSubscription, allowObj: true},
+		{field: "manualNodes", kind: ProfileRefKindManualNode, allowObj: false},
+		{field: "subProfiles", kind: ProfileRefKindSubProfile, allowObj: false},
+	}
+	type dedupKey struct {
+		kind  string
+		refID string
+	}
+	seen := make(map[dedupKey]struct{})
+	var refs []ProfileResourceRef
+	for _, sp := range specs {
+		extractFrom := func(idx int, el any) {
+			var refID string
+			switch v := el.(type) {
+			case string:
+				refID = strings.TrimSpace(v)
+			case map[string]any:
+				if sp.allowObj && v != nil {
+					if rawID, ok := v["id"].(string); ok {
+						refID = strings.TrimSpace(rawID)
+					}
+				}
+			}
+			if refID == "" {
+				return
+			}
+			dk := dedupKey{kind: sp.kind, refID: refID}
+			if _, dup := seen[dk]; dup {
+				return
+			}
+			seen[dk] = struct{}{}
+			refs = append(refs, ProfileResourceRef{
+				ProfileID: pid,
+				RefKind:   sp.kind,
+				RefID:     refID,
+				SortOrder: idx,
+			})
+		}
+		switch arr := item[sp.field].(type) {
+		case []any:
+			for idx, el := range arr {
+				extractFrom(idx, el)
+			}
+		case []string:
+			for idx, el := range arr {
+				extractFrom(idx, el)
+			}
+		}
+	}
+	return refs
+}
+
 // ToFloat64 extracts float64 from JSON numbers/strings if finite.
 func ToFloat64(v any) (float64, bool) {
 	switch n := v.(type) {

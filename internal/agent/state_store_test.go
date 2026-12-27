@@ -886,3 +886,109 @@ func TestFlushDirtyTelemetryPreservesEncryptedWorkerToken(t *testing.T) {
 		t.Fatalf("expected digest match after FlushDirtyTelemetry (no worker row rewrite), got %s vs %s", afterNoopRaw, afterFlushRaw)
 	}
 }
+
+func TestAgentSQLiteSSOTStructuredColumnsAndNoopReload(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	database, err := db.Open(ctx, filepath.Join(dir, "mihub.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer database.Close()
+
+	srv, err := NewMasterServerWithDB(database, "master-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServerWithDB: %v", err)
+	}
+
+	srv.mu.Lock()
+	srv.state.Workers["wk-ssot"] = &protocol.WorkerInfo{
+		ID:         "wk-ssot",
+		Name:       "SSOTWorker",
+		PublicHost: "198.51.100.90",
+	}
+	srv.state.Inbounds["ib-ssot"] = &protocol.InboundSpec{
+		ID:       "ib-ssot",
+		WorkerID: "wk-ssot",
+		Tag:      "vless-ssot-tag",
+		Protocol: "vless",
+		Port:     443,
+		Enabled:  true,
+		Up:       1234,
+		Down:     5678,
+	}
+	srv.state.Users["u-ssot"] = &protocol.UserSpec{
+		ID:         "u-ssot",
+		Email:      "ssot@example.com",
+		Enable:     true,
+		ExpiryTime: 1893456000000,
+		TotalGB:    21474836480,
+		Up:         100,
+		Down:       200,
+	}
+	srv.markDirtyTablesLocked(tableWorkers | tableInbounds | tableUsers)
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("saveStateLocked: %v", err)
+	}
+	srv.mu.Unlock()
+
+	var ibTag string
+	var ibUp, ibDown int64
+	if err := database.Reader.QueryRowContext(ctx, `SELECT tag, up, down FROM agent_inbounds WHERE id = 'ib-ssot'`).Scan(&ibTag, &ibUp, &ibDown); err != nil {
+		t.Fatalf("query inbound cols: %v", err)
+	}
+	if ibTag != "vless-ssot-tag" || ibUp != 1234 || ibDown != 5678 {
+		t.Fatalf("unexpected inbound cols after saveStateLocked: tag=%q up=%d down=%d", ibTag, ibUp, ibDown)
+	}
+
+	var uEmail string
+	var uExpiry, uTotal, uUp, uDown int64
+	if err := database.Reader.QueryRowContext(ctx, `SELECT email, expiry_time, total_bytes, up, down FROM agent_users WHERE id = 'u-ssot'`).Scan(&uEmail, &uExpiry, &uTotal, &uUp, &uDown); err != nil {
+		t.Fatalf("query user cols: %v", err)
+	}
+	if uEmail != "ssot@example.com" || uExpiry != 1893456000000 || uTotal != 21474836480 || uUp != 100 || uDown != 200 {
+		t.Fatalf("unexpected user cols after saveStateLocked: %q %d %d %d %d", uEmail, uExpiry, uTotal, uUp, uDown)
+	}
+
+	// Incremental telemetry flush must also update structured traffic columns on agent_inbounds and agent_users.
+	srv.mu.Lock()
+	srv.state.Inbounds["ib-ssot"].Up = 2000
+	srv.state.Inbounds["ib-ssot"].Down = 6000
+	srv.state.Users["u-ssot"].Up = 333
+	srv.state.Users["u-ssot"].Down = 444
+	srv.dirtyInbounds["ib-ssot"] = true
+	srv.dirtyUsers["u-ssot"] = true
+	srv.mu.Unlock()
+	if err := srv.FlushDirtyTelemetry(); err != nil {
+		t.Fatalf("FlushDirtyTelemetry: %v", err)
+	}
+	if err := database.Reader.QueryRowContext(ctx, `SELECT up, down FROM agent_inbounds WHERE id = 'ib-ssot'`).Scan(&ibUp, &ibDown); err != nil {
+		t.Fatalf("query inbound after flush: %v", err)
+	}
+	if ibUp != 2000 || ibDown != 6000 {
+		t.Fatalf("expected inbound up=2000 down=6000 after flush, got up=%d down=%d", ibUp, ibDown)
+	}
+	if err := database.Reader.QueryRowContext(ctx, `SELECT up, down FROM agent_users WHERE id = 'u-ssot'`).Scan(&uUp, &uDown); err != nil {
+		t.Fatalf("query user after flush: %v", err)
+	}
+	if uUp != 333 || uDown != 444 {
+		t.Fatalf("expected user up=333 down=444 after flush, got up=%d down=%d", uUp, uDown)
+	}
+
+	_ = srv.Close()
+
+	// Reopen MasterServer and verify digest matches load -> persist (no-op save produces zero changes).
+	srv2, err := NewMasterServerWithDB(database, "master-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServerWithDB reload: %v", err)
+	}
+	defer srv2.Close()
+
+	srv2.mu.Lock()
+	changed, err := srv2.persistAllStateToDBLocked(ctx)
+	srv2.mu.Unlock()
+	if err != nil || changed {
+		t.Fatalf("expected no-op reload persistAllStateToDBLocked changed=false err=nil, got changed=%v err=%v", changed, err)
+	}
+}

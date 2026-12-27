@@ -120,7 +120,7 @@ func (r *DataRepo) FlushTelemetry(ctx context.Context) error {
 			stmt, prepErr := tx.PrepareContext(
 				txCtx,
 				`UPDATE profiles
-				 SET data = json_set(data, '$.downloadCount', COALESCE(CAST(json_extract(data, '$.downloadCount') AS INTEGER), 0) + ?),
+				 SET download_count = download_count + ?,
 				     updated_at = CURRENT_TIMESTAMP
 				 WHERE id = ?`,
 			)
@@ -295,14 +295,39 @@ func (r *DataRepo) ListProfiles(ctx context.Context) ([]map[string]any, error) {
 }
 
 func (r *DataRepo) readEntityTable(ctx context.Context, table string) ([]map[string]any, error) {
+	if table == "profiles" {
+		rows, err := r.db.Reader.QueryContext(ctx, `SELECT id, data, config_version, download_count, short_link FROM profiles ORDER BY rowid ASC`)
+		if err != nil {
+			return nil, fmt.Errorf("query %s: %w", table, err)
+		}
+		defer rows.Close()
+
+		items := make([]map[string]any, 0)
+		for rows.Next() {
+			var id, raw, shortLink string
+			var cfgVer sql.NullInt64
+			var downloadCount int64
+			if err := rows.Scan(&id, &raw, &cfgVer, &downloadCount, &shortLink); err != nil {
+				return nil, fmt.Errorf("scan %s: %w", table, err)
+			}
+			item, err := HydrateProfile(id, raw, cfgVer, downloadCount, shortLink)
+			if err != nil {
+				continue
+			}
+			items = append(items, item)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, fmt.Errorf("iterate %s: %w", table, err)
+		}
+		return items, nil
+	}
+
 	var query string
 	switch table {
 	case "subscriptions":
 		query = `SELECT id, data, config_version FROM subscriptions ORDER BY rowid ASC`
 	case "nodes":
 		query = `SELECT id, data, config_version FROM nodes ORDER BY rowid ASC`
-	case "profiles":
-		query = `SELECT id, data, config_version FROM profiles ORDER BY rowid ASC`
 	default:
 		return nil, fmt.Errorf("unsupported table %q", table)
 	}

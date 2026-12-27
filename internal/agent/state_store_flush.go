@@ -32,13 +32,21 @@ type inboundFlushItem struct {
 	protocol string
 	port     int
 	enabled  int
+	tag      string
+	up       int64
+	down     int64
 	data     string
 }
 
 type userFlushItem struct {
-	id      string
-	enabled int
-	data    string
+	id         string
+	enabled    int
+	email      string
+	expiryTime int64
+	totalBytes int64
+	up         int64
+	down       int64
+	data       string
 }
 
 type trafficHistoryFlushItem struct {
@@ -296,18 +304,11 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		if ib == nil {
 			continue
 		}
-		raw, err := json.Marshal(ib)
+		row, err := encodeInboundRow(ib)
 		if err != nil {
 			continue
 		}
-		inbounds = append(inbounds, inboundFlushItem{
-			id:       id,
-			workerID: ib.WorkerID,
-			protocol: ib.Protocol,
-			port:     ib.Port,
-			enabled:  boolToInt(ib.Enabled),
-			data:     string(raw),
-		})
+		inbounds = append(inbounds, row)
 	}
 
 	userIDs := make([]string, 0, len(s.dirtyUsers))
@@ -321,15 +322,11 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		if u == nil {
 			continue
 		}
-		raw, err := json.Marshal(u)
+		row, err := encodeUserRow(u)
 		if err != nil {
 			continue
 		}
-		users = append(users, userFlushItem{
-			id:      id,
-			enabled: boolToInt(u.Enable),
-			data:    string(raw),
-		})
+		users = append(users, row)
 	}
 
 	trafficWorkerIDs := make([]string, 0, len(s.dirtyTrafficWorkers))
@@ -412,16 +409,19 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		for _, item := range inbounds {
 			if _, err := tx.ExecContext(
 				txCtx,
-				`INSERT INTO agent_inbounds (id, worker_id, protocol, port, enabled, data, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+				`INSERT INTO agent_inbounds (id, worker_id, protocol, port, enabled, tag, up, down, data, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 				 ON CONFLICT(id) DO UPDATE SET
 				   worker_id = excluded.worker_id,
 				   protocol = excluded.protocol,
 				   port = excluded.port,
 				   enabled = excluded.enabled,
+				   tag = excluded.tag,
+				   up = excluded.up,
+				   down = excluded.down,
 				   data = excluded.data,
 				   updated_at = CURRENT_TIMESTAMP`,
-				item.id, item.workerID, item.protocol, item.port, item.enabled, item.data,
+				item.id, item.workerID, item.protocol, item.port, item.enabled, item.tag, item.up, item.down, item.data,
 			); err != nil {
 				return err
 			}
@@ -429,13 +429,18 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		for _, item := range users {
 			if _, err := tx.ExecContext(
 				txCtx,
-				`INSERT INTO agent_users (id, enabled, data, updated_at)
-				 VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+				`INSERT INTO agent_users (id, enabled, email, expiry_time, total_bytes, up, down, data, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 				 ON CONFLICT(id) DO UPDATE SET
 				   enabled = excluded.enabled,
+				   email = excluded.email,
+				   expiry_time = excluded.expiry_time,
+				   total_bytes = excluded.total_bytes,
+				   up = excluded.up,
+				   down = excluded.down,
 				   data = excluded.data,
 				   updated_at = CURRENT_TIMESTAMP`,
-				item.id, item.enabled, item.data,
+				item.id, item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.data,
 			); err != nil {
 				return err
 			}
@@ -487,13 +492,13 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		if len(inbounds) > 0 {
 			m := ensureTbl("agent_inbounds")
 			for _, item := range inbounds {
-				m[item.id] = digestInboundRow(item.workerID, item.protocol, item.port, item.enabled, item.data)
+				m[item.id] = digestInboundRow(item.workerID, item.protocol, item.port, item.enabled, item.tag, item.up, item.down, item.data)
 			}
 		}
 		if len(users) > 0 {
 			m := ensureTbl("agent_users")
 			for _, item := range users {
-				m[item.id] = digestFlagJSONRow(item.enabled, item.data)
+				m[item.id] = digestUserRow(item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.data)
 			}
 		}
 		if len(trafficItems) > 0 {

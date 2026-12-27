@@ -655,7 +655,9 @@ func (s *MasterServer) handleMasterCertRenew(w http.ResponseWriter, r *http.Requ
 		}
 		meta.LastError = issueErr.Error()
 		s.markDirtyTablesLocked(tableManagedCerts)
-		_ = s.saveStateLocked()
+		if err := s.saveStateLocked(); err != nil {
+			logging.Module("agent").Error("persist managed cert error state failed", "op", "cert.persist_error", "domain", domain, "err", err.Error())
+		}
 		s.mu.Unlock()
 		writeInternalError(w, r, http.StatusBadGateway, "cert", "cert.renew_dns", issueErr, "证书续期失败", "domain", domain)
 		return

@@ -135,27 +135,51 @@ func (r *DataRepo) PutManyResourcesInTx(txCtx context.Context, tx *sql.Tx, items
 		if err != nil {
 			return err
 		}
-		target := "subscriptions"
-		other := "nodes"
 		if IsManualNodeRecord(item) {
-			target = "nodes"
-			other = "subscriptions"
-		}
-		qInsert := fmt.Sprintf(
-			`INSERT INTO %s (id, data, config_version, created_at, updated_at)
-			 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-			 ON CONFLICT(id) DO UPDATE SET
-			   data = excluded.data,
-			   config_version = excluded.config_version,
-			   updated_at = CURRENT_TIMESTAMP`,
-			target,
-		)
-		if _, err := tx.ExecContext(txCtx, qInsert, id, raw, cfgVer); err != nil {
-			return err
-		}
-		qDel := fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, other)
-		if _, err := tx.ExecContext(txCtx, qDel, id); err != nil {
-			return err
+			name, proto, enabled, sortIdx := extractNodeColumns(item)
+			if _, err := tx.ExecContext(
+				txCtx,
+				`INSERT INTO nodes (id, name, protocol, enabled, sort_index, data, config_version, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+				 ON CONFLICT(id) DO UPDATE SET
+				   name = excluded.name,
+				   protocol = excluded.protocol,
+				   enabled = excluded.enabled,
+				   sort_index = excluded.sort_index,
+				   data = excluded.data,
+				   config_version = excluded.config_version,
+				   updated_at = CURRENT_TIMESTAMP`,
+				id, name, proto, enabled, sortIdx, raw, cfgVer,
+			); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(txCtx, `DELETE FROM subscriptions WHERE id = ?`, id); err != nil {
+				return err
+			}
+		} else {
+			name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr := extractSubscriptionColumns(item)
+			if _, err := tx.ExecContext(
+				txCtx,
+				`INSERT INTO subscriptions (id, name, url, enabled, source_type, sort_index, node_count, last_error, data, config_version, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+				 ON CONFLICT(id) DO UPDATE SET
+				   name = excluded.name,
+				   url = excluded.url,
+				   enabled = excluded.enabled,
+				   source_type = excluded.source_type,
+				   sort_index = excluded.sort_index,
+				   node_count = excluded.node_count,
+				   last_error = excluded.last_error,
+				   data = excluded.data,
+				   config_version = excluded.config_version,
+				   updated_at = CURRENT_TIMESTAMP`,
+				id, name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr, raw, cfgVer,
+			); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(txCtx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -165,10 +189,9 @@ func (r *DataRepo) PutManyResourcesInTx(txCtx context.Context, tx *sql.Tx, items
 // Returns (true, updatedItem, nil) on success, (false, latestItemOrNil, nil) on conflict or concurrent deletion.
 func (r *DataRepo) CompareAndSwapResource(ctx context.Context, id string, expectedVersion int64, item map[string]any) (bool, map[string]any, error) {
 	id = strings.TrimSpace(id)
-	target := "subscriptions"
+	isNode := IsManualNodeRecord(item)
 	other := "nodes"
-	if IsManualNodeRecord(item) {
-		target = "nodes"
+	if isNode {
 		other = "subscriptions"
 	}
 	raw, _, err := PrepareEntityForWrite(item)
@@ -179,15 +202,31 @@ func (r *DataRepo) CompareAndSwapResource(ctx context.Context, id string, expect
 	var updated bool
 	var latest map[string]any
 	err = r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		q := fmt.Sprintf(
-			`UPDATE %s
-			 SET data = ?, config_version = COALESCE(config_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
-			 WHERE id = ? AND COALESCE(config_version, 1) = ?`,
-			target,
-		)
-		res, err := tx.ExecContext(txCtx, q, raw, id, expectedVersion)
-		if err != nil {
-			return err
+		var res sql.Result
+		var execErr error
+		if isNode {
+			name, proto, enabled, sortIdx := extractNodeColumns(item)
+			res, execErr = tx.ExecContext(
+				txCtx,
+				`UPDATE nodes
+				 SET name = ?, protocol = ?, enabled = ?, sort_index = ?, data = ?,
+				     config_version = COALESCE(config_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+				 WHERE id = ? AND COALESCE(config_version, 1) = ?`,
+				name, proto, enabled, sortIdx, raw, id, expectedVersion,
+			)
+		} else {
+			name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr := extractSubscriptionColumns(item)
+			res, execErr = tx.ExecContext(
+				txCtx,
+				`UPDATE subscriptions
+				 SET name = ?, url = ?, enabled = ?, source_type = ?, sort_index = ?, node_count = ?, last_error = ?, data = ?,
+				     config_version = COALESCE(config_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+				 WHERE id = ? AND COALESCE(config_version, 1) = ?`,
+				name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr, raw, id, expectedVersion,
+			)
+		}
+		if execErr != nil {
+			return execErr
 		}
 		n, _ := res.RowsAffected()
 		if n > 0 {
@@ -203,14 +242,28 @@ func (r *DataRepo) CompareAndSwapResource(ctx context.Context, id string, expect
 			if scanErr == nil {
 				currVer := NormalizeConfigVersion(otherVer.Int64)
 				if currVer == expectedVersion {
-					qInsert := fmt.Sprintf(
-						`INSERT INTO %s (id, data, config_version, created_at, updated_at)
-						 VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-						 ON CONFLICT(id) DO UPDATE SET data = excluded.data, config_version = excluded.config_version, updated_at = CURRENT_TIMESTAMP`,
-						target,
-					)
-					if _, err := tx.ExecContext(txCtx, qInsert, id, raw, expectedVersion+1); err != nil {
-						return err
+					if isNode {
+						name, proto, enabled, sortIdx := extractNodeColumns(item)
+						if _, err := tx.ExecContext(
+							txCtx,
+							`INSERT INTO nodes (id, name, protocol, enabled, sort_index, data, config_version, created_at, updated_at)
+							 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+							 ON CONFLICT(id) DO UPDATE SET name = excluded.name, protocol = excluded.protocol, enabled = excluded.enabled, sort_index = excluded.sort_index, data = excluded.data, config_version = excluded.config_version, updated_at = CURRENT_TIMESTAMP`,
+							id, name, proto, enabled, sortIdx, raw, expectedVersion+1,
+						); err != nil {
+							return err
+						}
+					} else {
+						name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr := extractSubscriptionColumns(item)
+						if _, err := tx.ExecContext(
+							txCtx,
+							`INSERT INTO subscriptions (id, name, url, enabled, source_type, sort_index, node_count, last_error, data, config_version, created_at, updated_at)
+							 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+							 ON CONFLICT(id) DO UPDATE SET name = excluded.name, url = excluded.url, enabled = excluded.enabled, source_type = excluded.source_type, sort_index = excluded.sort_index, node_count = excluded.node_count, last_error = excluded.last_error, data = excluded.data, config_version = excluded.config_version, updated_at = CURRENT_TIMESTAMP`,
+							id, name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr, raw, expectedVersion+1,
+						); err != nil {
+							return err
+						}
 					}
 					if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, other), id); err != nil {
 						return err
@@ -261,40 +314,74 @@ func (r *DataRepo) UpdateResourceRuntimeFields(ctx context.Context, id string, p
 		return nil
 	}
 
+	var (
+		subExtraCols []string
+		subExtraArgs []any
+	)
+	if ncRaw, hasNC := patch["nodeCount"]; hasNC {
+		ncVal, _ := ToInt64(ncRaw)
+		subExtraCols = append(subExtraCols, "node_count = ?")
+		subExtraArgs = append(subExtraArgs, ncVal)
+	}
+	if leRaw, hasLE := patch["lastError"]; hasLE {
+		leVal, _ := leRaw.(string)
+		subExtraCols = append(subExtraCols, "last_error = ?")
+		subExtraArgs = append(subExtraArgs, leVal)
+	}
+
+	subArgs := make([]any, 0, len(setParts)*2+len(removeParts)+len(subExtraArgs)+1)
+	nodeArgs := make([]any, 0, len(setParts)*2+len(removeParts)+1)
 	expr := "data"
-	args := make([]any, 0, len(setParts)+len(removeParts)+1)
 	if len(removeParts) > 0 {
 		placeholders := strings.TrimRight(strings.Repeat("?,", len(removeParts)), ",")
 		expr = fmt.Sprintf("json_remove(%s, %s)", expr, placeholders)
 		for _, p := range removeParts {
-			args = append(args, p)
+			subArgs = append(subArgs, p)
+			nodeArgs = append(nodeArgs, p)
 		}
 	}
 	if len(setParts) > 0 {
 		pairs := make([]string, len(setParts))
 		for i := range setParts {
 			pairs[i] = "?, json(?)"
-			args = append(args, setParts[i], setArgs[i])
+			subArgs = append(subArgs, setParts[i], setArgs[i])
+			nodeArgs = append(nodeArgs, setParts[i], setArgs[i])
 		}
 		expr = fmt.Sprintf("json_set(%s, %s)", expr, strings.Join(pairs, ", "))
 	}
-	args = append(args, id)
+	subArgs = append(subArgs, subExtraArgs...)
+	subArgs = append(subArgs, id)
+	nodeArgs = append(nodeArgs, id)
+
+	subExtraSQL := ""
+	if len(subExtraCols) > 0 {
+		subExtraSQL = ", " + strings.Join(subExtraCols, ", ")
+	}
 
 	var changed bool
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		for _, tbl := range []string{"subscriptions", "nodes"} {
-			q := fmt.Sprintf(
-				`UPDATE %s SET data = %s, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND json_valid(data)`,
-				tbl, expr,
-			)
-			res, execErr := tx.ExecContext(txCtx, q, args...)
-			if execErr != nil {
-				return execErr
-			}
-			if n, _ := res.RowsAffected(); n > 0 {
-				changed = true
-				return nil
-			}
+		qSub := fmt.Sprintf(
+			`UPDATE subscriptions SET data = %s%s, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND json_valid(data)`,
+			expr, subExtraSQL,
+		)
+		res, execErr := tx.ExecContext(txCtx, qSub, subArgs...)
+		if execErr != nil {
+			return execErr
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			changed = true
+			return nil
+		}
+		qNode := fmt.Sprintf(
+			`UPDATE nodes SET data = %s, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND json_valid(data)`,
+			expr,
+		)
+		res, execErr = tx.ExecContext(txCtx, qNode, nodeArgs...)
+		if execErr != nil {
+			return execErr
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			changed = true
 		}
 		return nil
 	})

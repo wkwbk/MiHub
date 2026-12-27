@@ -149,7 +149,9 @@ func (s *MasterServer) syncWorkerDDNS(ctx context.Context, workerID string, forc
 			s.dirtyWorkers[workerID] = true
 		}
 		s.markDirtyTablesLocked(tableWorkers)
-		_ = s.saveStateLocked()
+		if err := s.saveStateLocked(); err != nil {
+			logging.Module("agent").Error("persist worker ddns sync state failed", "op", "ddns.persist_sync", "worker_id", workerID, "err", err.Error())
+		}
 	}
 	s.mu.Unlock()
 	s.publishPanelEvent(panelTopicWorkers)
@@ -168,7 +170,9 @@ func (s *MasterServer) recordWorkerDDNSError(workerID, errMsg string) {
 			s.dirtyWorkers[workerID] = true
 		}
 		s.markDirtyTablesLocked(tableWorkers)
-		_ = s.saveStateLocked()
+		if err := s.saveStateLocked(); err != nil {
+			logging.Module("agent").Error("persist worker ddns error state failed", "op", "ddns.persist_error", "worker_id", workerID, "err", err.Error())
+		}
 	}
 	s.mu.Unlock()
 }

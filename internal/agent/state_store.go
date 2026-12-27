@@ -83,26 +83,13 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 	}
 
 	if err := loadJSONEntityTable(ctx, r, `SELECT id, data FROM agent_workers`, func(id string, raw []byte) error {
-		var item protocol.WorkerInfo
-		if err := json.Unmarshal(raw, &item); err != nil {
-			return err
-		}
-		if s.keyring != nil && item.Token != "" {
-			decTok, decErr := s.keyring.DecryptString(item.Token)
-			if decErr != nil {
-				return fmt.Errorf("decrypt worker %q token: %w", id, decErr)
-			}
-			item.Token = decTok
-		}
-		item.WSConnected = s.hub != nil && s.hub.hasSession(id)
-		canonicalItem := item
-		canonicalItem.WSConnected = false
-		canonicalRaw, marshalErr := json.Marshal(&canonicalItem)
-		if marshalErr != nil {
-			return marshalErr
+		hasWS := s.hub != nil && s.hub.hasSession(id)
+		item, canonicalJSON, decErr := decodeWorkerFromDB(id, raw, s.keyring, hasWS)
+		if decErr != nil {
+			return decErr
 		}
 		nextState.Workers[id] = &item
-		setDigest("agent_workers", id, digestWorkerRow(item.Name, item.Region, item.PublicHost, boolToInt(item.Online), workerLastSeenStr(item.LastSeen), string(canonicalRaw)))
+		setDigest("agent_workers", id, digestWorkerRow(item.Name, item.Region, item.PublicHost, boolToInt(item.Online), workerLastSeenStr(item.LastSeen), canonicalJSON))
 		return nil
 	}); err != nil {
 		return err
@@ -114,7 +101,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			return err
 		}
 		nextState.Inbounds[id] = &item
-		setDigest("agent_inbounds", id, digestInboundRow(item.WorkerID, item.Protocol, item.Port, boolToInt(item.Enabled), string(raw)))
+		setDigest("agent_inbounds", id, digestInboundRow(item.WorkerID, item.Protocol, item.Port, boolToInt(item.Enabled), item.Tag, item.Up, item.Down, string(raw)))
 		return nil
 	}); err != nil {
 		return err
@@ -126,7 +113,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			return err
 		}
 		nextState.Users[id] = &item
-		setDigest("agent_users", id, digestFlagJSONRow(boolToInt(item.Enable), string(raw)))
+		setDigest("agent_users", id, digestUserRow(boolToInt(item.Enable), item.Email, item.ExpiryTime, item.TotalGB, item.Up, item.Down, string(raw)))
 		return nil
 	}); err != nil {
 		return err
@@ -601,10 +588,6 @@ func digestString(parts ...string) string {
 
 func digestWorkerRow(name, region, publicHost string, online int, lastSeen, data string) string {
 	return digestString(name, region, publicHost, strconv.Itoa(online), lastSeen, data)
-}
-
-func digestInboundRow(workerID, proto string, port, enabled int, data string) string {
-	return digestString(workerID, proto, strconv.Itoa(port), strconv.Itoa(enabled), data)
 }
 
 func digestFlagJSONRow(enabled int, data string) string {

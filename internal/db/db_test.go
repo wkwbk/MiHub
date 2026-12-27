@@ -61,8 +61,8 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 6 {
-		t.Fatalf("expected 6 migrations, got %d", migCount)
+	if migCount != 7 {
+		t.Fatalf("expected 7 migrations, got %d", migCount)
 	}
 
 	// Verify native 0001_init.sql tables and columns exist.
@@ -184,16 +184,16 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 6 {
-		t.Fatalf("expected user_version=6, got %d", userVer)
+	if userVer != 7 {
+		t.Fatalf("expected user_version=7, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 6 {
-		t.Fatalf("expected 6 migrations, got %d", migCount)
+	if migCount != 7 {
+		t.Fatalf("expected 7 migrations, got %d", migCount)
 	}
 
 	// Verify native 0001_init.sql and 0002_analytics_source_details.sql tables and columns exist.
@@ -245,6 +245,7 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		{ver: 4, name: "0004_public_icons.sql"},
 		{ver: 5, name: "0005_foreign_key_constraints.sql"},
 		{ver: 6, name: "0006_auth_sessions.sql"},
+		{ver: 7, name: "0007_normalize_core_entities.sql"},
 	}
 	if len(migEntries) != len(wantMigs) {
 		t.Fatalf("expected %d migrations, got %+v", len(wantMigs), migEntries)
@@ -301,6 +302,7 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		"sub_access_events",
 		"public_icons",
 		"auth_sessions",
+		"profile_resource_refs",
 	}
 	for _, tbl := range coreTables {
 		assertTableExists(tbl)
@@ -498,6 +500,39 @@ func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
 			args:        []any{"clash"},
 			mustContain: []string{"idx_sub_access_events_kind_ts"},
 			mustNotHave: []string{"SCAN sub_access_events", "USE TEMP B-TREE FOR ORDER BY"},
+		},
+		{
+			name:        "ProfileResourceRefsLookup",
+			query:       `SELECT profile_id FROM profile_resource_refs WHERE ref_kind = ? AND ref_id = ?`,
+			args:        []any{"subscription", "sub-1"},
+			mustContain: []string{"idx_profile_resource_refs_lookup"},
+			mustNotHave: []string{"SCAN profile_resource_refs"},
+		},
+		{
+			name:        "ProfilesEnabledSortIndex",
+			query:       `SELECT id FROM profiles WHERE enabled = 1 ORDER BY sort_index ASC`,
+			mustContain: []string{"idx_profiles_enabled_sort"},
+			mustNotHave: []string{"SCAN profiles", "USE TEMP B-TREE FOR ORDER BY"},
+		},
+		{
+			name:        "SubscriptionsEnabledSortIndex",
+			query:       `SELECT id FROM subscriptions WHERE enabled = 1 ORDER BY sort_index ASC`,
+			mustContain: []string{"idx_subscriptions_enabled_sort"},
+			mustNotHave: []string{"SCAN subscriptions", "USE TEMP B-TREE FOR ORDER BY"},
+		},
+		{
+			name:        "AgentUsersEmailNoCase",
+			query:       `SELECT id FROM agent_users WHERE email = ? COLLATE NOCASE`,
+			args:        []any{"alice@example.com"},
+			mustContain: []string{"idx_agent_users_email"},
+			mustNotHave: []string{"SCAN agent_users"},
+		},
+		{
+			name:        "AgentInboundsWorkerTag",
+			query:       `SELECT id FROM agent_inbounds WHERE worker_id = ? AND tag = ?`,
+			args:        []any{"wk-1", "in-vless"},
+			mustContain: []string{"idx_agent_inbounds_worker_tag"},
+			mustNotHave: []string{"SCAN agent_inbounds"},
 		},
 	}
 

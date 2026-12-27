@@ -83,6 +83,7 @@ func (s *MasterServer) MigratePlaintextSecrets(ctx context.Context) error {
 				continue
 			}
 			wk.Token = encTok
+			wk.WSConnected = false
 			encoded, marshalErr := json.Marshal(&wk)
 			if marshalErr != nil {
 				wRows.Close()
@@ -143,36 +144,6 @@ func (s *MasterServer) MigratePlaintextSecrets(ctx context.Context) error {
 		}
 		return nil
 	})
-}
-
-func encodeWorkerForDB(wk *protocol.WorkerInfo, kr *secrets.Keyring) (canonicalJSON, dbJSON string, err error) {
-	if wk == nil {
-		return "", "", nil
-	}
-	canonicalWk := *wk
-	canonicalWk.WSConnected = false
-	canonicalRaw, err := json.Marshal(&canonicalWk)
-	if err != nil {
-		return "", "", err
-	}
-	canonicalJSON = string(canonicalRaw)
-	dbJSON = canonicalJSON
-	if kr != nil && canonicalWk.Token != "" {
-		encTok, changed, encErr := kr.EnsureEncrypted(canonicalWk.Token)
-		if encErr != nil {
-			return "", "", encErr
-		}
-		if changed {
-			dbWk := canonicalWk
-			dbWk.Token = encTok
-			dbRaw, marshalErr := json.Marshal(&dbWk)
-			if marshalErr != nil {
-				return "", "", marshalErr
-			}
-			dbJSON = string(dbRaw)
-		}
-	}
-	return canonicalJSON, dbJSON, nil
 }
 
 type flagJSONRow struct {
@@ -293,18 +264,14 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			if ib == nil {
 				continue
 			}
-			raw, err := json.Marshal(ib)
-			if err != nil {
-				return false, err
+			row, encErr := encodeInboundRow(ib)
+			if encErr != nil {
+				return false, encErr
 			}
-			enabledInt := boolToInt(ib.Enabled)
-			d := dh.digestStrings(ib.WorkerID, ib.Protocol, strconv.Itoa(ib.Port), strconv.Itoa(enabledInt), string(raw))
+			d := digestInboundRow(row.workerID, row.protocol, row.port, row.enabled, row.tag, row.up, row.down, row.data)
 			nextDigests["agent_inbounds"][id] = d
 			if prevDigest("agent_inbounds", id) != d {
-				upsertedInbounds = append(upsertedInbounds, inboundFlushItem{
-					id: id, workerID: ib.WorkerID, protocol: ib.Protocol,
-					port: ib.Port, enabled: enabledInt, data: string(raw),
-				})
+				upsertedInbounds = append(upsertedInbounds, row)
 			}
 		}
 		deletedInbounds = sortedRemovedKeys(prevDigests["agent_inbounds"], nextDigests["agent_inbounds"])
@@ -320,15 +287,14 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			if u == nil {
 				continue
 			}
-			raw, err := json.Marshal(u)
-			if err != nil {
-				return false, err
+			row, encErr := encodeUserRow(u)
+			if encErr != nil {
+				return false, encErr
 			}
-			enabledInt := boolToInt(u.Enable)
-			d := dh.digestStrings(strconv.Itoa(enabledInt), string(raw))
+			d := digestUserRow(row.enabled, row.email, row.expiryTime, row.totalBytes, row.up, row.down, row.data)
 			nextDigests["agent_users"][id] = d
 			if prevDigest("agent_users", id) != d {
-				upsertedUsers = append(upsertedUsers, userFlushItem{id: id, enabled: enabledInt, data: string(raw)})
+				upsertedUsers = append(upsertedUsers, row)
 			}
 		}
 		deletedUsers = sortedRemovedKeys(prevDigests["agent_users"], nextDigests["agent_users"])
@@ -686,16 +652,19 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 		for _, item := range upsertedInbounds {
 			if _, err := tx.ExecContext(
 				txCtx,
-				`INSERT INTO agent_inbounds (id, worker_id, protocol, port, enabled, data, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+				`INSERT INTO agent_inbounds (id, worker_id, protocol, port, enabled, tag, up, down, data, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 				 ON CONFLICT(id) DO UPDATE SET
 				   worker_id = excluded.worker_id,
 				   protocol = excluded.protocol,
 				   port = excluded.port,
 				   enabled = excluded.enabled,
+				   tag = excluded.tag,
+				   up = excluded.up,
+				   down = excluded.down,
 				   data = excluded.data,
 				   updated_at = CURRENT_TIMESTAMP`,
-				item.id, item.workerID, item.protocol, item.port, item.enabled, item.data,
+				item.id, item.workerID, item.protocol, item.port, item.enabled, item.tag, item.up, item.down, item.data,
 			); err != nil {
 				return err
 			}
@@ -707,12 +676,18 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 		for _, item := range upsertedUsers {
 			if _, err := tx.ExecContext(
 				txCtx,
-				`INSERT INTO agent_users (id, enabled, data, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+				`INSERT INTO agent_users (id, enabled, email, expiry_time, total_bytes, up, down, data, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 				 ON CONFLICT(id) DO UPDATE SET
 				   enabled = excluded.enabled,
+				   email = excluded.email,
+				   expiry_time = excluded.expiry_time,
+				   total_bytes = excluded.total_bytes,
+				   up = excluded.up,
+				   down = excluded.down,
 				   data = excluded.data,
 				   updated_at = CURRENT_TIMESTAMP`,
-				item.id, item.enabled, item.data,
+				item.id, item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.data,
 			); err != nil {
 				return err
 			}
