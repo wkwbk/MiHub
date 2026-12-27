@@ -1,8 +1,9 @@
 import { computed, getCurrentInstance, onUnmounted, ref, watch, type ComputedRef, type Ref } from 'vue';
-import { fetchManualNodesPage, type ManualNodesPageData, type ManualNodesPageFacets } from '@/lib/api/resources.js';
-import { QUERY_KEYS } from '@/lib/query-client.js';
+import type { ManualNodesPageData, ManualNodesPageFacets, ManualNodesPageParams } from '@/lib/api/resources.js';
+import { TIMING } from '@/constants/timing.js';
+import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import type { StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import { useSwrCache } from '@/composables/useSwrCache.js';
+import { fetchManualNodesPageOrThrow, useManualNodesPageQuery } from '@/queries/useManualNodesQueries.js';
 import { formatInspectCountryDisplay } from '@/composables/manual-nodes/country-display.js';
 import type { NodeAttributeFilters, NodeAttributeOptions } from '@/composables/manual-nodes/filters.js';
 import { hydrateItemTags } from '@/utils/tags.js';
@@ -18,20 +19,13 @@ export interface UseManualNodesServerPageOptions {
 }
 
 export function useManualNodesServerPage(options: UseManualNodesServerPageOptions) {
-  const swr = useSwrCache<ManualNodesPageData>();
+  const queryClient = resolveComponentQueryClient();
 
-  const pageItems = ref<StoreResourceItem[]>([]);
-  const totalCount = ref(0);
-  const filteredCount = ref(0);
-  const totalPages = ref(1);
   const currentPage = ref(1);
-  const tags = ref<string[]>([]);
-  const facets = ref<ManualNodesPageFacets>({ protocols: [], networks: [], countries: [] });
-  const hasLoaded = ref(false);
-  const isLoading = ref(false);
   const debouncedSearchTerm = ref('');
+  const queryEnabled = ref(false);
+  const isSilentRevalidate = ref(false);
 
-  let requestSeq = 0;
   let skipNextWatch = false;
   let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -44,39 +38,39 @@ export function useManualNodesServerPage(options: UseManualNodesServerPageOption
     });
   }
 
-  function buildParams() {
-    return {
-      page: currentPage.value,
-      pageSize: options.itemsPerPage.value,
-      q: debouncedSearchTerm.value,
-      tags: options.activeTagFilters.value,
-      protocol: options.attrFilters.value.protocol,
-      country: options.attrFilters.value.country,
-      network: options.attrFilters.value.network,
-    };
-  }
+  const queryParams = computed(() => ({
+    page: currentPage.value,
+    pageSize: options.itemsPerPage.value,
+    q: debouncedSearchTerm.value,
+    tags: options.activeTagFilters.value,
+    protocol: options.attrFilters.value.protocol,
+    country: options.attrFilters.value.country,
+    network: options.attrFilters.value.network,
+  }));
 
-  function applyPageData(data: ManualNodesPageData): void {
-    pageItems.value = (data.items || []).map((item) => hydrateItemTags({ ...item, isUpdating: false }));
-    totalCount.value = Number(data.total) || 0;
-    filteredCount.value = Number(data.filteredTotal) || 0;
-    totalPages.value = Math.max(1, Number(data.totalPages) || 1);
+  const pageQuery = useManualNodesPageQuery(queryParams, {
+    enabled: computed(() => options.enabled && queryEnabled.value),
+    queryClient,
+  });
+
+  const activeData = computed<ManualNodesPageData | undefined>(() => {
+    if (!options.enabled) return undefined;
+    if (pageQuery.data.value !== undefined) return pageQuery.data.value;
+    return queryClient.getQueryData<ManualNodesPageData>(QUERY_KEYS.manualNodesPage(queryParams.value));
+  });
+
+  function syncClampedPageAndMirror(data: ManualNodesPageData, params: ManualNodesPageParams): void {
     const clampedPage = Math.max(1, Number(data.page) || 1);
-    if (currentPage.value !== clampedPage) {
-      skipNextWatch = true;
-      currentPage.value = clampedPage;
+    if (clampedPage !== params.page) {
+      queryClient.setQueryData(QUERY_KEYS.manualNodesPage({ ...params, page: clampedPage }), data);
+      if (currentPage.value !== clampedPage) {
+        skipNextWatch = true;
+        currentPage.value = clampedPage;
+      }
     }
-    tags.value = Array.isArray(data.tags) ? data.tags : [];
-    facets.value = data.facets || { protocols: [], networks: [], countries: [] };
-    hasLoaded.value = true;
   }
 
   if (options.enabled) {
-    const initialCached = swr.read(QUERY_KEYS.manualNodesPage(buildParams()));
-    if (initialCached) {
-      applyPageData(initialCached);
-    }
-
     watch(options.searchTerm, (next) => {
       if (searchDebounceTimer !== null) {
         clearTimeout(searchDebounceTimer);
@@ -134,45 +128,40 @@ export function useManualNodesServerPage(options: UseManualNodesServerPageOption
 
   async function loadPage(opts: { force?: boolean; silent?: boolean } = {}): Promise<boolean> {
     if (!options.enabled) return true;
-    const params = buildParams();
+    const params = { ...queryParams.value };
     const queryKey = QUERY_KEYS.manualNodesPage(params);
-    const cached = swr.read(queryKey);
-    const isFresh = swr.isFresh(queryKey);
+    const cached = queryClient.getQueryData<ManualNodesPageData>(queryKey);
+    const state = queryClient.getQueryState(queryKey);
+    const isFresh = Boolean(
+      cached && state && !state.isInvalidated && Date.now() - state.dataUpdatedAt < TIMING.CACHE_TTL_MS,
+    );
 
-    let isSilentFetch = Boolean(opts.silent);
-    if (!opts.force && cached) {
-      applyPageData(cached);
-      if (isFresh) {
-        return true;
-      }
-      isSilentFetch = true;
+    if (!opts.force && cached && isFresh) {
+      queryEnabled.value = true;
+      syncClampedPageAndMirror(cached, params);
+      return true;
     }
 
-    const seq = ++requestSeq;
-    if (!isSilentFetch) {
-      isLoading.value = true;
-    }
+    const silentFetch = Boolean(opts.silent) || (!opts.force && Boolean(cached));
+    isSilentRevalidate.value = silentFetch;
+    queryEnabled.value = true;
+
     try {
-      const res = await fetchManualNodesPage(params);
-      if (seq !== requestSeq) return false;
-      if (res.success && res.data) {
-        swr.write(res.data, queryKey);
-        const clampedPage = Math.max(1, Number(res.data.page) || 1);
-        if (clampedPage !== params.page) {
-          swr.write(res.data, QUERY_KEYS.manualNodesPage({ ...params, page: clampedPage }));
-        }
-        applyPageData(res.data);
-        return true;
-      }
-      hasLoaded.value = true;
-      if (!res.success && res.error && !isSilentFetch) {
-        options.onErrorToast(res.error);
+      const data = await queryClient.fetchQuery({
+        queryKey,
+        staleTime: 0,
+        queryFn: () => fetchManualNodesPageOrThrow(params),
+      });
+      syncClampedPageAndMirror(data, params);
+      return true;
+    } catch (err) {
+      if (!silentFetch) {
+        const message = err instanceof Error ? err.message : 'Failed to load manual nodes';
+        options.onErrorToast(message);
       }
       return false;
     } finally {
-      if (seq === requestSeq) {
-        isLoading.value = false;
-      }
+      isSilentRevalidate.value = false;
     }
   }
 
@@ -186,13 +175,24 @@ export function useManualNodesServerPage(options: UseManualNodesServerPageOption
 
   function invalidateAndReload(opts: { resetToFirstPage?: boolean } = {}): void {
     if (!options.enabled) return;
-    swr.invalidate(QUERY_KEYS.manualNodesRoot);
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.manualNodesRoot, refetchType: 'none' });
     if (opts.resetToFirstPage && currentPage.value !== 1) {
       currentPage.value = 1;
       return;
     }
     void loadPage({ force: true });
   }
+
+  const pageItems = computed<StoreResourceItem[]>(() =>
+    (activeData.value?.items || []).map((item) => hydrateItemTags({ ...item, isUpdating: false })),
+  );
+  const totalCount = computed(() => Number(activeData.value?.total) || 0);
+  const filteredCount = computed(() => Number(activeData.value?.filteredTotal) || 0);
+  const totalPages = computed(() => Math.max(1, Number(activeData.value?.totalPages) || 1));
+  const tags = computed<string[]>(() => (Array.isArray(activeData.value?.tags) ? activeData.value.tags : []));
+  const facets = computed<ManualNodesPageFacets>(
+    () => activeData.value?.facets || { protocols: [], networks: [], countries: [] },
+  );
 
   const overlaidPageItems = computed<StoreResourceItem[]>(() => {
     const byId = options.storeNodesById.value;
@@ -220,8 +220,9 @@ export function useManualNodesServerPage(options: UseManualNodesServerPageOption
     }),
   }));
 
-  const isInitialLoading = computed(() => !hasLoaded.value);
-  const isPageFetching = computed(() => hasLoaded.value && isLoading.value);
+  const hasLoaded = computed(() => options.enabled && (activeData.value !== undefined || pageQuery.isFetched.value));
+  const isInitialLoading = computed(() => (options.enabled ? !hasLoaded.value : false));
+  const isPageFetching = computed(() => hasLoaded.value && pageQuery.isFetching.value && !isSilentRevalidate.value);
 
   return {
     paginatedItems: overlaidPageItems,

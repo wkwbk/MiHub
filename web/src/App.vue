@@ -14,7 +14,6 @@ import { storeToRefs } from 'pinia';
 import Footer from '@/components/layout/Footer.vue';
 import Header from '@/components/layout/Header.vue';
 import NavBar from '@/components/layout/NavBar.vue';
-import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import { useContextMenuState } from '@/composables/useContextMenu.js';
 import { ensureAdminLocaleLoaded, useI18n } from '@/i18n/index.js';
 import { configureAuthGuard, translateRouteTitle } from '@/router/index.js';
@@ -27,6 +26,9 @@ const ConfirmDialog = defineAsyncComponent(() => import('@/components/ui/Confirm
 const DesktopContextMenu = defineAsyncComponent(() => import('@/components/ui/DesktopContextMenu.vue'));
 const DesktopTitleBar = defineAsyncComponent(() => import('@/components/layout/DesktopTitleBar.vue'));
 const DesktopSidebar = defineAsyncComponent(() => import('@/components/layout/DesktopSidebar.vue'));
+const ScrollArea = defineAsyncComponent(() =>
+  import('@/components/ui/scroll-area/index.js').then((mod) => mod.ScrollArea),
+);
 const SubscriptionPortalView = defineAsyncComponent(() => import('@/views/SubscriptionPortalView.vue'));
 const Toast = defineAsyncComponent(() => import('@/components/ui/Toast.vue'));
 const VersionChangelogModal = defineAsyncComponent(() => import('@/components/modals/VersionChangelogModal.vue'));

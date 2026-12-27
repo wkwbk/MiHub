@@ -509,7 +509,6 @@ onMounted(() => {
     void fetchPublicLinks();
   }
   cancelModalPrefetch = scheduleIdlePrefetch([
-    loadNodePreviewModal,
     loadGuestbookModal,
     loadQuickImportModal,
     loadQrOverlay,

@@ -1,49 +1,72 @@
 <script lang="ts" setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Check, Copy, RefreshCw, Wifi, WifiOff } from '@lucide/vue';
-import type { WorkerCommandResult, WorkerInfo, WorkerLogsMeta } from '@/components/agents/types.js';
+import type { WorkerInfo, WorkerLogsMeta } from '@/components/agents/types.js';
 import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import { Button } from '@/components/ui/button/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useI18n } from '@/i18n/index.js';
-import { useSwrCache } from '@/composables/useSwrCache.js';
-import { fetchAgentWorkerLogs, fetchAgentWorkers } from '@/lib/agent-api.js';
-import { QUERY_KEYS } from '@/lib/query-client.js';
+import {
+  fetchWorkerLogDetailData,
+  useWorkerLogDetailQuery,
+  useWorkerLogsListQuery,
+} from '@/queries/useLogsQueries.js';
+import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
 
-interface WorkersLogsListCache {
-  workers: WorkerInfo[];
-  selectedWorkerId: string;
-}
-
-interface WorkerLogDetailCache {
-  lines: string[];
-  logsUpdatedAt: string;
-  meta: WorkerLogsMeta;
-}
-
 const { t, locale } = useI18n();
 const { showToast } = useToastStore();
-const workersSwr = useSwrCache<WorkersLogsListCache>(QUERY_KEYS.logsWorkers);
-const detailSwr = useSwrCache<WorkerLogDetailCache>();
+const queryClient = resolveComponentQueryClient();
 
-const initialWorkersCache = workersSwr.read();
-const hasLoadedWorkers = ref(Boolean(initialWorkersCache));
-const workers = ref<WorkerInfo[]>(initialWorkersCache?.workers ?? []);
-const selectedWorkerId = ref(initialWorkersCache?.selectedWorkerId ?? '');
-const initialDetailCache = selectedWorkerId.value
-  ? detailSwr.read(QUERY_KEYS.logsWorkerDetail(selectedWorkerId.value))
-  : undefined;
-const loadingWorkers = ref(!initialWorkersCache);
-const loadingLogs = ref(false);
-const lines = ref<string[]>(initialDetailCache?.lines ?? []);
-const logsUpdatedAt = ref(initialDetailCache?.logsUpdatedAt ?? '');
-const meta = ref<WorkerLogsMeta>(initialDetailCache?.meta ?? {});
+const workersQuery = useWorkerLogsListQuery({ queryClient });
+const workers = computed<WorkerInfo[]>(() => workersQuery.data.value ?? []);
+const hasLoadedWorkers = computed(() => workersQuery.data.value !== undefined || workersQuery.isFetched.value);
+const loadingWorkers = computed(() => workersQuery.isFetching.value && !hasLoadedWorkers.value);
+
+const selectedWorkerId = ref('');
+watch(
+  workers,
+  (list) => {
+    if (!selectedWorkerId.value && list.length > 0) {
+      selectedWorkerId.value = list[0].id;
+    } else if (selectedWorkerId.value && list.length > 0 && !list.some((w) => w.id === selectedWorkerId.value)) {
+      selectedWorkerId.value = list[0].id;
+    }
+  },
+  { immediate: true },
+);
+
+const detailQuery = useWorkerLogDetailQuery(selectedWorkerId, { queryClient });
+const refreshingDetail = ref(false);
+const loadingLogs = computed(
+  () => refreshingDetail.value || (detailQuery.isFetching.value && detailQuery.data.value === undefined),
+);
+const lines = computed<string[]>(() => detailQuery.data.value?.lines ?? []);
+const logsUpdatedAt = computed(() => detailQuery.data.value?.logsUpdatedAt ?? '');
+const meta = computed<WorkerLogsMeta>(() => detailQuery.data.value?.meta ?? {});
 const searchQuery = ref('');
 const copied = ref(false);
+
+watch(
+  () => workersQuery.error.value,
+  (err) => {
+    if (err && workersQuery.data.value === undefined) {
+      showToast(t('logsCenter.workers.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
+    }
+  },
+);
+
+watch(
+  () => detailQuery.error.value,
+  (err) => {
+    if (err && detailQuery.data.value === undefined) {
+      showToast(t('logsCenter.workers.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
+    }
+  },
+);
 
 function formatUpdatedAt(iso?: string): string {
   if (!iso) return '';
@@ -83,112 +106,28 @@ const filteredLines = computed(() => {
   return lines.value.filter((line) => line.toLowerCase().includes(q));
 });
 
-async function loadWorkers(silent = false): Promise<void> {
-  if (!silent) {
-    loadingWorkers.value = true;
-  }
-  try {
-    const res = await fetchAgentWorkers<{ success?: boolean; workers?: WorkerInfo[] }>();
-    const list = Array.isArray(res?.workers) ? res.workers : [];
-    workers.value = list;
-    if (!selectedWorkerId.value && list.length > 0) {
-      selectedWorkerId.value = list[0].id;
+async function loadSelectedWorkerLogs(refresh = false, silent = false): Promise<void> {
+  const targetWorkerId = selectedWorkerId.value;
+  if (!targetWorkerId) return;
+
+  if (!refresh) {
+    const res = await detailQuery.refetch();
+    if (res.error && !silent) {
+      showToast(t('logsCenter.workers.loadFailed', { message: extractErrorMessage(res.error, 'error') }), 'error');
     }
-    hasLoadedWorkers.value = true;
-    workersSwr.write({
-      workers: workers.value,
-      selectedWorkerId: selectedWorkerId.value,
-    });
+    return;
+  }
+
+  refreshingDetail.value = true;
+  try {
+    const snapshot = await fetchWorkerLogDetailData(targetWorkerId, { refresh: true });
+    queryClient.setQueryData(QUERY_KEYS.logsWorkerDetail(targetWorkerId), snapshot);
   } catch (err) {
     if (!silent) {
       showToast(t('logsCenter.workers.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
     }
   } finally {
-    hasLoadedWorkers.value = true;
-    loadingWorkers.value = false;
-  }
-}
-
-async function loadSelectedWorkerLogs(refresh = false, silent = false): Promise<void> {
-  const targetWorkerId = selectedWorkerId.value;
-  if (!targetWorkerId) {
-    lines.value = [];
-    logsUpdatedAt.value = '';
-    meta.value = {};
-    return;
-  }
-  const detailKey = QUERY_KEYS.logsWorkerDetail(targetWorkerId);
-  const cachedDetail = !refresh ? detailSwr.read(detailKey) : undefined;
-  if (cachedDetail) {
-    lines.value = cachedDetail.lines;
-    logsUpdatedAt.value = cachedDetail.logsUpdatedAt;
-    meta.value = cachedDetail.meta;
-    if (detailSwr.isFresh(detailKey)) return;
-  }
-  const isSilent = silent || Boolean(cachedDetail);
-  if (!isSilent) {
-    loadingLogs.value = true;
-  }
-  try {
-    const res = await fetchAgentWorkerLogs<{
-      success?: boolean;
-      lines?: string[];
-      logsUpdatedAt?: string;
-      cores?: Record<string, { installed?: boolean; running?: boolean; version?: string }>;
-      lastError?: string;
-      lastCommandResult?: WorkerCommandResult;
-      error?: string;
-    }>(targetWorkerId, { refresh });
-    if (selectedWorkerId.value !== targetWorkerId) return;
-    if (res?.success) {
-      const nextLines = Array.isArray(res.lines) ? res.lines : [];
-      const nextUpdatedAt = typeof res.logsUpdatedAt === 'string' ? res.logsUpdatedAt : '';
-      const nextMeta: WorkerLogsMeta = {
-        cores: res.cores
-          ? {
-              ...(res.cores.xray
-                ? {
-                    xray: {
-                      installed: Boolean(res.cores.xray.installed),
-                      running: Boolean(res.cores.xray.running),
-                      version: res.cores.xray.version,
-                    },
-                  }
-                : {}),
-              ...(res.cores['sing-box']
-                ? {
-                    'sing-box': {
-                      installed: Boolean(res.cores['sing-box'].installed),
-                      running: Boolean(res.cores['sing-box'].running),
-                      version: res.cores['sing-box'].version,
-                    },
-                  }
-                : {}),
-            }
-          : undefined,
-        lastError: res.lastError,
-        lastCommandResult: res.lastCommandResult,
-      };
-      lines.value = nextLines;
-      logsUpdatedAt.value = nextUpdatedAt;
-      meta.value = nextMeta;
-      detailSwr.write(
-        {
-          lines: nextLines,
-          logsUpdatedAt: nextUpdatedAt,
-          meta: nextMeta,
-        },
-        detailKey,
-      );
-    } else if (!isSilent) {
-      showToast(t('logsCenter.workers.loadFailed', { message: res?.error || 'error' }), 'error');
-    }
-  } catch (err) {
-    if (!isSilent) {
-      showToast(t('logsCenter.workers.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
-    }
-  } finally {
-    loadingLogs.value = false;
+    refreshingDetail.value = false;
   }
 }
 
@@ -203,29 +142,6 @@ async function handleCopyAll(): Promise<void> {
     }, 1500);
   }
 }
-
-watch(selectedWorkerId, (nextId) => {
-  if (hasLoadedWorkers.value) {
-    workersSwr.write({
-      workers: workers.value,
-      selectedWorkerId: nextId,
-    });
-  }
-  void loadSelectedWorkerLogs(false);
-});
-
-onMounted(async () => {
-  if (!initialWorkersCache) {
-    await loadWorkers(false);
-    return;
-  }
-  if (!workersSwr.isFresh()) {
-    void loadWorkers(true);
-  }
-  if (selectedWorkerId.value) {
-    void loadSelectedWorkerLogs(false, true);
-  }
-});
 </script>
 
 <template>

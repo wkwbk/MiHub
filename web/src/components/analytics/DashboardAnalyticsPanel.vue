@@ -22,6 +22,7 @@ const AnalyticsWorldMap = defineAsyncComponent({
 
 <script lang="ts" setup>
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { useDocumentVisibility } from '@vueuse/core';
 import { getActivePinia } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import {
@@ -191,7 +192,10 @@ const eventsFilterState = computed(() => ({
   pageSize: eventsPageSize,
 }));
 
-const pollInterval = computed<number | false>(() => (autoRefresh.value ? 10_000 : false));
+const documentVisibility = useDocumentVisibility();
+const pollInterval = computed<number | false>(() =>
+  autoRefresh.value && documentVisibility.value !== 'hidden' ? 10_000 : false,
+);
 
 const summaryQuery = useAnalyticsSummaryQuery(filterState, {
   refetchInterval: pollInterval,

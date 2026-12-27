@@ -1,21 +1,11 @@
-import type { MaybeRefOrGetter } from 'vue';
-import { type QueryClient, useQuery } from '@tanstack/vue-query';
+import { type QueryClient } from '@tanstack/vue-query';
 import type { AgentConfig, ProbeCoresStatus } from '@/core/agent-types.js';
 import { fetchAgentConfig, fetchProbeCores } from '@/lib/agent-api.js';
-import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
+import { QUERY_KEYS } from '@/lib/query-client.js';
 
 export type ProbeCoreEngine = 'sing-box' | 'xray' | 'mihomo';
 
 const PROBE_CORE_ENGINES: readonly ProbeCoreEngine[] = ['sing-box', 'xray', 'mihomo'];
-
-export interface UseAgentQueryOptions {
-  enabled?: MaybeRefOrGetter<boolean>;
-  staleTime?: number;
-  gcTime?: number;
-  retry?: boolean | number;
-  refetchOnWindowFocus?: boolean;
-  queryClient?: QueryClient;
-}
 
 function isFetchingQuery(queryClient: QueryClient, queryKey: readonly unknown[]): boolean {
   return queryClient.getQueryState(queryKey)?.fetchStatus === 'fetching';
@@ -75,32 +65,4 @@ export function clearAgentQueries(queryClient: QueryClient | null | undefined): 
   if (!queryClient) return;
   queryClient.removeQueries({ queryKey: QUERY_KEYS.agentConfig });
   queryClient.removeQueries({ queryKey: QUERY_KEYS.agentProbeCores });
-}
-
-export function useAgentConfigQuery(options: UseAgentQueryOptions = {}) {
-  const { queryClient: providedClient, ...queryOptions } = options;
-  const queryClient = providedClient || resolveComponentQueryClient();
-  return useQuery(
-    {
-      queryKey: QUERY_KEYS.agentConfig,
-      staleTime: options.staleTime ?? Infinity,
-      queryFn: fetchAgentConfigData,
-      ...queryOptions,
-    },
-    queryClient,
-  );
-}
-
-export function useProbeCoresQuery(options: UseAgentQueryOptions = {}) {
-  const { queryClient: providedClient, ...queryOptions } = options;
-  const queryClient = providedClient || resolveComponentQueryClient();
-  return useQuery(
-    {
-      queryKey: QUERY_KEYS.agentProbeCores,
-      staleTime: options.staleTime ?? Infinity,
-      queryFn: fetchProbeCoresData,
-      ...queryOptions,
-    },
-    queryClient,
-  );
 }

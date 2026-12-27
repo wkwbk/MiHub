@@ -1,11 +1,10 @@
-import { type MaybeRefOrGetter } from 'vue';
-import { type QueryClient, useQuery } from '@tanstack/vue-query';
+import { type QueryClient } from '@tanstack/vue-query';
 import { isRecord } from '@/core/utils/guards.js';
 import type { RuleTemplate, SettingsConfig, StoreProfileConfig, StoreResourceItem } from '@/core/types.js';
 import { api } from '@/lib/http.js';
 import { fetchSettings } from '@/lib/api/settings.js';
 import type { ApiResult } from '@/lib/api/shared.js';
-import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
+import { QUERY_KEYS } from '@/lib/query-client.js';
 import { TIMING } from '@/constants/timing.js';
 import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
@@ -363,52 +362,4 @@ export function clearAppDataQueryCache(queryClient?: QueryClient | null): void {
   if (queryClient) {
     queryClient.removeQueries({ queryKey: ['app'] });
   }
-}
-
-export interface ReactiveQueryHookOptions {
-  enabled?: MaybeRefOrGetter<boolean>;
-  staleTime?: number;
-  gcTime?: number;
-  retry?: boolean | number;
-  refetchOnWindowFocus?: boolean;
-  queryClient?: QueryClient;
-}
-
-export function useAppDataQuery(options: ReactiveQueryHookOptions = {}) {
-  const { queryClient: providedClient, ...queryOptions } = options;
-  const queryClient = providedClient || resolveComponentQueryClient();
-  return useQuery(
-    {
-      queryKey: QUERY_KEYS.appData,
-      queryFn: fetchNormalizedAppData,
-      ...queryOptions,
-    },
-    queryClient,
-  );
-}
-
-export function useSettingsQuery(options: ReactiveQueryHookOptions = {}) {
-  const { queryClient: providedClient, ...queryOptions } = options;
-  const queryClient = providedClient || resolveComponentQueryClient();
-  return useQuery(
-    {
-      queryKey: QUERY_KEYS.settings,
-      queryFn: fetchSettingsData,
-      ...queryOptions,
-    },
-    queryClient,
-  );
-}
-
-export function useRuleTemplatesQuery(options: ReactiveQueryHookOptions = {}) {
-  const { queryClient: providedClient, ...queryOptions } = options;
-  const queryClient = providedClient || resolveComponentQueryClient();
-  return useQuery(
-    {
-      queryKey: QUERY_KEYS.ruleTemplates,
-      queryFn: fetchRuleTemplatesData,
-      ...queryOptions,
-    },
-    queryClient,
-  );
 }

@@ -97,12 +97,18 @@ const downloading = ref(false);
 const expandedSeq = ref<number | null>(null);
 const copiedSeq = ref<number | null>(null);
 
+const BASE_RECONNECT_DELAY_MS = 2000;
+const MAX_RECONNECT_DELAY_MS = 15000;
+
 const liveEnabled = ref(true);
+const isPageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState !== 'hidden');
 const streamStatus = ref<'connecting' | 'connected' | 'reconnecting' | 'paused'>('connecting');
 const { indicator: streamIndicator } = useLiveStreamIndicator(liveEnabled, streamStatus);
 const manualRefreshing = ref(false);
 let socket: WebSocket | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let reconnectDelayMs = BASE_RECONNECT_DELAY_MS;
+let visibilityListening = false;
 let flushFrameId: number | null = null;
 let pendingFrames: SystemLogEntry[] = [];
 const seenSeqs = new Set<number>();
@@ -391,6 +397,10 @@ function resolveSystemLogsWSUrl(): string {
   return API_ENDPOINTS.SYSTEM_LOGS_WS;
 }
 
+function canStreamLogs(): boolean {
+  return liveEnabled.value && isPageVisible.value && hasLoaded.value && !unmounted;
+}
+
 function closeStream(): void {
   cancelScheduledFlush();
   if (reconnectTimer !== null) {
@@ -406,7 +416,7 @@ function closeStream(): void {
       // ignore close errors
     }
   }
-  if (!liveEnabled.value) {
+  if (!liveEnabled.value || !isPageVisible.value || unmounted) {
     streamStatus.value = 'paused';
   }
 }
@@ -419,22 +429,24 @@ function handleSocketDisconnect(ws: WebSocket): void {
   } catch {
     // ignore close errors on already-closed socket
   }
-  if (!liveEnabled.value || unmounted) {
+  if (!canStreamLogs()) {
     streamStatus.value = 'paused';
     return;
   }
   streamStatus.value = 'reconnecting';
+  const delay = reconnectDelayMs;
+  reconnectDelayMs = Math.min(reconnectDelayMs * 2, MAX_RECONNECT_DELAY_MS);
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    if (liveEnabled.value && !unmounted) {
+    if (canStreamLogs()) {
       connectStream(true);
     }
-  }, 3000);
+  }, delay);
 }
 
 function connectStream(isRetry = false): void {
   closeStream();
-  if (!liveEnabled.value || unmounted || typeof WebSocket === 'undefined') {
+  if (!canStreamLogs() || typeof WebSocket === 'undefined') {
     streamStatus.value = 'paused';
     return;
   }
@@ -449,6 +461,7 @@ function connectStream(isRetry = false): void {
       const envelope = JSON.parse(String(evt.data)) as { event?: string; data?: unknown };
       if (!envelope || typeof envelope !== 'object') return;
       if (envelope.event === 'ready') {
+        reconnectDelayMs = BASE_RECONNECT_DELAY_MS;
         streamStatus.value = 'connected';
         return;
       }
@@ -477,10 +490,40 @@ function connectStream(isRetry = false): void {
 function toggleLive(): void {
   liveEnabled.value = !liveEnabled.value;
   if (liveEnabled.value) {
-    connectStream();
+    reconnectDelayMs = BASE_RECONNECT_DELAY_MS;
+    if (canStreamLogs()) {
+      connectStream();
+    }
   } else {
     closeStream();
   }
+}
+
+function handleVisibilityChange(): void {
+  if (typeof document === 'undefined' || unmounted) return;
+  const visible = document.visibilityState !== 'hidden';
+  const wasHidden = !isPageVisible.value;
+  isPageVisible.value = visible;
+  if (!visible) {
+    closeStream();
+    return;
+  }
+  if (wasHidden && canStreamLogs()) {
+    reconnectDelayMs = BASE_RECONNECT_DELAY_MS;
+    connectStream();
+  }
+}
+
+function attachVisibilityListener(): void {
+  if (visibilityListening || typeof document === 'undefined') return;
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  visibilityListening = true;
+}
+
+function detachVisibilityListener(): void {
+  if (!visibilityListening || typeof document === 'undefined') return;
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
+  visibilityListening = false;
 }
 
 async function handleServerLevelChange(nextLevel: string): Promise<void> {
@@ -586,8 +629,10 @@ watch(liveEnabled, (enabled) => {
 
 onMounted(async () => {
   unmounted = false;
+  isPageVisible.value = typeof document === 'undefined' ? true : document.visibilityState !== 'hidden';
+  attachVisibilityListener();
   if (hasLoaded.value) {
-    if (liveEnabled.value && !unmounted) {
+    if (canStreamLogs()) {
       connectStream();
     }
     if (!logsSwr.isFresh()) {
@@ -596,13 +641,14 @@ onMounted(async () => {
     return;
   }
   await loadLogs();
-  if (liveEnabled.value && !unmounted) {
+  if (canStreamLogs()) {
     connectStream();
   }
 });
 
 onUnmounted(() => {
   unmounted = true;
+  detachVisibilityListener();
   persistSystemLogsCache();
   closeStream();
 });

@@ -41,13 +41,18 @@ const loadedMessages = shallowRef<Record<string, LocaleMessages>>({
 });
 
 const localeLoaders: Record<string, () => Promise<{ default: LocaleMessages } | LocaleMessages>> = {
-  'en-US': () => import('@/i18n/locales/en-US.js'),
+  'en-US': () => import('@/i18n/locales/en-US-public.js'),
+};
+
+const adminLocaleLoaders: Record<string, () => Promise<{ default: LocaleMessages } | LocaleMessages>> = {
+  'zh-CN': () => import('@/i18n/locales/zh-CN-admin.js'),
+  'en-US': () => import('@/i18n/locales/en-US-admin.js'),
 };
 
 const pendingLocaleLoads = new Map<string, Promise<LocaleMessages>>();
-let adminZhLoaded = false;
+const loadedAdminLocales = new Set<string>();
 let adminLocaleNeeded = false;
-let pendingAdminZhLoad: Promise<void> | null = null;
+const pendingAdminLoads = new Map<string, Promise<void>>();
 
 function mergeLocaleDict(base: LocaleMessages, extra: LocaleMessages): LocaleMessages {
   const mergedSettings =
@@ -72,8 +77,10 @@ function unwrapLocaleModule(mod: { default?: LocaleMessages } | LocaleMessages):
 
 export function registerLocaleMessages(locale: string, dict: LocaleMessages | null | undefined): void {
   if (!locale || !dict) return;
-  if (locale === 'zh-CN') {
-    adminZhLoaded = 'agents' in dict;
+  if ('agents' in dict) {
+    loadedAdminLocales.add(locale);
+  } else {
+    loadedAdminLocales.delete(locale);
   }
   loadedMessages.value = {
     ...loadedMessages.value,
@@ -84,25 +91,31 @@ export function registerLocaleMessages(locale: string, dict: LocaleMessages | nu
 export async function ensureAdminLocaleLoaded(locale?: string): Promise<void> {
   adminLocaleNeeded = true;
   const activeLocale = normalizeLocale(locale || i18n?.locale.value);
-  if (activeLocale !== 'zh-CN' || adminZhLoaded) return;
-  if (pendingAdminZhLoad) return pendingAdminZhLoad;
+  if (loadedAdminLocales.has(activeLocale)) return;
+  const existing = pendingAdminLoads.get(activeLocale);
+  if (existing) return existing;
 
-  pendingAdminZhLoad = import('@/i18n/locales/zh-CN-admin.js')
-    .then((mod) => {
-      const adminDict = unwrapLocaleModule(mod);
-      if (adminZhLoaded) return;
-      const current = loadedMessages.value['zh-CN'] || {};
-      loadedMessages.value = {
-        ...loadedMessages.value,
-        'zh-CN': mergeLocaleDict(current, adminDict),
-      };
-      adminZhLoaded = true;
-    })
-    .finally(() => {
-      pendingAdminZhLoad = null;
-    });
+  const loader = adminLocaleLoaders[activeLocale];
+  if (!loader) return;
 
-  return pendingAdminZhLoad;
+  const task = (async () => {
+    await ensureLocaleLoaded(activeLocale);
+    if (loadedAdminLocales.has(activeLocale)) return;
+    const mod = await loader();
+    const adminDict = unwrapLocaleModule(mod);
+    if (loadedAdminLocales.has(activeLocale)) return;
+    const current = loadedMessages.value[activeLocale] || {};
+    loadedMessages.value = {
+      ...loadedMessages.value,
+      [activeLocale]: mergeLocaleDict(current, adminDict),
+    };
+    loadedAdminLocales.add(activeLocale);
+  })().finally(() => {
+    pendingAdminLoads.delete(activeLocale);
+  });
+
+  pendingAdminLoads.set(activeLocale, task);
+  return task;
 }
 
 export async function ensureLocaleLoaded(locale?: string): Promise<LocaleMessages> {
@@ -118,6 +131,10 @@ export async function ensureLocaleLoaded(locale?: string): Promise<LocaleMessage
 
   const promise = loader()
     .then((mod) => {
+      const existingAfterLoad = loadedMessages.value[normalized];
+      if (existingAfterLoad) {
+        return existingAfterLoad;
+      }
       const dict = unwrapLocaleModule(mod);
       registerLocaleMessages(normalized, dict);
       return dict;
@@ -204,10 +221,10 @@ export function createI18n(options: CreateI18nOptions = {}): I18nInstance {
 
   const set = (nextLocale: string): void => {
     const normalized = normalizeLocale(nextLocale);
-    if (!loadedMessages.value[normalized]) {
-      void ensureLocaleLoaded(normalized);
-    } else if (normalized === 'zh-CN' && adminLocaleNeeded && !adminZhLoaded) {
+    if (adminLocaleNeeded && !loadedAdminLocales.has(normalized)) {
       void ensureAdminLocaleLoaded(normalized);
+    } else if (!loadedMessages.value[normalized]) {
+      void ensureLocaleLoaded(normalized);
     }
     locale.value = normalized;
     writeStoredLocale(normalized);

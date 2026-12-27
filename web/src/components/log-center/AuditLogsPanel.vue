@@ -1,12 +1,12 @@
 <script lang="ts" setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Check, ChevronDown, Copy, RefreshCw, Trash2 } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
 import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import { useI18n } from '@/i18n/index.js';
-import { useSwrCache } from '@/composables/useSwrCache.js';
-import { type AuditLogEntry, clearAuditLogs, fetchAuditLogs } from '@/lib/system-logs-api.js';
-import { QUERY_KEYS } from '@/lib/query-client.js';
+import { useAuditLogsQuery, useClearAuditLogsMutation } from '@/queries/useLogsQueries.js';
+import { type AuditLogEntry } from '@/lib/system-logs-api.js';
+import { resolveComponentQueryClient } from '@/lib/query-client.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -19,26 +19,30 @@ const emit = defineEmits<{
   'trace-req-id': [reqId: string];
 }>();
 
-interface AuditLogsCacheSnapshot {
-  entries: AuditLogEntry[];
-  total: number;
-}
-
 const { t, locale } = useI18n();
 const { showToast } = useToastStore();
-const auditSwr = useSwrCache<AuditLogsCacheSnapshot>(QUERY_KEYS.logsAudit);
+const queryClient = resolveComponentQueryClient();
+const auditQuery = useAuditLogsQuery({ queryClient });
+const clearAuditMutation = useClearAuditLogsMutation(queryClient);
 
-const initialAuditCache = auditSwr.read();
-const entries = ref<AuditLogEntry[]>(initialAuditCache?.entries ?? []);
-const total = ref(initialAuditCache?.total ?? 0);
-const loading = ref(!initialAuditCache);
-const hasLoaded = ref(Boolean(initialAuditCache));
-const clearing = ref(false);
+const entries = computed<AuditLogEntry[]>(() => auditQuery.data.value?.entries ?? []);
+const hasLoaded = computed(() => auditQuery.data.value !== undefined || auditQuery.isFetched.value);
+const loading = computed(() => auditQuery.isFetching.value);
+const clearing = computed(() => clearAuditMutation.isPending.value);
 const categoryFilter = ref('all');
 const statusFilter = ref('all');
 const searchQuery = ref('');
 const expandedId = ref<string | null>(null);
 const copiedId = ref<string | null>(null);
+
+watch(
+  () => auditQuery.error.value,
+  (err) => {
+    if (err && auditQuery.data.value === undefined) {
+      showToast(t('logsCenter.audit.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
+    }
+  },
+);
 
 const filteredEntries = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
@@ -71,22 +75,9 @@ function formatTime(ts?: number): string {
 }
 
 async function loadAuditLogs(silent = false): Promise<void> {
-  if (!silent) loading.value = true;
-  try {
-    const res = await fetchAuditLogs({ limit: 200 });
-    entries.value = Array.isArray(res.entries) ? res.entries : [];
-    total.value = Number(res.total || entries.value.length);
-    auditSwr.write({
-      entries: entries.value,
-      total: total.value,
-    });
-  } catch (err) {
-    if (!silent) {
-      showToast(t('logsCenter.audit.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
-    }
-  } finally {
-    loading.value = false;
-    hasLoaded.value = true;
+  const res = await auditQuery.refetch();
+  if (res.error && !silent) {
+    showToast(t('logsCenter.audit.loadFailed', { message: extractErrorMessage(res.error, 'error') }), 'error');
   }
 }
 
@@ -99,15 +90,12 @@ async function handleClear(): Promise<void> {
   });
   if (!confirmed) return;
 
-  clearing.value = true;
   try {
-    await clearAuditLogs();
+    await clearAuditMutation.mutateAsync();
     showToast(t('logsCenter.audit.cleared'), 'success');
     await loadAuditLogs();
   } catch (err) {
     showToast(t('logsCenter.audit.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
-  } finally {
-    clearing.value = false;
   }
 }
 
@@ -121,16 +109,6 @@ async function copyEntry(entry: AuditLogEntry): Promise<void> {
     }, 1500);
   }
 }
-
-onMounted(() => {
-  if (!initialAuditCache) {
-    void loadAuditLogs(false);
-    return;
-  }
-  if (!auditSwr.isFresh()) {
-    void loadAuditLogs(true);
-  }
-});
 </script>
 
 <template>
@@ -203,7 +181,7 @@ onMounted(() => {
                   size="sm"
                   type="button"
                   variant="secondary"
-                  @click="loadAuditLogs"
+                  @click="loadAuditLogs(false)"
                 >
                   <RefreshCw :class="{ 'animate-spin': loading }" class="h-3.5 w-3.5 shrink-0" />
                   <span class="hidden sm:inline">{{ t('logsCenter.audit.refresh') }}</span>

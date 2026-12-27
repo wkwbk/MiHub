@@ -1,12 +1,12 @@
 <script lang="ts" setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Check, ChevronDown, Copy, RefreshCw, Trash2 } from '@lucide/vue';
 import { confirmAction } from '@/composables/useConfirm.js';
 import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import { useI18n } from '@/i18n/index.js';
-import { useSwrCache } from '@/composables/useSwrCache.js';
-import { clearErrorReports, fetchErrorReports, type FrontendErrorReport } from '@/lib/system-logs-api.js';
-import { QUERY_KEYS } from '@/lib/query-client.js';
+import { useClearErrorReportsMutation, useErrorReportsQuery } from '@/queries/useLogsQueries.js';
+import { type FrontendErrorReport } from '@/lib/system-logs-api.js';
+import { resolveComponentQueryClient } from '@/lib/query-client.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { extractErrorMessage } from '@/utils/error-handler.js';
@@ -16,16 +16,26 @@ import { SearchInput } from '@/components/ui/search-input/index.js';
 
 const { t, locale } = useI18n();
 const { showToast } = useToastStore();
-const errorsSwr = useSwrCache<FrontendErrorReport[]>(QUERY_KEYS.logsErrors);
+const queryClient = resolveComponentQueryClient();
+const errorsQuery = useErrorReportsQuery({ queryClient });
+const clearErrorsMutation = useClearErrorReportsMutation(queryClient);
 
-const initialReportsCache = errorsSwr.read();
-const reports = ref<FrontendErrorReport[]>(initialReportsCache ?? []);
-const loading = ref(!initialReportsCache);
-const hasLoaded = ref(Boolean(initialReportsCache));
-const clearing = ref(false);
+const reports = computed<FrontendErrorReport[]>(() => errorsQuery.data.value ?? []);
+const hasLoaded = computed(() => errorsQuery.data.value !== undefined || errorsQuery.isFetched.value);
+const loading = computed(() => errorsQuery.isFetching.value);
+const clearing = computed(() => clearErrorsMutation.isPending.value);
 const searchQuery = ref('');
 const expandedId = ref<string | null>(null);
 const copiedId = ref<string | null>(null);
+
+watch(
+  () => errorsQuery.error.value,
+  (err) => {
+    if (err && errorsQuery.data.value === undefined) {
+      showToast(t('logsCenter.errors.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
+    }
+  },
+);
 
 const filteredReports = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
@@ -45,17 +55,9 @@ function formatTime(report: FrontendErrorReport): string {
 }
 
 async function loadReports(silent = false): Promise<void> {
-  if (!silent) loading.value = true;
-  try {
-    reports.value = await fetchErrorReports();
-    errorsSwr.write(reports.value);
-  } catch (err) {
-    if (!silent) {
-      showToast(t('logsCenter.errors.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
-    }
-  } finally {
-    loading.value = false;
-    hasLoaded.value = true;
+  const res = await errorsQuery.refetch();
+  if (res.error && !silent) {
+    showToast(t('logsCenter.errors.loadFailed', { message: extractErrorMessage(res.error, 'error') }), 'error');
   }
 }
 
@@ -68,16 +70,11 @@ async function handleClear(): Promise<void> {
   });
   if (!confirmed) return;
 
-  clearing.value = true;
   try {
-    await clearErrorReports();
-    reports.value = [];
-    errorsSwr.write([]);
+    await clearErrorsMutation.mutateAsync();
     showToast(t('logsCenter.errors.cleared'), 'success');
   } catch (err) {
     showToast(t('logsCenter.errors.loadFailed', { message: extractErrorMessage(err, 'error') }), 'error');
-  } finally {
-    clearing.value = false;
   }
 }
 
@@ -91,16 +88,6 @@ async function copyReport(report: FrontendErrorReport): Promise<void> {
     }, 1500);
   }
 }
-
-onMounted(() => {
-  if (!initialReportsCache) {
-    void loadReports(false);
-    return;
-  }
-  if (!errorsSwr.isFresh()) {
-    void loadReports(true);
-  }
-});
 </script>
 
 <template>

@@ -211,6 +211,7 @@ export function useAnalyticsSummaryQuery(
       retry: false,
       enabled: options.enabled,
       refetchInterval: options.refetchInterval,
+      refetchIntervalInBackground: false,
     },
     queryClient,
   );
@@ -235,6 +236,7 @@ export function useAnalyticsGeoQuery(
       retry: false,
       enabled: options.enabled,
       refetchInterval: options.refetchInterval,
+      refetchIntervalInBackground: false,
     },
     queryClient,
   );
@@ -288,6 +290,7 @@ export function useAnalyticsEventsQuery(
       retry: false,
       enabled: options.enabled,
       refetchInterval: options.refetchInterval,
+      refetchIntervalInBackground: false,
     },
     queryClient,
   );

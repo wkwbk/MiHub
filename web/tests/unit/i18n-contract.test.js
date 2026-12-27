@@ -5,8 +5,10 @@ import {
   createI18n,
   DEFAULT_LOCALE,
   detectInitialLocale,
+  ensureAdminLocaleLoaded,
   hasStoredLocale,
   i18n,
+  registerLocaleMessages,
   setLocale,
   SUPPORTED_LOCALES,
   t,
@@ -162,5 +164,39 @@ describe('MiHub i18n contract', () => {
     const corpus = srcCorpus.join('\n');
     const orphans = [...zhKeys].filter((k) => !corpus.includes(k) && !dynamicPrefixes.some((p) => k.startsWith(p)));
     expect(orphans).toEqual([]);
+  });
+
+  it('keeps public and admin locale partitions symmetric between zh-CN and en-US and lazy-loads en-US admin keys', async () => {
+    const { default: zhPublic } = await import('@/i18n/locales/zh-CN-public.js');
+    const { default: zhAdmin } = await import('@/i18n/locales/zh-CN-admin.js');
+    const { default: enPublic } = await import('@/i18n/locales/en-US-public.js');
+    const { default: enAdmin } = await import('@/i18n/locales/en-US-admin.js');
+    const { default: enAll } = await import('@/i18n/locales/en-US.js');
+
+    const flatten = (obj, prefix = '', out = new Set()) => {
+      for (const [k, v] of Object.entries(obj)) {
+        const key = prefix ? `${prefix}.${k}` : k;
+        if (v && typeof v === 'object' && !Array.isArray(v)) flatten(v, key, out);
+        else out.add(key);
+      }
+      return out;
+    };
+
+    const zhPubKeys = flatten(zhPublic);
+    const enPubKeys = flatten(enPublic);
+    const zhAdmKeys = flatten(zhAdmin);
+    const enAdmKeys = flatten(enAdmin);
+
+    expect([...zhPubKeys].filter((k) => !enPubKeys.has(k))).toEqual([]);
+    expect([...enPubKeys].filter((k) => !zhPubKeys.has(k))).toEqual([]);
+    expect([...zhAdmKeys].filter((k) => !enAdmKeys.has(k))).toEqual([]);
+    expect([...enAdmKeys].filter((k) => !zhAdmKeys.has(k))).toEqual([]);
+
+    registerLocaleMessages('en-US', enPublic);
+    setLocale('en-US');
+    expect(t('app.home', {}, 'en-US')).toBe('Home');
+    await ensureAdminLocaleLoaded('en-US');
+    expect(t('members.title', {}, 'en-US')).toBe('Users');
+    registerLocaleMessages('en-US', enAll);
   });
 });

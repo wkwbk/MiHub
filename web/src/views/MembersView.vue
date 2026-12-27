@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, inject, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, defineAsyncComponent, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { routerKey } from 'vue-router';
 import {
   Activity,
@@ -27,7 +27,6 @@ import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import {
   createMember,
   deleteMember,
-  fetchMembers,
   fetchMemberTrafficHistory,
   kickMember,
   resetMemberTraffic,
@@ -36,7 +35,6 @@ import {
   type GlobalMemberItem,
   type MemberTrafficHistoryResponse,
 } from '@/lib/api/members.js';
-import { fetchAgentInbounds, fetchAgentWorkers } from '@/lib/agent-api.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
@@ -45,10 +43,10 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useAgentStore } from '@/stores/useAgentStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { useSwrCache } from '@/composables/useSwrCache.js';
+import { useMembersSnapshotQuery } from '@/queries/useMembersQueries.js';
 import { useListPagination } from '@/composables/useListPagination.js';
 import { useI18n } from '@/i18n/index.js';
-import { QUERY_KEYS } from '@/lib/query-client.js';
+import { resolveComponentQueryClient } from '@/lib/query-client.js';
 import { scrollToPaginationStart } from '@/utils/scroll.js';
 import { Button } from '@/components/ui/button/index.js';
 import EmptyState from '@/components/ui/EmptyState.vue';
@@ -91,20 +89,23 @@ function goToProfiles() {
   }
 }
 
-interface MembersCacheSnapshot {
-  items: GlobalMemberItem[];
-  workers: WorkerInfo[];
-  inbounds: InboundSpec[];
-}
-
-const membersSwr = useSwrCache<MembersCacheSnapshot>(QUERY_KEYS.members);
-const initialMembersCache = membersSwr.read();
-const hasLoaded = ref(Boolean(initialMembersCache));
-const loading = ref(!initialMembersCache);
+const queryClient = resolveComponentQueryClient();
+const membersQuery = useMembersSnapshotQuery({ queryClient });
+const hasLoaded = computed(() => membersQuery.data.value !== undefined || membersQuery.isFetched.value);
+const loading = computed(() => membersQuery.isFetching.value);
 const busyId = ref('');
-const items = ref<GlobalMemberItem[]>(initialMembersCache?.items ?? []);
-const workers = ref<WorkerInfo[]>(initialMembersCache?.workers ?? []);
-const inbounds = ref<InboundSpec[]>(initialMembersCache?.inbounds ?? []);
+const items = computed<GlobalMemberItem[]>(() => membersQuery.data.value?.items ?? []);
+const workers = computed<WorkerInfo[]>(() => membersQuery.data.value?.workers ?? []);
+const inbounds = computed<InboundSpec[]>(() => membersQuery.data.value?.inbounds ?? []);
+
+watch(
+  () => membersQuery.error.value,
+  (err) => {
+    if (err && membersQuery.data.value === undefined) {
+      showToast(err instanceof Error ? err.message : t('members.toastLoadFailed'), 'error');
+    }
+  },
+);
 
 const searchQuery = ref('');
 const statusFilter = ref<'all' | 'online' | 'disabled'>('all');
@@ -259,26 +260,9 @@ function toggleDialogProfile(profileId: string, checked?: boolean) {
 }
 
 async function loadAll(silent = false) {
-  if (!silent) loading.value = true;
-  try {
-    const [memberList, wkRes, ibRes] = await Promise.all([
-      fetchMembers(),
-      fetchAgentWorkers<{ success?: boolean; workers?: WorkerInfo[] }>().catch(() => null),
-      fetchAgentInbounds<{ success?: boolean; inbounds?: InboundSpec[] }>().catch(() => null),
-    ]);
-    items.value = memberList;
-    if (wkRes?.success && Array.isArray(wkRes.workers)) workers.value = wkRes.workers;
-    if (ibRes?.success && Array.isArray(ibRes.inbounds)) inbounds.value = ibRes.inbounds;
-    membersSwr.write({
-      items: items.value,
-      workers: workers.value,
-      inbounds: inbounds.value,
-    });
-  } catch (err) {
-    if (!silent) showToast(err instanceof Error ? err.message : t('members.toastLoadFailed'), 'error');
-  } finally {
-    hasLoaded.value = true;
-    if (!silent) loading.value = false;
+  const res = await membersQuery.refetch();
+  if (res.error && !silent) {
+    showToast(res.error instanceof Error ? res.error.message : t('members.toastLoadFailed'), 'error');
   }
 }
 
@@ -464,11 +448,6 @@ async function changeHistoryWindow(memberId: string, hours: number) {
 let unregisterStream: (() => void) | null = null;
 
 onMounted(() => {
-  if (!initialMembersCache) {
-    void loadAll(false);
-  } else if (!membersSwr.isFresh()) {
-    void loadAll(true);
-  }
   unregisterStream = agentStore.registerStreamListener({
     onResourcesChanged: () => {
       void loadAll(true);

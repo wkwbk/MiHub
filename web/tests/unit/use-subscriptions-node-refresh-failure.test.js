@@ -58,8 +58,9 @@ vi.mock('@/utils/error-handler.js', () => ({
 }));
 
 describe('useSubscriptions manual node refresh failures', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetModules();
+    await import('../setup/i18n-preload.js');
     mocks.subscriptionsRef.value = [];
     mocks.applySubscriptionRuntimeUpdate.mockClear();
     mocks.applySubscriptionRuntimeUpdatesBatch.mockClear();
