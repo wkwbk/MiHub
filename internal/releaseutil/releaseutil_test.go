@@ -425,6 +425,38 @@ func TestHTTPHelpersAndSingboxResolution(t *testing.T) {
 	if url != want {
 		t.Fatalf("got %q, want %q", url, want)
 	}
+
+	// API release resolution returns asset name, URL, SHA-256 digest, and zip flag for latest & tagged releases.
+	digestHex := shaHex([]byte("singbox-archive"))
+	relSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/https://api.github.com/repos/SagerNet/sing-box/releases/latest":
+			fmt.Fprintf(w, `{"tag_name":"v1.14.7","assets":[{"name":"sing-box-1.14.7-linux-amd64-musl.tar.gz","browser_download_url":"https://example.com/musl.tar.gz","digest":"sha256:%s"},{"name":"sing-box-1.14.7-linux-amd64.tar.gz","browser_download_url":"https://example.com/glibc.tar.gz","digest":"sha256:%s"}]}`,
+				strings.Repeat("0", 64), digestHex)
+		case "/https://api.github.com/repos/SagerNet/sing-box/releases/tags/v1.14.7":
+			fmt.Fprintf(w, `{"tag_name":"v1.14.7","assets":[{"name":"sing-box-1.14.7-windows-amd64.zip","browser_download_url":"https://example.com/win.zip","digest":"sha256:%s"}]}`,
+				digestHex)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer relSrv.Close()
+
+	assetName, dlURL, gotSHA, err := ResolveLatestSingboxLinuxTar(context.Background(), client, "amd64", relSrv.URL, "test-ua")
+	if err != nil {
+		t.Fatalf("ResolveLatestSingboxLinuxTar failed: %v", err)
+	}
+	if assetName != "sing-box-1.14.7-linux-amd64.tar.gz" || dlURL != "https://example.com/glibc.tar.gz" || gotSHA != digestHex {
+		t.Fatalf("ResolveLatestSingboxLinuxTar = (%q, %q, %q)", assetName, dlURL, gotSHA)
+	}
+
+	tagAsset, tagURL, tagSHA, isZip, err := ResolveSingboxReleaseByTag(context.Background(), client, "1.14.7", "windows", "amd64", relSrv.URL, "test-ua")
+	if err != nil {
+		t.Fatalf("ResolveSingboxReleaseByTag failed: %v", err)
+	}
+	if tagAsset != "sing-box-1.14.7-windows-amd64.zip" || tagURL != "https://example.com/win.zip" || tagSHA != digestHex || !isZip {
+		t.Fatalf("ResolveSingboxReleaseByTag = (%q, %q, %q, %v)", tagAsset, tagURL, tagSHA, isZip)
+	}
 }
 
 func TestGitHubReleaseAssetSelectionAndDigest(t *testing.T) {

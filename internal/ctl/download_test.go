@@ -228,3 +228,107 @@ func TestVersionsMatchAndEnsureCLIWrapper(t *testing.T) {
 		t.Fatalf("expected cli.env created: %v", err)
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestInstallSingboxVerifiesSHA256(t *testing.T) {
+	var tarBuf bytes.Buffer
+	gw := gzip.NewWriter(&tarBuf)
+	tw := tar.NewWriter(gw)
+	sbPayload := []byte("verified-sing-box-binary")
+	if err := tw.WriteHeader(&tar.Header{
+		Name:     "sing-box-1.14.7-linux-amd64/sing-box",
+		Mode:     0o755,
+		Size:     int64(len(sbPayload)),
+		Typeflag: tar.TypeReg,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(sbPayload); err != nil {
+		t.Fatal(err)
+	}
+	_ = tw.Close()
+	_ = gw.Close()
+	validTar := tarBuf.Bytes()
+	validSHA := shaHex(validTar)
+
+	mode := "valid"
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/https://api.github.com/repos/SagerNet/sing-box/releases/latest":
+			digestField := fmt.Sprintf(`"digest":"sha256:%s"`, validSHA)
+			if mode == "missing-digest" {
+				digestField = `"digest":""`
+			}
+			fmt.Fprintf(w, `{"tag_name":"v1.14.7","assets":[{"name":"sing-box-1.14.7-linux-amd64.tar.gz","browser_download_url":"https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-linux-amd64.tar.gz",%s}]}`, digestField)
+		case "/https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-linux-amd64.tar.gz":
+			if mode == "tampered" {
+				_, _ = w.Write([]byte("tampered-archive-payload"))
+				return
+			}
+			_, _ = w.Write(validTar)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	offlineClient := &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Host == "api.github.com" {
+				return nil, fmt.Errorf("offline test blocks direct api.github.com")
+			}
+			return http.DefaultTransport.RoundTrip(req)
+		}),
+	}
+
+	newApp := func(sbBin string) *App {
+		cfg := DefaultConfig()
+		cfg.GitHubProxy = srv.URL
+		cfg.SingboxBin = sbBin
+		var out, errOut bytes.Buffer
+		noColor := false
+		return NewApp(Options{
+			Cfg:          cfg,
+			Out:          &out,
+			ErrOut:       &errOut,
+			HTTPClient:   offlineClient,
+			Runner:       &fakeRunner{available: map[string]bool{"sing-box": false}},
+			ColorEnabled: &noColor,
+		})
+	}
+
+	// 1. Missing digest in Release JSON must fail closed.
+	mode = "missing-digest"
+	missingBin := filepath.Join(t.TempDir(), "sing-box-missing")
+	if err := newApp(missingBin).InstallSingbox(context.Background(), "amd64"); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+		t.Fatalf("expected missing digest error, got %v", err)
+	}
+	if _, err := os.Stat(missingBin); !os.IsNotExist(err) {
+		t.Fatal("missing-digest run must not install sing-box")
+	}
+
+	// 2. Tampered archive failing SHA-256 must fail and not install.
+	mode = "tampered"
+	tamperedBin := filepath.Join(t.TempDir(), "sing-box-tampered")
+	if err := newApp(tamperedBin).InstallSingbox(context.Background(), "amd64"); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+		t.Fatalf("expected SHA-256 verification error on tampered archive, got %v", err)
+	}
+	if _, err := os.Stat(tamperedBin); !os.IsNotExist(err) {
+		t.Fatal("tampered run must not install sing-box")
+	}
+
+	// 3. Valid digest + valid archive installs cleanly.
+	mode = "valid"
+	validBin := filepath.Join(t.TempDir(), "sing-box-ok")
+	if err := newApp(validBin).InstallSingbox(context.Background(), "amd64"); err != nil {
+		t.Fatalf("expected InstallSingbox to succeed, got %v", err)
+	}
+	gotBytes, err := os.ReadFile(validBin)
+	if err != nil || string(gotBytes) != string(sbPayload) {
+		t.Fatalf("installed sing-box mismatch: %q, %v", string(gotBytes), err)
+	}
+}

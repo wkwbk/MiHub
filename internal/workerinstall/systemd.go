@@ -26,6 +26,10 @@ func RenderWorkerServiceUnit(workerEtcDir, workerBin string, readOnlyHome bool) 
 	}
 	etcDir := SanitizeSingleLine(workerEtcDir)
 	binPath := SanitizeSingleLine(workerBin)
+	binDir := SanitizeSingleLine(path.Dir(binPath))
+	if binDir == "" || binDir == "." {
+		binDir = "/usr/local/bin"
+	}
 	return fmt.Sprintf(`[Unit]
 Description=MiHub Headless Worker Agent
 After=network-online.target
@@ -40,15 +44,23 @@ Restart=always
 RestartSec=3
 TimeoutStopSec=15s
 LimitNOFILE=65536
+NoNewPrivileges=true
 PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=-%s -%s -/usr/local/share/xray
 ProtectHome=%s
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
+ProtectClock=true
+ProtectKernelLogs=true
+ProtectHostname=true
+RestrictNamespaces=true
 LockPersonality=true
 RestrictSUIDSGID=true
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW CAP_DAC_OVERRIDE CAP_FOWNER CAP_CHOWN CAP_KILL
 
 [Install]
 WantedBy=multi-user.target
-`, etcDir, etcDir, binPath, protectHome)
+`, etcDir, etcDir, binPath, etcDir, binDir, protectHome)
 }

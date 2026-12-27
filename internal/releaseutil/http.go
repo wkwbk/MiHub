@@ -261,6 +261,64 @@ func ResolveLatestSingboxLinuxTarURL(ctx context.Context, client *http.Client, a
 	return "", fmt.Errorf("未能解析 sing-box linux-%s.tar.gz 下载地址", arch)
 }
 
+func resolveSingboxReleaseFromAPIs(ctx context.Context, client *http.Client, baseAPIURLs []string, suffix, proxyPrefix, userAgent string) (assetName, downloadURL, sha256Hex string, err error) {
+	var lastErr error
+	for _, baseURL := range baseAPIURLs {
+		candidates := []string{baseURL}
+		if proxied := ApplyGitHubProxyPrefix(baseURL, proxyPrefix); proxied != baseURL {
+			candidates = append(candidates, proxied)
+		}
+		for _, candidate := range candidates {
+			if ctx.Err() != nil {
+				return "", "", "", ctx.Err()
+			}
+			req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, candidate, nil)
+			if reqErr != nil {
+				lastErr = reqErr
+				continue
+			}
+			req.Header.Set("Accept", "application/vnd.github+json")
+			if strings.TrimSpace(userAgent) != "" {
+				req.Header.Set("User-Agent", userAgent)
+			}
+			rel, fetchErr := FetchGitHubRelease(ctx, client, req)
+			if fetchErr != nil {
+				lastErr = fetchErr
+				continue
+			}
+			if name, dlURL, sha, ok := SelectSingboxReleaseAsset(rel, suffix); ok {
+				return name, dlURL, sha, nil
+			}
+			lastErr = fmt.Errorf("未找到匹配的 sing-box 资源 (%s, tag=%s)", suffix, strings.TrimSpace(rel.TagName))
+		}
+	}
+	if lastErr != nil {
+		return "", "", "", fmt.Errorf("未能解析 sing-box %s 下载信息: %w", suffix, lastErr)
+	}
+	return "", "", "", fmt.Errorf("未能解析 sing-box %s 下载信息", suffix)
+}
+
+// ResolveLatestSingboxLinuxTar resolves the latest non-musl Linux sing-box tar.gz asset, download URL, and SHA-256 digest via GitHub Releases API.
+func ResolveLatestSingboxLinuxTar(ctx context.Context, client *http.Client, arch, proxyPrefix, userAgent string) (assetName, downloadURL, sha256Hex string, err error) {
+	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", RepoSingBox)
+	return resolveSingboxReleaseFromAPIs(ctx, client, []string{apiURL}, "linux-"+arch+".tar.gz", proxyPrefix, userAgent)
+}
+
+// ResolveSingboxReleaseByTag resolves a specific sing-box release tag asset, download URL, SHA-256 digest, and zip flag via GitHub Releases API.
+func ResolveSingboxReleaseByTag(ctx context.Context, client *http.Client, version, goos, goarch, proxyPrefix, userAgent string) (assetName, downloadURL, sha256Hex string, isZip bool, err error) {
+	suffix, isZip, err := SingboxAssetSuffix(goos, goarch, SingboxAssetOptions{})
+	if err != nil {
+		return "", "", "", false, err
+	}
+	tag := "v" + NormalizeVersion(version)
+	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/tags/%s", RepoSingBox, tag)
+	assetName, downloadURL, sha256Hex, err = resolveSingboxReleaseFromAPIs(ctx, client, []string{apiURL}, suffix, proxyPrefix, userAgent)
+	if err != nil {
+		return "", "", "", false, err
+	}
+	return assetName, downloadURL, sha256Hex, isZip, nil
+}
+
 // GitHubReleaseAsset describes one downloadable asset from a GitHub Release API payload.
 type GitHubReleaseAsset struct {
 	Name               string `json:"name"`

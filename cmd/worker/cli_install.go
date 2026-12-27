@@ -408,9 +408,12 @@ func (c *workerCLI) installWorkerSingbox(ctx context.Context, arch, proxyPrefix 
 		return nil
 	}
 
-	dlURL, err := releaseutil.ResolveLatestSingboxLinuxTarURL(ctx, c.HTTPClient, arch, proxyPrefix, "mihub-worker-installer")
+	assetName, dlURL, expectedSHA, err := releaseutil.ResolveLatestSingboxLinuxTar(ctx, c.HTTPClient, arch, proxyPrefix, "mihub-worker-installer")
 	if err != nil {
 		return err
+	}
+	if !releaseutil.IsValidSHA256Hex(expectedSHA) {
+		return fmt.Errorf("sing-box Release 元数据缺少 SHA-256 摘要 (%s)，拒绝安装未验证的压缩包", assetName)
 	}
 
 	tmpDir, err := os.MkdirTemp("", "mihub-sb-dl-*")
@@ -419,12 +422,16 @@ func (c *workerCLI) installWorkerSingbox(ctx context.Context, arch, proxyPrefix 
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	c.logInfo("正在下载并安装 sing-box (%s)...", arch)
-	tarPath := filepath.Join(tmpDir, "sing-box.tar.gz")
+	c.logInfo("正在下载并安装 sing-box (%s)...", assetName)
+	tarPath := filepath.Join(tmpDir, assetName)
 	dlHeaders := map[string]string{"User-Agent": "mihub-worker-installer"}
 	if err := releaseutil.DownloadFile(ctx, c.HTTPClient, releaseutil.ApplyGitHubProxyPrefix(dlURL, proxyPrefix), tarPath, dlHeaders, 3, 0); err != nil {
 		return fmt.Errorf("下载 sing-box 失败: %w", err)
 	}
+	if err := releaseutil.VerifyFileSHA256(tarPath, expectedSHA); err != nil {
+		return fmt.Errorf("SHA-256 校验失败 (%s)，拒绝安装未验证的 sing-box 压缩包: %w", assetName, err)
+	}
+	c.logInfo("SHA-256 校验通过: %s", assetName)
 	if err := releaseutil.ExtractFileFromTarGzAtomic(tarPath, "sing-box", c.Paths.SingboxBin, 0o755, 0); err != nil {
 		return err
 	}

@@ -156,19 +156,30 @@ func TestExternalAPIOpenAPIRefsAndCheckedInFileParity(t *testing.T) {
 	spec := ExternalAPIOpenAPISpec()
 	components, _ := spec["components"].(map[string]any)
 	schemas, _ := components["schemas"].(map[string]any)
-	if len(schemas) == 0 {
-		t.Fatal("expected OpenAPI components.schemas to be non-empty")
+	responses, _ := components["responses"].(map[string]any)
+	if len(schemas) == 0 || len(responses) == 0 {
+		t.Fatal("expected OpenAPI components.schemas and components.responses to be non-empty")
 	}
 
-	// Verify every $ref resolves inside components.schemas.
+	// Verify every $ref resolves inside components.schemas or components.responses.
 	var checkRefs func(v any)
 	checkRefs = func(v any) {
 		switch typed := v.(type) {
 		case map[string]any:
 			if ref, ok := typed["$ref"].(string); ok {
-				name := strings.TrimPrefix(ref, "#/components/schemas/")
-				if name == ref || schemas[name] == nil {
-					t.Fatalf("dangling OpenAPI schema $ref: %s", ref)
+				switch {
+				case strings.HasPrefix(ref, "#/components/schemas/"):
+					name := strings.TrimPrefix(ref, "#/components/schemas/")
+					if schemas[name] == nil {
+						t.Fatalf("dangling OpenAPI schema $ref: %s", ref)
+					}
+				case strings.HasPrefix(ref, "#/components/responses/"):
+					name := strings.TrimPrefix(ref, "#/components/responses/")
+					if responses[name] == nil {
+						t.Fatalf("dangling OpenAPI response $ref: %s", ref)
+					}
+				default:
+					t.Fatalf("unsupported OpenAPI $ref target: %s", ref)
 				}
 			}
 			for _, child := range typed {

@@ -73,10 +73,18 @@ func TestSystemdIDPurgeAndCLIHelpers(t *testing.T) {
 	for _, want := range []string{
 		"ProtectHome=read-only",
 		"TimeoutStopSec=15s",
+		"NoNewPrivileges=true",
+		"ProtectSystem=full",
+		"ReadWritePaths=-/etc/mihub-worker -/usr/local/bin -/usr/local/share/xray",
 		"ProtectKernelTunables=true",
 		"ProtectKernelModules=true",
 		"ProtectControlGroups=true",
+		"ProtectClock=true",
+		"ProtectKernelLogs=true",
+		"ProtectHostname=true",
+		"RestrictNamespaces=true",
 		"LockPersonality=true",
+		"CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW CAP_DAC_OVERRIDE CAP_FOWNER CAP_CHOWN CAP_KILL",
 	} {
 		if !strings.Contains(unitRO, want) {
 			t.Fatalf("expected %q in worker unit:\n%s", want, unitRO)

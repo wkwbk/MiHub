@@ -44,12 +44,12 @@ func extErrorResponse(desc string) map[string]any {
 
 func extDefaultErrorResponses() map[string]any {
 	return map[string]any{
-		"400": extErrorResponse("Invalid request payload or validation error"),
-		"401": extErrorResponse("Missing or invalid Bearer token"),
-		"403": extErrorResponse("External API disabled or insufficient permissions"),
-		"404": extErrorResponse("Resource not found"),
-		"409": extErrorResponse("Optimistic concurrency version conflict"),
-		"429": extErrorResponse("Too many failed authentication attempts"),
+		"400": map[string]any{"$ref": "#/components/responses/BadRequest"},
+		"401": map[string]any{"$ref": "#/components/responses/Unauthorized"},
+		"403": map[string]any{"$ref": "#/components/responses/Forbidden"},
+		"404": map[string]any{"$ref": "#/components/responses/NotFound"},
+		"409": map[string]any{"$ref": "#/components/responses/Conflict"},
+		"429": map[string]any{"$ref": "#/components/responses/TooManyRequests"},
 	}
 }
 
@@ -115,8 +115,8 @@ func ExternalAPIOpenAPISpec() map[string]any {
 							},
 						},
 					},
-					"401": extErrorResponse("Missing or invalid Bearer token"),
-					"403": extErrorResponse("External API disabled"),
+					"401": map[string]any{"$ref": "#/components/responses/Unauthorized"},
+					"403": map[string]any{"$ref": "#/components/responses/Forbidden"},
 				},
 			},
 		},
@@ -414,6 +414,14 @@ func ExternalAPIOpenAPISpec() map[string]any {
 					"bearerFormat": "Opaque Token",
 					"description":  "External API bearer token configured under settings.externalApi.tokens.",
 				},
+			},
+			"responses": map[string]any{
+				"BadRequest":      extErrorResponse("Invalid request payload or validation error"),
+				"Unauthorized":    extErrorResponse("Missing or invalid Bearer token"),
+				"Forbidden":       extErrorResponse("External API disabled or insufficient permissions"),
+				"NotFound":        extErrorResponse("Resource not found"),
+				"Conflict":        extErrorResponse("Optimistic concurrency version conflict"),
+				"TooManyRequests": extErrorResponse("Too many failed authentication attempts"),
 			},
 			"schemas": schemas,
 		},

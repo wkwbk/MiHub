@@ -3,7 +3,13 @@ import { API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import type { StoreProfileConfig, StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { t } from '@/i18n/index.js';
 import { getItemTags, hydrateItemTags, normalizeTagList } from '@/utils/tags.js';
-import type { MutationConflict, RecordPatchOptions, ResourceEndpointGroup, ResourceKind } from './types.js';
+import type {
+  MutationConflict,
+  RecordPatchOptions,
+  ResourceEndpointGroup,
+  ResourceKind,
+  SubscriptionRuntimePatch,
+} from './types.js';
 
 export const RESOURCE_ENDPOINTS: Record<ResourceKind, ResourceEndpointGroup> = {
   subscription: {
@@ -153,4 +159,29 @@ export function restoreOrderFromBaseline<T extends { id: string }>(currentList: 
   const ordered = baselineIds.map((id) => byId.get(id)).filter((item): item is T => Boolean(item));
   const additions = currentList.filter((item) => !baselineSet.has(item.id));
   return [...ordered, ...additions];
+}
+
+const SUBSCRIPTION_RUNTIME_KEYS: ReadonlyArray<keyof SubscriptionRuntimePatch> = [
+  'nodeCount',
+  'lastGoodNodeCount',
+  'userInfo',
+  'detectedName',
+  'lastError',
+  'lastUpdate',
+  'nodeCacheUpdatedAt',
+  'nodeCacheCount',
+  'isUpdating',
+];
+
+export function mergeSubscriptionRuntimeItem(
+  current: StoreResourceItem,
+  runtimePatch: SubscriptionRuntimePatch,
+): StoreResourceItem {
+  const next: StoreResourceItem = { ...current };
+  for (const key of SUBSCRIPTION_RUNTIME_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(runtimePatch, key)) {
+      (next as Record<string, unknown>)[key] = runtimePatch[key];
+    }
+  }
+  return next;
 }

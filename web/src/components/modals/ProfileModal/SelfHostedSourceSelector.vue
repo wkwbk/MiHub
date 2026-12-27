@@ -21,6 +21,7 @@ import type {
 import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import { previewSelfHostedSource } from '@/lib/api/resources.js';
 import { deriveSelfHostedEnabled, normalizeSelfHostedMode } from '@/core/domain/self-hosted-source.js';
+import { useI18n } from '@/i18n/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
@@ -47,6 +48,8 @@ const emit = defineEmits<{
   'preview-summary': [summary: { totalInbounds: number; enabled: boolean } | null];
   'go-hosts': [];
 }>();
+
+const { t } = useI18n();
 
 function normalizeSource(raw?: ProfileSelfHostedSource | null): ProfileSelfHostedSource {
   const mode = normalizeSelfHostedMode(raw?.mode, raw?.enabled);
@@ -311,7 +314,7 @@ async function runPreviewNow() {
     emit('preview-summary', res && res.summary ? { totalInbounds: res.summary.totalInbounds, enabled: true } : null);
   } catch (err) {
     if (seq !== previewSeq) return;
-    previewError.value = err instanceof Error ? err.message : '匹配预览请求失败';
+    previewError.value = err instanceof Error ? err.message : t('profileModal.selfHosted.previewFailed');
   } finally {
     if (seq === previewSeq) {
       previewLoading.value = false;
@@ -357,14 +360,14 @@ onUnmounted(() => {
       class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed border-line bg-surface px-3.5 py-2.5 text-[11px] text-fg-muted"
       data-testid="self-hosted-no-workers-hint"
     >
-      <span>当前尚未接入服务器，接入后即可在此勾选服务器并自动同步自建节点。</span>
+      <span>{{ t('profileModal.selfHosted.noWorkersHint') }}</span>
       <button
         class="inline-flex items-center gap-1 font-medium text-fg hover:text-accent transition-colors cursor-pointer shrink-0"
         data-testid="self-hosted-go-hosts-btn"
         type="button"
         @click="emit('go-hosts')"
       >
-        <span>去接入服务器</span>
+        <span>{{ t('profileModal.selfHosted.goHosts') }}</span>
         <ArrowRight class="h-3 w-3" />
       </button>
     </div>
@@ -374,14 +377,14 @@ onUnmounted(() => {
       <div class="rounded-md border border-line bg-surface divide-y divide-line-subtle overflow-hidden">
         <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
           <div class="min-w-0">
-            <div class="font-medium text-fg">全部服务器（新接入服务器自动包含）</div>
+            <div class="font-medium text-fg">{{ t('profileModal.selfHosted.allServersTitle') }}</div>
             <div class="mt-0.5 text-[11px] text-fg-subtle">
-              开启时自动包含所有服务器上的可用入站；关闭后可直接勾选特定服务器
+              {{ t('profileModal.selfHosted.allServersDesc') }}
             </div>
           </div>
           <Switch
+            :aria-label="t('profileModal.selfHosted.allServersTitle')"
             :model-value="source.mode === 'all'"
-            aria-label="全部服务器（新接入服务器自动包含）"
             class="shrink-0"
             data-testid="self-hosted-all-servers-toggle"
             @update:model-value="handleAllServersToggle(Boolean($event))"
@@ -393,7 +396,12 @@ onUnmounted(() => {
           <div class="px-3.5 py-2.5 space-y-2 border-b border-line-subtle bg-inset/20">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="font-medium text-fg">
-                选择服务器（已选 {{ selectedWorkersCount }} / {{ workers.length }} 台）
+                {{
+                  t('profileModal.selfHosted.selectServersCount', {
+                    selected: selectedWorkersCount,
+                    total: workers.length,
+                  })
+                }}
               </span>
               <div class="flex items-center gap-1.5">
                 <button
@@ -403,7 +411,7 @@ onUnmounted(() => {
                   type="button"
                   @click="selectAllWorkers"
                 >
-                  全选
+                  {{ t('profileModal.selfHosted.selectAll') }}
                 </button>
                 <button
                   v-if="(source.workerIds?.length || 0) > 0"
@@ -412,7 +420,7 @@ onUnmounted(() => {
                   type="button"
                   @click="clearSelectedWorkers"
                 >
-                  清空
+                  {{ t('profileModal.selfHosted.clear') }}
                 </button>
               </div>
             </div>
@@ -420,23 +428,23 @@ onUnmounted(() => {
             <SearchInput
               v-if="workers.length > 6"
               v-model="workerSearch"
-              clear-label="清空搜索"
+              :clear-label="t('profileModal.selfHosted.searchWorkersClear')"
+              :placeholder="t('profileModal.selfHosted.searchWorkersPlaceholder')"
               input-test-id="self-hosted-worker-search"
-              placeholder="搜索服务器名称、地区、分组或标签..."
               size="xs"
             />
 
             <p v-if="(source.workerIds?.length || 0) === 0" class="text-[11px] text-fg-subtle">
               {{
                 hasConditionFilters
-                  ? '当前未单独勾选服务器，将从符合下方高级筛选条件的所有服务器中汇总入站。'
-                  : '请开启上方「全部服务器」、勾选具体服务器，或展开下方高级筛选条件。'
+                  ? t('profileModal.selfHosted.noWorkerSelectedWithFilters')
+                  : t('profileModal.selfHosted.noWorkerSelectedHint')
               }}
             </p>
           </div>
 
           <div v-if="filteredWorkers.length === 0" class="py-4 text-center text-[11px] text-fg-subtle">
-            没有匹配的服务器
+            {{ t('profileModal.selfHosted.noMatchingWorkers') }}
           </div>
 
           <div v-else class="max-h-56 overflow-y-auto divide-y divide-line-subtle bg-surface">
@@ -452,8 +460,18 @@ onUnmounted(() => {
                   :model-value="hasArrayItem(source.workerIds, wk.id)"
                   @update:model-value="toggleWorkerSelection(wk.id)"
                 />
-                <Wifi v-if="wk.online" aria-hidden="true" class="h-3.5 w-3.5 text-emerald-500 shrink-0" title="在线" />
-                <WifiOff v-else aria-hidden="true" class="h-3.5 w-3.5 text-fg-muted shrink-0" title="离线" />
+                <Wifi
+                  v-if="wk.online"
+                  aria-hidden="true"
+                  :title="t('profileModal.selfHosted.statusOnline')"
+                  class="h-3.5 w-3.5 text-emerald-500 shrink-0"
+                />
+                <WifiOff
+                  v-else
+                  aria-hidden="true"
+                  :title="t('profileModal.selfHosted.statusOffline')"
+                  class="h-3.5 w-3.5 text-fg-muted shrink-0"
+                />
                 <CountryFlag :code="wk.region" />
                 <span :class="wk.online ? 'text-fg' : 'text-fg-muted'" class="font-medium truncate">{{
                   wk.name || wk.id
@@ -473,7 +491,9 @@ onUnmounted(() => {
                   </Badge>
                 </template>
               </div>
-              <span class="shrink-0 font-mono text-[11px] text-fg-muted"> {{ getWorkerInboundCount(wk) }} 个入站 </span>
+              <span class="shrink-0 font-mono text-[11px] text-fg-muted">
+                {{ t('profileModal.selfHosted.inboundsCount', { count: getWorkerInboundCount(wk) }) }}
+              </span>
             </label>
           </div>
         </div>
@@ -485,9 +505,9 @@ onUnmounted(() => {
           data-testid="self-hosted-manual-mode-banner"
         >
           <span class="text-fg-muted">
-            当前正在使用「按单个入站手动挑选」（已选
+            {{ t('profileModal.selfHosted.manualModeBannerBefore') }}
             <strong class="font-mono text-fg">{{ source.inboundIds?.length || 0 }}</strong>
-            个入站），可在下方高级区调整。
+            {{ t('profileModal.selfHosted.manualModeBannerAfter') }}
           </span>
           <button
             class="h-6 inline-flex items-center justify-center rounded-sm border border-line bg-surface px-2 font-medium text-fg hover:border-line-strong transition-colors cursor-pointer shrink-0"
@@ -495,7 +515,7 @@ onUnmounted(() => {
             type="button"
             @click="patchSource({ mode: 'selector' })"
           >
-            切回勾选服务器
+            {{ t('profileModal.selfHosted.switchToSelector') }}
           </button>
         </div>
       </div>
@@ -510,7 +530,7 @@ onUnmounted(() => {
         >
           <span class="inline-flex items-center gap-1.5 min-w-0">
             <SlidersHorizontal class="h-3.5 w-3.5 shrink-0" />
-            <span>高级筛选与选项</span>
+            <span>{{ t('profileModal.selfHosted.advancedToggle') }}</span>
             <Badge
               v-if="advancedConfigCount > 0"
               class="bg-surface text-fg"
@@ -518,7 +538,7 @@ onUnmounted(() => {
               size="xs"
               variant="default"
             >
-              已配置 {{ advancedConfigCount }} 项
+              {{ t('profileModal.selfHosted.advancedConfiguredCount', { count: advancedConfigCount }) }}
             </Badge>
           </span>
           <ChevronDown v-if="showAdvanced" class="h-3.5 w-3.5 shrink-0" />
@@ -533,8 +553,8 @@ onUnmounted(() => {
           <!-- Switch to Per-Inbound Manual Picker -->
           <label class="flex items-center justify-between gap-2 cursor-pointer">
             <div>
-              <div class="font-medium text-fg">改为按单个入站手动挑选</div>
-              <div class="text-[10px] text-fg-subtle">开启后可精确勾选单条入站配置（不会自动包含后续新建入站）</div>
+              <div class="font-medium text-fg">{{ t('profileModal.selfHosted.manualModeTitle') }}</div>
+              <div class="text-[10px] text-fg-subtle">{{ t('profileModal.selfHosted.manualModeDesc') }}</div>
             </div>
             <Switch
               :model-value="source.mode === 'manual'"
@@ -552,15 +572,19 @@ onUnmounted(() => {
             <div
               class="px-3.5 py-2.5 border-b border-line-subtle bg-inset/20 flex flex-wrap items-center justify-between gap-2"
             >
-              <span class="font-medium text-fg">选择入站（已选 {{ source.inboundIds?.length || 0 }} 个）</span>
+              <span class="font-medium text-fg">{{
+                t('profileModal.selfHosted.selectInboundsCount', { count: source.inboundIds?.length || 0 })
+              }}</span>
               <input
                 v-model="manualInboundSearch"
+                :placeholder="t('profileModal.selfHosted.searchInboundsPlaceholder')"
                 class="h-7 w-full sm:w-56 px-2.5 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                placeholder="搜索备注、服务器、协议或端口..."
                 type="text"
               />
             </div>
-            <div v-if="selectableInbounds.length === 0" class="py-4 text-center text-fg-subtle">暂无可选入站</div>
+            <div v-if="selectableInbounds.length === 0" class="py-4 text-center text-fg-subtle">
+              {{ t('profileModal.selfHosted.noSelectableInbounds') }}
+            </div>
             <div v-else class="max-h-52 overflow-y-auto divide-y divide-line-subtle bg-surface">
               <label
                 v-for="ib in selectableInbounds"
@@ -583,13 +607,15 @@ onUnmounted(() => {
                     <div class="text-[10px] text-fg-subtle truncate">
                       {{ workerById.get(ib.workerId)?.name || ib.workerId }}
                       <template v-if="ib.tags && ib.tags.length > 0">
-                        · {{ ib.tags.map((t) => `#${t}`).join(' ') }}</template
+                        · {{ ib.tags.map((tag) => `#${tag}`).join(' ') }}</template
                       >
                     </div>
                   </div>
                 </div>
                 <span :class="ib.enabled ? 'text-emerald-500' : 'text-fg-subtle'" class="shrink-0 text-[10px]">
-                  {{ ib.enabled ? '启用' : '停用' }}
+                  {{
+                    ib.enabled ? t('profileModal.selfHosted.statusEnabled') : t('profileModal.selfHosted.statusDisabled')
+                  }}
                 </span>
               </label>
             </div>
@@ -598,12 +624,12 @@ onUnmounted(() => {
           <!-- Dynamic Attribute Filters (when not manual inbound mode) -->
           <div v-else class="border-t border-line-subtle pt-3.5 space-y-3" data-testid="self-hosted-filter-panel">
             <div class="text-[11px] font-medium text-fg">
-              按属性条件筛选（点击任意条件后将切换为按条件匹配，留空表示不限）
+              {{ t('profileModal.selfHosted.filterHint') }}
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="space-y-1.5">
-                <div class="text-[11px] font-medium text-fg-muted">地区</div>
+                <div class="text-[11px] font-medium text-fg-muted">{{ t('profileModal.selfHosted.filterRegion') }}</div>
                 <div v-if="availableRegions.length > 0" class="flex flex-wrap gap-1.5">
                   <FilterChip
                     v-for="r in availableRegions"
@@ -618,11 +644,13 @@ onUnmounted(() => {
                     <span>{{ r }}</span>
                   </FilterChip>
                 </div>
-                <p v-else class="text-[11px] text-fg-subtle">暂无地区标签</p>
+                <p v-else class="text-[11px] text-fg-subtle">{{ t('profileModal.selfHosted.emptyRegions') }}</p>
               </div>
 
               <div class="space-y-1.5">
-                <div class="text-[11px] font-medium text-fg-muted">服务器标签</div>
+                <div class="text-[11px] font-medium text-fg-muted">
+                  {{ t('profileModal.selfHosted.filterWorkerTags') }}
+                </div>
                 <div v-if="availableWorkerTags.length > 0" class="flex flex-wrap gap-1.5">
                   <FilterChip
                     v-for="tag in availableWorkerTags"
@@ -635,11 +663,13 @@ onUnmounted(() => {
                     #{{ tag }}
                   </FilterChip>
                 </div>
-                <p v-else class="text-[11px] text-fg-subtle">暂无服务器标签</p>
+                <p v-else class="text-[11px] text-fg-subtle">{{ t('profileModal.selfHosted.emptyWorkerTags') }}</p>
               </div>
 
               <div class="space-y-1.5">
-                <div class="text-[11px] font-medium text-fg-muted">入站标签</div>
+                <div class="text-[11px] font-medium text-fg-muted">
+                  {{ t('profileModal.selfHosted.filterInboundTags') }}
+                </div>
                 <div v-if="availableInboundTags.length > 0" class="flex flex-wrap gap-1.5">
                   <FilterChip
                     v-for="tag in availableInboundTags"
@@ -652,11 +682,13 @@ onUnmounted(() => {
                     #{{ tag }}
                   </FilterChip>
                 </div>
-                <p v-else class="text-[11px] text-fg-subtle">暂无入站标签</p>
+                <p v-else class="text-[11px] text-fg-subtle">{{ t('profileModal.selfHosted.emptyInboundTags') }}</p>
               </div>
 
               <div class="space-y-1.5">
-                <div class="text-[11px] font-medium text-fg-muted">协议类型</div>
+                <div class="text-[11px] font-medium text-fg-muted">
+                  {{ t('profileModal.selfHosted.filterProtocols') }}
+                </div>
                 <div v-if="availableProtocols.length > 0" class="flex flex-wrap gap-1.5">
                   <FilterChip
                     v-for="proto in availableProtocols"
@@ -670,11 +702,11 @@ onUnmounted(() => {
                     {{ proto }}
                   </FilterChip>
                 </div>
-                <p v-else class="text-[11px] text-fg-subtle">暂无入站协议</p>
+                <p v-else class="text-[11px] text-fg-subtle">{{ t('profileModal.selfHosted.emptyProtocols') }}</p>
               </div>
 
               <div class="space-y-1.5">
-                <div class="text-[11px] font-medium text-fg-muted">内核类型</div>
+                <div class="text-[11px] font-medium text-fg-muted">{{ t('profileModal.selfHosted.filterCores') }}</div>
                 <div v-if="availableCores.length > 0" class="flex flex-wrap gap-1.5">
                   <FilterChip
                     v-for="core in availableCores"
@@ -688,7 +720,7 @@ onUnmounted(() => {
                     {{ core }}
                   </FilterChip>
                 </div>
-                <p v-else class="text-[11px] text-fg-subtle">暂无内核信息</p>
+                <p v-else class="text-[11px] text-fg-subtle">{{ t('profileModal.selfHosted.emptyCores') }}</p>
               </div>
             </div>
           </div>
@@ -697,7 +729,9 @@ onUnmounted(() => {
           <div class="border-t border-line-subtle pt-3.5 space-y-3.5">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div class="space-y-1">
-                <span class="block text-[11px] text-fg-muted">标签多选匹配方式</span>
+                <span class="block text-[11px] text-fg-muted">{{
+                  t('profileModal.selfHosted.tagMatchModeLabel')
+                }}</span>
                 <Select
                   :model-value="source.tagMatchMode || 'any'"
                   @update:model-value="patchSource({ tagMatchMode: $event === 'all' ? 'all' : 'any' })"
@@ -706,14 +740,16 @@ onUnmounted(() => {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="any">满足任一项即可（默认）</SelectItem>
-                    <SelectItem value="all">必须同时满足全部已选项</SelectItem>
+                    <SelectItem value="any">{{ t('profileModal.selfHosted.tagMatchAny') }}</SelectItem>
+                    <SelectItem value="all">{{ t('profileModal.selfHosted.tagMatchAll') }}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div class="space-y-1">
-                <span class="block text-[11px] text-fg-muted">端点覆写输出方式</span>
+                <span class="block text-[11px] text-fg-muted">{{
+                  t('profileModal.selfHosted.overrideModeLabel')
+                }}</span>
                 <Select
                   :model-value="source.hostOverrideMode || 'both'"
                   @update:model-value="
@@ -726,9 +762,13 @@ onUnmounted(() => {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="both">直连 + 优选域名都输出（默认）</SelectItem>
-                    <SelectItem value="override_only">仅输出优选域名（无优选时跳过该入站）</SelectItem>
-                    <SelectItem value="direct_only">仅输出服务器直连地址</SelectItem>
+                    <SelectItem value="both">{{ t('profileModal.selfHosted.overrideModeBoth') }}</SelectItem>
+                    <SelectItem value="override_only">{{
+                      t('profileModal.selfHosted.overrideModeOverrideOnly')
+                    }}</SelectItem>
+                    <SelectItem value="direct_only">{{
+                      t('profileModal.selfHosted.overrideModeDirectOnly')
+                    }}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -739,8 +779,8 @@ onUnmounted(() => {
             >
               <label class="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer">
                 <div>
-                  <div class="font-medium text-fg">自动跳过离线服务器</div>
-                  <div class="text-[10px] text-fg-subtle">拉取订阅时不返回离线服务器上的节点</div>
+                  <div class="font-medium text-fg">{{ t('profileModal.selfHosted.skipOfflineTitle') }}</div>
+                  <div class="text-[10px] text-fg-subtle">{{ t('profileModal.selfHosted.skipOfflineDesc') }}</div>
                 </div>
                 <Switch
                   :model-value="source.skipOfflineWorkers !== false"
@@ -750,8 +790,8 @@ onUnmounted(() => {
 
               <label class="flex items-center justify-between gap-2 px-3 py-2 cursor-pointer">
                 <div>
-                  <div class="font-medium text-fg">包含无用户协议（如 WireGuard）</div>
-                  <div class="text-[10px] text-fg-subtle">同时包含 WireGuard / Mixed / HTTP 等无需独立凭据的入站</div>
+                  <div class="font-medium text-fg">{{ t('profileModal.selfHosted.includeClientlessTitle') }}</div>
+                  <div class="text-[10px] text-fg-subtle">{{ t('profileModal.selfHosted.includeClientlessDesc') }}</div>
                 </div>
                 <Switch
                   :model-value="source.includeClientless !== false"
@@ -761,11 +801,13 @@ onUnmounted(() => {
             </div>
 
             <div class="space-y-1">
-              <span class="block text-[11px] text-fg-muted">节点命名模板（可选）</span>
+              <span class="block text-[11px] text-fg-muted">{{
+                t('profileModal.selfHosted.nameTemplateLabel')
+              }}</span>
               <input
+                :placeholder="t('profileModal.selfHosted.nameTemplatePlaceholder')"
                 :value="source.nameTemplate || ''"
                 class="w-full h-8 px-3 rounded-md border border-line bg-surface text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-                placeholder="例如: {workerName}-{remark}"
                 type="text"
                 @input="patchSource({ nameTemplate: ($event.target as HTMLInputElement).value })"
               />
@@ -773,7 +815,11 @@ onUnmounted(() => {
 
             <div v-if="source.mode !== 'manual' && (inbounds || []).length > 0" class="space-y-1.5">
               <div class="text-[11px] text-fg-muted">
-                排除指定入站（已排除 {{ source.excludeInboundIds?.length || 0 }} 个）
+                {{
+                  t('profileModal.selfHosted.excludeInboundsLabel', {
+                    count: source.excludeInboundIds?.length || 0,
+                  })
+                }}
               </div>
               <div class="max-h-32 overflow-y-auto flex flex-wrap gap-1.5 rounded-md border border-line bg-surface p-2">
                 <button
@@ -806,18 +852,27 @@ onUnmounted(() => {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <Layers class="h-3.5 w-3.5 text-fg-muted" />
-          <span class="font-semibold text-fg">实时匹配预览</span>
+          <span class="font-semibold text-fg">{{ t('profileModal.selfHosted.livePreviewTitle') }}</span>
           <Loader2 v-if="previewLoading" class="h-3.5 w-3.5 animate-spin text-fg-muted" />
           <template v-else-if="previewResult?.summary">
             <Badge class="px-2 text-fg" size="xs" variant="muted">
-              {{ previewResult.summary.totalWorkers }} 台服务器 · {{ previewResult.summary.totalInbounds }} 个入站 ·
-              预计 {{ previewResult.summary.estimatedNodeCount }} 个节点
+              {{
+                t('profileModal.selfHosted.previewSummary', {
+                  workers: previewResult.summary.totalWorkers,
+                  inbounds: previewResult.summary.totalInbounds,
+                  nodes: previewResult.summary.estimatedNodeCount,
+                })
+              }}
             </Badge>
             <span
               v-if="previewResult.summary.skippedOfflineInbounds > 0"
               class="px-2 py-0.5 rounded-sm border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px]"
             >
-              离线跳过 {{ previewResult.summary.skippedOfflineInbounds }} 个入站
+              {{
+                t('profileModal.selfHosted.skippedOfflineBadge', {
+                  count: previewResult.summary.skippedOfflineInbounds,
+                })
+              }}
             </span>
           </template>
         </div>
@@ -828,7 +883,7 @@ onUnmounted(() => {
           @click="runPreviewNow"
         >
           <RefreshCw class="h-3 w-3" />
-          刷新预览
+          {{ t('profileModal.selfHosted.refreshPreview') }}
         </button>
       </div>
 
@@ -838,7 +893,7 @@ onUnmounted(() => {
 
       <template v-else-if="previewResult?.matchedInbounds">
         <div v-if="previewResult.matchedInbounds.length === 0" class="py-3 text-center text-fg-subtle text-[11px]">
-          当前条件未命中任何启用中的自建入站
+          {{ t('profileModal.selfHosted.emptyPreviewMatch') }}
         </div>
 
         <div v-else class="space-y-2">
@@ -869,11 +924,16 @@ onUnmounted(() => {
               <div class="flex items-center gap-2 min-w-0">
                 <Wifi
                   v-if="ib.workerOnline"
+                  :title="t('profileModal.selfHosted.statusOnline')"
                   aria-hidden="true"
                   class="h-3 w-3 text-emerald-500 shrink-0"
-                  title="在线"
                 />
-                <WifiOff v-else aria-hidden="true" class="h-3 w-3 text-fg-muted shrink-0" title="离线" />
+                <WifiOff
+                  v-else
+                  :title="t('profileModal.selfHosted.statusOffline')"
+                  aria-hidden="true"
+                  class="h-3 w-3 text-fg-muted shrink-0"
+                />
                 <span class="font-medium text-fg truncate">{{ ib.remark || ib.id }}</span>
                 <span class="text-fg-subtle truncate">@ {{ ib.workerName }}</span>
                 <Badge class="bg-surface px-1 font-mono uppercase" size="2xs" variant="default">
@@ -884,10 +944,14 @@ onUnmounted(() => {
                 </span>
               </div>
               <div class="flex items-center gap-1.5 shrink-0 font-mono text-[10px]">
-                <span v-if="ib.skippedByOffline" class="text-amber-500">离线已跳过</span>
+                <span v-if="ib.skippedByOffline" class="text-amber-500">{{
+                  t('profileModal.selfHosted.skippedOfflineLabel')
+                }}</span>
                 <span v-else class="text-fg-muted">
-                  {{ ib.estimatedNodeCount }} 个节点
-                  <template v-if="ib.hostOverrideCount > 0">（含 {{ ib.hostOverrideCount }} 个优选地址）</template>
+                  {{ t('profileModal.selfHosted.estimatedNodes', { count: ib.estimatedNodeCount }) }}
+                  <template v-if="ib.hostOverrideCount > 0">{{
+                    t('profileModal.selfHosted.hostOverrideSuffix', { count: ib.hostOverrideCount })
+                  }}</template>
                 </span>
               </div>
             </div>

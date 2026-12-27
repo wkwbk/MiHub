@@ -286,4 +286,73 @@ describe('SelfHostedSourceSelector', () => {
     expect(withManual.find('[data-testid="self-hosted-manual-panel"]').exists()).toBe(true);
     expect(withManual.find('[data-testid="self-hosted-manual-mode-banner"]').exists()).toBe(true);
   });
+
+  it('renders complete English translations without raw keys or leftover Chinese text when locale is en-US', async () => {
+    setLocale('en-US');
+    mockApiPost.mockResolvedValue({
+      success: true,
+      data: {
+        matchedWorkers: [{ id: 'w-1', name: 'JP-Edge', online: true, inboundCount: 1 }],
+        matchedInbounds: [
+          {
+            id: 'ib-1',
+            workerId: 'w-1',
+            workerName: 'JP-Edge',
+            workerOnline: true,
+            remark: 'VLESS-Edge',
+            protocol: 'vless',
+            core: 'xray',
+            port: 443,
+            hostOverrideCount: 1,
+            estimatedNodeCount: 2,
+          },
+        ],
+        summary: {
+          totalWorkers: 1,
+          onlineWorkers: 1,
+          offlineWorkers: 0,
+          totalInbounds: 1,
+          activeInbounds: 1,
+          skippedOfflineInbounds: 1,
+          totalVariants: 2,
+          estimatedNodeCount: 2,
+        },
+      },
+    });
+
+    const { wrapper } = mountWithPlugins(SelfHostedSourceSelector, {
+      locale: 'en-US',
+      pinia: false,
+      props: {
+        modelValue: { enabled: true, mode: 'selector' },
+        workers: [{ id: 'w-1', name: 'JP-Edge', publicHost: '1.1.1.1', online: true }],
+        inbounds: [
+          {
+            id: 'ib-1',
+            workerId: 'w-1',
+            remark: 'VLESS-Edge',
+            protocol: 'vless',
+            core: 'xray',
+            port: 443,
+            enabled: true,
+          },
+        ],
+      },
+      stubs: { ...PASSIVE_SELECT_STUBS, Switch: SwitchStub },
+    });
+
+    const refreshBtn = wrapper.findAll('button').find((b) => b.text().includes('Refresh preview'));
+    expect(refreshBtn).toBeTruthy();
+    await refreshBtn.trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="self-hosted-advanced-toggle"]').trigger('click');
+    await flushPromises();
+
+    const text = wrapper.text();
+    expect(text).toContain('All servers (auto-include newly added servers)');
+    expect(text).toContain('Live match preview');
+    expect(text).toContain('Advanced filters & options');
+    expect(text).not.toContain('profileModal.selfHosted.');
+    expect(/[\u4e00-\u9fa5]/.test(text)).toBe(false);
+  });
 });

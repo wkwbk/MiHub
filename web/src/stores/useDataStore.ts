@@ -53,15 +53,16 @@ import type {
 import {
   buildPatchRequestBody,
   extractVersionConflict,
+  mergeSubscriptionRuntimeItem,
   normalizeProfileItem,
   normalizeResourceItem,
   RESOURCE_ENDPOINTS,
-  restoreOrderFromBaseline,
   serializeProfilePayload,
   serializeResourcePayload,
   unwrapApiData,
   upsertItemInList,
 } from './data-store/serialization.js';
+import { createDataStoreMutationController } from './data-store/mutation-queue.js';
 
 interface CollectionAdapter<T extends { id: string; tags?: string[] }> {
   kind: ResourceKind;
@@ -101,34 +102,7 @@ export const useDataStore = defineStore('data', () => {
   const isMutating = computed(() => pendingMutations.value > 0);
 
   // 实例级并发控制状态：按资源键串行排队、保留首次基线快照并在响应乱序/失败时精确收敛
-  const mutationChains = new Map<string, Promise<unknown>>();
-  const mutationSeq = new Map<string, number>();
-  const baselineFieldsByKey = new Map<string, Record<string, unknown>>();
-  const baselineOrderByKey = new Map<string, string[]>();
-  const inFlightDeletes = new Set<string>();
-  const inFlightDeletePromises = new Map<string, Promise<MutationResult<DeleteRecordPayload>>>();
-
-  function enqueueKeyedMutation<T>(key: string, runner: (isLatest: () => boolean) => Promise<T>): Promise<T> {
-    const seq = (mutationSeq.get(key) || 0) + 1;
-    mutationSeq.set(key, seq);
-    const isLatest = () => mutationSeq.get(key) === seq;
-    const prev = mutationChains.get(key) ?? Promise.resolve();
-    const next = prev.then(
-      () => runner(isLatest),
-      () => runner(isLatest),
-    );
-    const settled = next.then(
-      () => undefined,
-      () => undefined,
-    );
-    mutationChains.set(key, settled);
-    void settled.then(() => {
-      if (mutationChains.get(key) === settled && isLatest()) {
-        mutationChains.delete(key);
-      }
-    });
-    return next;
-  }
+  const mutationCtrl = createDataStoreMutationController();
 
   function syncCache(): void {
     syncAppDataSnapshotToCache(resolvePiniaQueryClient(), {
@@ -306,31 +280,6 @@ export const useDataStore = defineStore('data', () => {
     syncCache();
   }
 
-  const SUBSCRIPTION_RUNTIME_KEYS: ReadonlyArray<keyof SubscriptionRuntimePatch> = [
-    'nodeCount',
-    'lastGoodNodeCount',
-    'userInfo',
-    'detectedName',
-    'lastError',
-    'lastUpdate',
-    'nodeCacheUpdatedAt',
-    'nodeCacheCount',
-    'isUpdating',
-  ];
-
-  function mergeSubscriptionRuntimeItem(
-    current: StoreResourceItem,
-    runtimePatch: SubscriptionRuntimePatch,
-  ): StoreResourceItem {
-    const next: StoreResourceItem = { ...current };
-    for (const key of SUBSCRIPTION_RUNTIME_KEYS) {
-      if (Object.prototype.hasOwnProperty.call(runtimePatch, key)) {
-        (next as Record<string, unknown>)[key] = runtimePatch[key];
-      }
-    }
-    return next;
-  }
-
   function applySubscriptionRuntimeUpdate(id: string, runtimePatch: SubscriptionRuntimePatch): void {
     const index = subscriptions.value.findIndex((s) => s.id === id);
     if (index === -1) return;
@@ -357,48 +306,7 @@ export const useDataStore = defineStore('data', () => {
     }
   }
 
-  // --- Shared Field/Delete/Reorder Rollback Helpers ---
-
-  function recordFieldBaseline<T extends Record<string, unknown>>(
-    key: string,
-    currentRecord: T | undefined,
-    patch: Record<string, unknown>,
-  ): void {
-    if (!currentRecord) return;
-    const existing = baselineFieldsByKey.get(key) || {};
-    for (const patchKey of Object.keys(patch)) {
-      if (!Object.prototype.hasOwnProperty.call(existing, patchKey)) {
-        existing[patchKey] = currentRecord[patchKey];
-      }
-    }
-    baselineFieldsByKey.set(key, existing);
-  }
-
-  function advanceFieldBaseline<T extends Record<string, unknown>>(
-    key: string,
-    committedPatch: Record<string, unknown>,
-    committedRecord: T,
-  ): void {
-    const existing = baselineFieldsByKey.get(key);
-    if (!existing) return;
-    for (const patchKey of Object.keys(committedPatch)) {
-      existing[patchKey] = Object.prototype.hasOwnProperty.call(committedRecord, patchKey)
-        ? committedRecord[patchKey]
-        : committedPatch[patchKey];
-    }
-  }
-
-  function rollbackFieldBaseline<T extends { id: string }>(listRef: Ref<T[]>, id: string, key: string): void {
-    const baseline = baselineFieldsByKey.get(key);
-    baselineFieldsByKey.delete(key);
-    if (!baseline) return;
-    const idx = listRef.value.findIndex((entry) => entry.id === id);
-    if (idx !== -1) {
-      const next = [...listRef.value];
-      next[idx] = { ...next[idx], ...baseline };
-      listRef.value = next;
-    }
-  }
+  // --- Shared Profile Reference Snapshot Helpers ---
 
   type SavedProfileRefs = Partial<Pick<StoreProfileConfig, 'subscriptions' | 'manualNodes' | 'subProfiles'>>;
 
@@ -518,14 +426,14 @@ export const useDataStore = defineStore('data', () => {
       const currentIdx = adapter.listRef.value.findIndex((entry) => entry.id === id);
       if (currentIdx !== -1) {
         const current = adapter.listRef.value[currentIdx];
-        recordFieldBaseline(key, current as Record<string, unknown>, cleanPatch);
+        mutationCtrl.recordFieldBaseline(key, current as Record<string, unknown>, cleanPatch);
         const next = [...adapter.listRef.value];
         next[currentIdx] = { ...current, ...cleanPatch } as T;
         adapter.listRef.value = next;
       }
     }
 
-    return await enqueueKeyedMutation(key, async (isLatest) => {
+    return await mutationCtrl.enqueueKeyedMutation(key, async (isLatest) => {
       return await runMutation(
         async () => {
           const endpoint = `${adapter.endpoints.base}/${encodeURIComponent(id)}`;
@@ -533,17 +441,18 @@ export const useDataStore = defineStore('data', () => {
           notifyShortLinkSync(response, showToast, Boolean(options.silent));
           const updated = unwrapApiData<T>(response);
           const normalized = adapter.normalize(updated);
-          const isDeleted = inFlightDeletes.has(key) || !adapter.listRef.value.some((entry) => entry.id === id);
+          const isDeleted =
+            mutationCtrl.isDeleting(key) || !adapter.listRef.value.some((entry) => entry.id === id);
           if (isDeleted) {
-            baselineFieldsByKey.delete(key);
+            mutationCtrl.clearFieldBaseline(key);
             return normalized;
           }
           if (!isLatest()) {
-            advanceFieldBaseline(key, cleanPatch, normalized as Record<string, unknown>);
+            mutationCtrl.advanceFieldBaseline(key, cleanPatch, normalized as Record<string, unknown>);
             return normalized;
           }
           if (options.optimistic) {
-            baselineFieldsByKey.delete(key);
+            mutationCtrl.clearFieldBaseline(key);
           }
           adapter.listRef.value = upsertItemInList(adapter.listRef.value, normalized);
           if (adapter.kind === 'node') invalidateManualNodesCache();
@@ -554,7 +463,7 @@ export const useDataStore = defineStore('data', () => {
           suppressConflictToast: options.suppressConflictToast,
           onRollback: () => {
             if (options.optimistic && isLatest()) {
-              rollbackFieldBaseline(adapter.listRef, id, key);
+              mutationCtrl.rollbackFieldBaseline(adapter.listRef, id, key);
             }
           },
         },
@@ -570,46 +479,46 @@ export const useDataStore = defineStore('data', () => {
     const { index: removedIndex, item: removedItem } = adapter.findDeleteTarget(id);
     const targetId = removedItem?.id ?? id;
     const key = `item:${adapter.kind}:${targetId}`;
-    const existingFlight = inFlightDeletePromises.get(key);
+    const existingFlight = mutationCtrl.getInFlightDelete(key);
     if (existingFlight) return await existingFlight;
 
-    inFlightDeletes.add(key);
-    baselineFieldsByKey.delete(key);
+    mutationCtrl.markDeleting(key);
+    mutationCtrl.clearFieldBaseline(key);
     const profileRefsSnapshot = captureAffectedProfileRefs();
     adapter.optimisticRemove([targetId]);
 
-    const promise = enqueueKeyedMutation(key, async () => {
-      return await runMutation(
-        async () => {
-          const endpoint = `${adapter.endpoints.base}/${encodeURIComponent(id)}`;
-          const response = await api.del(endpoint);
-          notifyShortLinkSync(response, showToast, Boolean(options.silent));
-          const result = unwrapApiData<DeleteRecordPayload>(response) || { id: targetId };
-          mergeUpdatedProfiles(result.updatedProfiles);
-          if (adapter.kind === 'node') invalidateManualNodesCache();
-          return result;
-        },
-        {
-          silent: options.silent,
-          onRollback: () => {
-            if (removedItem && !adapter.listRef.value.some((entry) => entry.id === removedItem.id)) {
-              const insertAt = Math.max(0, Math.min(removedIndex, adapter.listRef.value.length));
-              const next = [...adapter.listRef.value];
-              next.splice(insertAt, 0, removedItem);
-              adapter.listRef.value = next;
-            }
-            restoreAffectedProfileRefs(profileRefsSnapshot);
+    const promise = mutationCtrl
+      .enqueueKeyedMutation(key, async () => {
+        return await runMutation(
+          async () => {
+            const endpoint = `${adapter.endpoints.base}/${encodeURIComponent(id)}`;
+            const response = await api.del(endpoint);
+            notifyShortLinkSync(response, showToast, Boolean(options.silent));
+            const result = unwrapApiData<DeleteRecordPayload>(response) || { id: targetId };
+            mergeUpdatedProfiles(result.updatedProfiles);
+            if (adapter.kind === 'node') invalidateManualNodesCache();
+            return result;
           },
-        },
-      );
-    }).finally(() => {
-      if (inFlightDeletePromises.get(key) === promise) {
-        inFlightDeletePromises.delete(key);
-      }
-      inFlightDeletes.delete(key);
-    });
+          {
+            silent: options.silent,
+            onRollback: () => {
+              if (removedItem && !adapter.listRef.value.some((entry) => entry.id === removedItem.id)) {
+                const insertAt = Math.max(0, Math.min(removedIndex, adapter.listRef.value.length));
+                const next = [...adapter.listRef.value];
+                next.splice(insertAt, 0, removedItem);
+                adapter.listRef.value = next;
+              }
+              restoreAffectedProfileRefs(profileRefsSnapshot);
+            },
+          },
+        );
+      })
+      .finally(() => {
+        mutationCtrl.clearInFlightDelete(key, promise);
+        mutationCtrl.unmarkDeleting(key);
+      });
 
-    inFlightDeletePromises.set(key, promise);
+    mutationCtrl.setInFlightDelete(key, promise);
     return await promise;
   }
 
@@ -628,8 +537,8 @@ export const useDataStore = defineStore('data', () => {
 
     const deleteKeys = targetIds.map((targetId) => `item:${adapter.kind}:${targetId}`);
     for (const deleteKey of deleteKeys) {
-      inFlightDeletes.add(deleteKey);
-      baselineFieldsByKey.delete(deleteKey);
+      mutationCtrl.markDeleting(deleteKey);
+      mutationCtrl.clearFieldBaseline(deleteKey);
     }
 
     adapter.optimisticRemove(targetIds);
@@ -658,7 +567,7 @@ export const useDataStore = defineStore('data', () => {
       );
     } finally {
       for (const deleteKey of deleteKeys) {
-        inFlightDeletes.delete(deleteKey);
+        mutationCtrl.unmarkDeleting(deleteKey);
       }
     }
   }
@@ -777,33 +686,25 @@ export const useDataStore = defineStore('data', () => {
     options: { silent?: boolean } = {},
   ): Promise<MutationResult<T[]>> {
     const key = `reorder:${adapter.kind}`;
-    if (!baselineOrderByKey.has(key)) {
-      baselineOrderByKey.set(
-        key,
-        adapter.listRef.value.map((item) => item.id),
-      );
-    }
+    mutationCtrl.ensureOrderBaseline(key, adapter.listRef.value);
     if (Array.isArray(optimisticList)) {
       adapter.listRef.value = optimisticList;
     }
 
-    return await enqueueKeyedMutation(key, async (isLatest) => {
+    return await mutationCtrl.enqueueKeyedMutation(key, async (isLatest) => {
       return await runMutation(
         async () => {
           const response = await api.post(adapter.endpoints.reorder, { orderedIds });
           const reordered = (unwrapApiData<T[]>(response) || []).map(adapter.normalize);
           if (isLatest()) {
-            baselineOrderByKey.delete(key);
+            mutationCtrl.consumeOrderBaseline(key);
             if (reordered.length > 0) {
               const reorderedIds = new Set(reordered.map((item) => item.id));
               const others = adapter.listRef.value.filter((item) => !reorderedIds.has(item.id));
               adapter.listRef.value = [...reordered, ...others];
             }
           } else if (reordered.length > 0) {
-            baselineOrderByKey.set(
-              key,
-              reordered.map((item) => item.id),
-            );
+            mutationCtrl.setOrderBaseline(key, reordered);
           }
           if (adapter.kind === 'node') invalidateManualNodesCache();
           return reordered;
@@ -812,9 +713,7 @@ export const useDataStore = defineStore('data', () => {
           silent: options.silent,
           onRollback: () => {
             if (isLatest()) {
-              const baselineIds = baselineOrderByKey.get(key) || [];
-              baselineOrderByKey.delete(key);
-              adapter.listRef.value = restoreOrderFromBaseline(adapter.listRef.value, baselineIds);
+              adapter.listRef.value = mutationCtrl.restoreOrderBaseline(key, adapter.listRef.value);
             }
           },
         },
@@ -947,12 +846,7 @@ export const useDataStore = defineStore('data', () => {
     syncedStaleVersion.value = staleVersion.value;
     backgroundRefreshPromise = null;
     settingsStore.setConfig(null);
-    mutationChains.clear();
-    mutationSeq.clear();
-    baselineFieldsByKey.clear();
-    baselineOrderByKey.clear();
-    inFlightDeletes.clear();
-    inFlightDeletePromises.clear();
+    mutationCtrl.reset();
     clearAppDataQueryCache(resolvePiniaQueryClient());
     clearRememberedWorkspaceTabs();
     runCacheResetHooks();

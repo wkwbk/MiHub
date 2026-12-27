@@ -167,16 +167,19 @@ func (a *App) InstallXray(ctx context.Context, arch string) error {
 	return nil
 }
 
-// InstallSingbox downloads and installs sing-box if not already present.
+// InstallSingbox downloads, verifies SHA-256, and installs sing-box if not already present.
 func (a *App) InstallSingbox(ctx context.Context, arch string) error {
 	if a.hasExecutable("sing-box", a.Cfg.SingboxBin) {
 		a.logInfo("sing-box 内核已存在，跳过安装。")
 		return nil
 	}
 
-	dlURL, err := releaseutil.ResolveLatestSingboxLinuxTarURL(ctx, a.HTTPClient, arch, a.Cfg.GitHubProxy, "mihub-installer")
+	assetName, dlURL, expectedSHA, err := releaseutil.ResolveLatestSingboxLinuxTar(ctx, a.HTTPClient, arch, a.Cfg.GitHubProxy, "mihub-installer")
 	if err != nil {
 		return err
+	}
+	if !releaseutil.IsValidSHA256Hex(expectedSHA) {
+		return fmt.Errorf("sing-box Release 元数据缺少 SHA-256 摘要 (%s)，拒绝安装未验证的压缩包", assetName)
 	}
 
 	tmpDir, err := os.MkdirTemp("", "mihub-sb-dl-*")
@@ -185,11 +188,15 @@ func (a *App) InstallSingbox(ctx context.Context, arch string) error {
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
-	a.logInfo("正在下载并安装 sing-box (%s)...", arch)
-	tarPath := filepath.Join(tmpDir, "sing-box.tar.gz")
-	if err := releaseutil.DownloadFile(ctx, a.HTTPClient, releaseutil.ApplyGitHubProxyPrefix(dlURL, a.Cfg.GitHubProxy), tarPath, map[string]string{"User-Agent": "mihub-ctl"}, 3, 0); err != nil {
+	a.logInfo("正在下载并安装 sing-box (%s)...", assetName)
+	tarPath := filepath.Join(tmpDir, assetName)
+	if err := releaseutil.DownloadFile(ctx, a.HTTPClient, releaseutil.ApplyGitHubProxyPrefix(dlURL, a.Cfg.GitHubProxy), tarPath, map[string]string{"User-Agent": "mihub-installer"}, 3, 0); err != nil {
 		return fmt.Errorf("下载 sing-box 失败: %w", err)
 	}
+	if err := releaseutil.VerifyFileSHA256(tarPath, expectedSHA); err != nil {
+		return fmt.Errorf("SHA-256 校验失败 (%s)，拒绝安装未验证的 sing-box 压缩包: %w", assetName, err)
+	}
+	a.logOK("SHA-256 校验通过: %s", assetName)
 	if err := releaseutil.ExtractFileFromTarGzAtomic(tarPath, "sing-box", a.Cfg.SingboxBin, 0o755, 0); err != nil {
 		return err
 	}
