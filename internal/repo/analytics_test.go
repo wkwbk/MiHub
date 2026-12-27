@@ -306,3 +306,85 @@ func TestAnalyticsRepoQueryEventsRetentionClearScopedAndBackup(t *testing.T) {
 		t.Fatalf("expected 3 events after ReplaceAllInTx, got len=%d err=%v", len(restored), err)
 	}
 }
+
+func TestAnalyticsRepoMergesCountryAndProfileLabelVariants(t *testing.T) {
+	ctx := context.Background()
+	database := openTestDB(t)
+	ar := repo.NewAnalyticsRepo(database)
+
+	now := time.Now().UnixMilli()
+	events := []repo.AnalyticsEvent{
+		{
+			ID:          "m-1",
+			TsMs:        now - 10_000,
+			ProfileID:   "prof-1",
+			ProfileName: "Alpha",
+			AccessType:  "profile",
+			Outcome:     "allowed",
+			HTTPStatus:  200,
+			VisitorHash: "v1",
+			CountryCode: "CN",
+			Country:     "",
+		},
+		{
+			ID:          "m-2",
+			TsMs:        now - 5_000,
+			ProfileID:   "prof-1",
+			ProfileName: "Alpha Renamed",
+			AccessType:  "profile",
+			Outcome:     "allowed",
+			HTTPStatus:  200,
+			VisitorHash: "v2",
+			CountryCode: "CN",
+			Country:     "China",
+		},
+		{
+			ID:          "m-3",
+			TsMs:        now - 2_000,
+			ProfileID:   "prof-1",
+			ProfileName: "Alpha",
+			AccessType:  "profile",
+			Outcome:     "blocked",
+			HTTPStatus:  403,
+			VisitorHash: "v1",
+			CountryCode: "cn",
+			Country:     "",
+		},
+	}
+
+	if err := ar.InsertBatch(ctx, events); err != nil {
+		t.Fatalf("InsertBatch: %v", err)
+	}
+
+	summary, err := ar.QuerySummary(ctx, repo.AnalyticsQuery{Range: "24h", NowMs: now})
+	if err != nil {
+		t.Fatalf("QuerySummary: %v", err)
+	}
+
+	if len(summary.Breakdowns.Countries) != 1 {
+		t.Fatalf("expected 1 merged country row, got %+v", summary.Breakdowns.Countries)
+	}
+	cn := summary.Breakdowns.Countries[0]
+	if cn.Key != "CN" || cn.Label != "China" || cn.Count != 3 || cn.Visitors != 2 {
+		t.Fatalf("unexpected merged country row: %+v", cn)
+	}
+
+	if len(summary.Breakdowns.Profiles) != 1 {
+		t.Fatalf("expected 1 merged profile row, got %+v", summary.Breakdowns.Profiles)
+	}
+	if summary.Breakdowns.Profiles[0].Key != "prof-1" || summary.Breakdowns.Profiles[0].Count != 3 {
+		t.Fatalf("unexpected merged profile row: %+v", summary.Breakdowns.Profiles[0])
+	}
+
+	geoRes, err := ar.QueryGeo(ctx, repo.AnalyticsQuery{Range: "24h", NowMs: now})
+	if err != nil {
+		t.Fatalf("QueryGeo: %v", err)
+	}
+	if len(geoRes.Countries) != 1 {
+		t.Fatalf("expected 1 geo country row, got %+v", geoRes.Countries)
+	}
+	gc := geoRes.Countries[0]
+	if gc.Code != "CN" || gc.Name != "China" || gc.Visits != 3 || gc.Visitors != 2 {
+		t.Fatalf("unexpected geo country row: %+v", gc)
+	}
+}

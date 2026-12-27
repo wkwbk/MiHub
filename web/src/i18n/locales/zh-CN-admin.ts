@@ -4061,6 +4061,8 @@ export default {
     directReferer: '直连 (Direct)',
     viewAll: '查看全部',
     viewAllCount: '查看全部（共 {count} 项）',
+    viewAllShort: '全部 {count} 项',
+    itemCount: '{count} 项',
     searchDimPlaceholder: '搜索名称...',
     searchDimEmpty: '未找到匹配项',
     mapZoomIn: '放大地图',

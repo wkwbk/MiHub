@@ -266,9 +266,6 @@ func buildAnalyticsEventFromContext(
 	parsedUA := subscription.ParseClientAnalytics(clientUA)
 	countryCode := strings.ToUpper(strings.TrimSpace(geo.CountryCode))
 	country := strings.TrimSpace(geo.Country)
-	if country == "" {
-		country = countryCode
-	}
 	isp := strings.TrimSpace(geo.ISP)
 	if isp == "" {
 		isp = strings.TrimSpace(geo.Org)

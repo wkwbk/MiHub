@@ -113,11 +113,15 @@ describe('AnalyticsBreakdownCard', () => {
 
     expect(wrapper.text()).toContain('🇨🇳');
     expect(wrapper.text()).toContain('12');
+    expect(wrapper.get('[data-testid="breakdown-item-count"]').text()).toBe('1 项');
+    expect(wrapper.find('[data-testid="breakdown-expand-btn"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="breakdown-more-btn"]').exists()).toBe(false);
 
     await wrapper.get('[data-testid="breakdown-tab-timezones"]').trigger('mousedown', { button: 0, ctrlKey: false });
     await flushPromises();
     expect(wrapper.text()).toContain('Asia/Shanghai');
     expect(wrapper.text()).toContain('8');
+    expect(wrapper.get('[data-testid="breakdown-item-count"]').text()).toBe('1 项');
   });
 
   it('truncates card list to Top 6 and shows all items inside the expand modal', async () => {
@@ -140,7 +144,8 @@ describe('AnalyticsBreakdownCard', () => {
     expect(wrapper.text()).toContain('Client-1');
     expect(wrapper.text()).toContain('Client-6');
     expect(wrapper.text()).not.toContain('Client-8');
-    expect(wrapper.get('[data-testid="breakdown-more-btn"]').text()).toContain('8');
+    expect(wrapper.find('[data-testid="breakdown-more-btn"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="breakdown-expand-btn"]').text()).toContain('全部 8 项');
 
     await wrapper.get('[data-testid="breakdown-expand-btn"]').trigger('click');
     await flushPromises();

@@ -122,23 +122,25 @@ function itemPercentage(count: number): string {
   <section class="bezel-card flex flex-col min-w-0 h-full">
     <div class="bezel-card-tray-top">
       <h3 class="text-sm font-semibold text-fg truncate">{{ title }}</h3>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <span
-          class="bezel-well inline-flex h-6 items-center px-2 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
-        >
-          {{ totalCount }}
-        </span>
-        <button
-          :aria-label="t('analytics.viewAll')"
-          :title="t('analytics.viewAll')"
-          class="inline-flex h-6 w-6 items-center justify-center rounded-md border border-line bg-card-inner text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-          data-testid="breakdown-expand-btn"
-          type="button"
-          @click="showModal = true"
-        >
-          <Maximize2 class="h-3.5 w-3.5" />
-        </button>
-      </div>
+      <button
+        v-if="hasMore"
+        :aria-label="t('analytics.viewAllCount', { count: activeItems.length })"
+        :title="t('analytics.viewAllCount', { count: activeItems.length })"
+        class="inline-flex h-6 items-center gap-1.5 rounded-md border border-line bg-card-inner px-2 text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer shrink-0 tabular-nums"
+        data-testid="breakdown-expand-btn"
+        type="button"
+        @click="showModal = true"
+      >
+        <span>{{ t('analytics.viewAllShort', { count: activeItems.length }) }}</span>
+        <Maximize2 class="h-3 w-3 shrink-0" />
+      </button>
+      <span
+        v-else-if="activeItems.length > 0"
+        class="bezel-well inline-flex h-6 items-center px-2 text-xs font-medium text-fg-muted tabular-nums shrink-0"
+        data-testid="breakdown-item-count"
+      >
+        {{ t('analytics.itemCount', { count: activeItems.length }) }}
+      </span>
     </div>
 
     <div class="bezel-card-inner p-3.5 flex-1 flex flex-col gap-3 min-w-0">
@@ -196,17 +198,6 @@ function itemPercentage(count: number): string {
       </ul>
     </div>
 
-    <div v-if="hasMore" class="bezel-card-tray justify-center">
-      <button
-        class="w-full text-center text-xs font-medium text-fg-muted hover:text-fg transition-colors cursor-pointer"
-        data-testid="breakdown-more-btn"
-        type="button"
-        @click="showModal = true"
-      >
-        {{ t('analytics.viewAllCount', { count: activeItems.length }) }}
-      </button>
-    </div>
-
     <Dialog v-if="showModal" v-model:open="showModal">
       <DialogContent :aria-describedby="undefined" size="lg">
         <DialogHeader>
@@ -216,7 +207,7 @@ function itemPercentage(count: number): string {
               <span
                 class="inline-flex h-7 items-center rounded-md border border-line bg-canvas/60 dark:bg-inset px-2.5 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
               >
-                {{ totalCount }}
+                {{ t('analytics.visitsLabel', { count: totalCount }) }}
               </span>
             </div>
             <DialogCloseButton @click="showModal = false" />

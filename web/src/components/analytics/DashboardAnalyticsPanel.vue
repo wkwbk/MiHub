@@ -751,16 +751,10 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
           <div class="bezel-card-tray-top">
             <div class="min-w-0">
               <h2 class="text-sm font-semibold text-fg">{{ t('analytics.recentTitle') }}</h2>
-              <p class="mt-0.5 text-xs text-fg-muted">
+              <p class="mt-0.5 text-xs text-fg-muted" data-testid="analytics-events-subtitle">
                 {{ t('analytics.recentSubtitle', { count: eventsTotal }) }}
               </p>
             </div>
-            <span
-              class="bezel-well inline-flex h-6 items-center px-2 text-xs font-mono font-medium text-fg-muted tabular-nums shrink-0"
-              data-testid="analytics-events-total-badge"
-            >
-              {{ eventsTotal }}
-            </span>
           </div>
 
           <div class="bezel-card-inner overflow-hidden">

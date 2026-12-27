@@ -262,11 +262,13 @@ func insertAnalyticsEventsInTx(txCtx context.Context, tx *sql.Tx, events []Analy
 		if ev.ID == "" || ev.TsMs <= 0 {
 			continue
 		}
+		countryCode := strings.ToUpper(strings.TrimSpace(ev.CountryCode))
+		country := strings.TrimSpace(ev.Country)
 		if _, err := stmt.ExecContext(
 			txCtx,
 			ev.ID, ev.TsMs, ev.ProfileID, ev.ProfileName, ev.ShareID, ev.ShareRemark,
 			ev.AccessType, ev.Outcome, ev.RejectReason, ev.HTTPStatus, ev.VisitorHash, ev.ClientIP,
-			ev.CountryCode, ev.Country, ev.Region, ev.City, ev.Lat, ev.Lon, ev.Timezone, ev.ISP, ev.ASN,
+			countryCode, country, ev.Region, ev.City, ev.Lat, ev.Lon, ev.Timezone, ev.ISP, ev.ASN,
 			ev.ClientKind, ev.ClientName, ev.Browser, ev.BrowserType, ev.OS, ev.Device, ev.DeviceType,
 			ev.RefererHost, ev.Language, ev.TargetFormat, ev.UserAgent, ev.Domain, ev.DurationMs, ev.NodeCount,
 			ev.SourceCount, ev.SuccessCount, ev.FailCount,
@@ -582,6 +584,15 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 
 	// 3. Dimension breakdowns (bounded 4-worker pool over concurrent Reader pool)
 	queryDim := func(qCtx context.Context, keyExpr, labelExpr, extraExpr, extraClause string, limit int) ([]AnalyticsDimItem, error) {
+		if labelExpr == "" {
+			labelExpr = keyExpr
+		}
+		if extraExpr == "" {
+			extraExpr = "''"
+		}
+		if limit <= 0 {
+			limit = 50
+		}
 		wSQL := whereSQL
 		if extraClause != "" {
 			wSQL += " AND " + extraClause
@@ -595,7 +606,7 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 				COUNT(DISTINCT NULLIF(visitor_hash, '')) AS uv
 			FROM sub_access_events
 			%s
-			GROUP BY dim_key, dim_label, dim_extra
+			GROUP BY dim_key, dim_extra
 			ORDER BY cnt DESC, dim_key ASC
 			LIMIT ?
 		`, keyExpr, labelExpr, extraExpr, wSQL)
@@ -625,19 +636,42 @@ func (r *AnalyticsRepo) QuerySummary(ctx context.Context, q AnalyticsQuery) (*An
 		dest        *[]AnalyticsDimItem
 	}
 	dims := []dimSpec{
-		{"COALESCE(NULLIF(country_code, ''), 'Unknown')", "COALESCE(NULLIF(country, ''), NULLIF(country_code, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.Countries},
-		{"COALESCE(NULLIF(city, ''), 'Unknown')", "COALESCE(NULLIF(city, ''), 'Unknown')", "country_code", "city != ''", 50, &out.Breakdowns.Cities},
-		{"COALESCE(NULLIF(client_name, ''), 'Unknown')", "COALESCE(NULLIF(client_name, ''), 'Unknown')", "client_kind", "client_kind = 'proxy'", 50, &out.Breakdowns.Clients},
-		{"COALESCE(NULLIF(browser, ''), 'None')", "COALESCE(NULLIF(browser, ''), 'None')", "browser_type", "browser != '' AND client_kind = 'browser'", 50, &out.Breakdowns.Browsers},
-		{"COALESCE(NULLIF(browser_type, ''), 'Unknown')", "COALESCE(NULLIF(browser_type, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.BrowserTypes},
-		{"COALESCE(NULLIF(os, ''), 'Unknown')", "COALESCE(NULLIF(os, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.OSes},
-		{"COALESCE(NULLIF(device, ''), 'Unknown')", "COALESCE(NULLIF(device, ''), 'Unknown')", "device_type", "", 50, &out.Breakdowns.Devices},
-		{"COALESCE(NULLIF(device_type, ''), 'Unknown')", "COALESCE(NULLIF(device_type, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.DeviceTypes},
-		{"COALESCE(NULLIF(referer_host, ''), 'Direct')", "COALESCE(NULLIF(referer_host, ''), 'Direct')", "''", "", 50, &out.Breakdowns.Referers},
-		{"COALESCE(NULLIF(language, ''), 'Unknown')", "COALESCE(NULLIF(language, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.Languages},
-		{"COALESCE(NULLIF(timezone, ''), 'Unknown')", "COALESCE(NULLIF(timezone, ''), 'Unknown')", "''", "", 50, &out.Breakdowns.Timezones},
-		{"COALESCE(NULLIF(reject_reason, ''), 'blocked')", "COALESCE(NULLIF(reject_reason, ''), 'blocked')", "''", "outcome = 'blocked'", 50, &out.Breakdowns.RejectReasons},
-		{"COALESCE(NULLIF(profile_id, ''), '__global__')", "COALESCE(NULLIF(profile_name, ''), NULLIF(profile_id, ''), 'Global / Unknown')", "''", "", 50, &out.Breakdowns.Profiles},
+		{
+			keyExpr:   "COALESCE(NULLIF(UPPER(TRIM(country_code)), ''), 'Unknown')",
+			labelExpr: "COALESCE(MAX(NULLIF(TRIM(country), '')), MAX(NULLIF(UPPER(TRIM(country_code)), '')), 'Unknown')",
+			dest:      &out.Breakdowns.Countries,
+		},
+		{
+			keyExpr:     "COALESCE(NULLIF(city, ''), 'Unknown')",
+			extraExpr:   "UPPER(TRIM(country_code))",
+			extraClause: "city != ''",
+			dest:        &out.Breakdowns.Cities,
+		},
+		{
+			keyExpr:     "COALESCE(NULLIF(client_name, ''), 'Unknown')",
+			extraExpr:   "client_kind",
+			extraClause: "client_kind = 'proxy'",
+			dest:        &out.Breakdowns.Clients,
+		},
+		{
+			keyExpr:     "COALESCE(NULLIF(browser, ''), 'None')",
+			extraExpr:   "browser_type",
+			extraClause: "browser != '' AND client_kind = 'browser'",
+			dest:        &out.Breakdowns.Browsers,
+		},
+		{keyExpr: "COALESCE(NULLIF(browser_type, ''), 'Unknown')", dest: &out.Breakdowns.BrowserTypes},
+		{keyExpr: "COALESCE(NULLIF(os, ''), 'Unknown')", dest: &out.Breakdowns.OSes},
+		{keyExpr: "COALESCE(NULLIF(device, ''), 'Unknown')", extraExpr: "device_type", dest: &out.Breakdowns.Devices},
+		{keyExpr: "COALESCE(NULLIF(device_type, ''), 'Unknown')", dest: &out.Breakdowns.DeviceTypes},
+		{keyExpr: "COALESCE(NULLIF(referer_host, ''), 'Direct')", dest: &out.Breakdowns.Referers},
+		{keyExpr: "COALESCE(NULLIF(language, ''), 'Unknown')", dest: &out.Breakdowns.Languages},
+		{keyExpr: "COALESCE(NULLIF(timezone, ''), 'Unknown')", dest: &out.Breakdowns.Timezones},
+		{keyExpr: "COALESCE(NULLIF(reject_reason, ''), 'blocked')", extraClause: "outcome = 'blocked'", dest: &out.Breakdowns.RejectReasons},
+		{
+			keyExpr:   "COALESCE(NULLIF(profile_id, ''), '__global__')",
+			labelExpr: "COALESCE(MAX(NULLIF(profile_name, '')), MAX(NULLIF(profile_id, '')), 'Global / Unknown')",
+			dest:      &out.Breakdowns.Profiles,
+		},
 	}
 
 	dimCtx, dimCancel := context.WithCancel(ctx)
@@ -705,14 +739,14 @@ func (r *AnalyticsRepo) QueryGeo(ctx context.Context, q AnalyticsQuery) (*Analyt
 
 	cRows, err := r.db.Reader.QueryContext(ctx, fmt.Sprintf(`
 		SELECT
-			UPPER(country_code) AS cc,
-			COALESCE(MAX(NULLIF(country, '')), UPPER(country_code)) AS cname,
+			UPPER(TRIM(country_code)) AS cc,
+			COALESCE(MAX(NULLIF(TRIM(country), '')), UPPER(TRIM(country_code))) AS cname,
 			COUNT(*) AS cnt,
 			COUNT(DISTINCT NULLIF(visitor_hash, '')) AS uv,
 			COALESCE(SUM(CASE WHEN outcome = 'blocked' THEN 1 ELSE 0 END), 0) AS blk
 		FROM sub_access_events
-		%s AND country_code != ''
-		GROUP BY UPPER(country_code)
+		%s AND TRIM(country_code) != ''
+		GROUP BY UPPER(TRIM(country_code))
 		ORDER BY cnt DESC
 	`, whereSQL), whereArgs...)
 	if err != nil {
@@ -735,15 +769,15 @@ func (r *AnalyticsRepo) QueryGeo(ctx context.Context, q AnalyticsQuery) (*Analyt
 	cityRows, err := r.db.Reader.QueryContext(ctx, fmt.Sprintf(`
 		SELECT
 			city,
-			UPPER(country_code) AS cc,
-			COALESCE(MAX(NULLIF(country, '')), UPPER(country_code)) AS cname,
+			UPPER(TRIM(country_code)) AS cc,
+			COALESCE(MAX(NULLIF(TRIM(country), '')), UPPER(TRIM(country_code))) AS cname,
 			AVG(lat) AS avg_lat,
 			AVG(lon) AS avg_lon,
 			COUNT(*) AS cnt,
 			COUNT(DISTINCT NULLIF(visitor_hash, '')) AS uv
 		FROM sub_access_events
 		%s AND city != '' AND (lat != 0 OR lon != 0)
-		GROUP BY city, UPPER(country_code)
+		GROUP BY city, UPPER(TRIM(country_code))
 		ORDER BY cnt DESC
 		LIMIT 100
 	`, whereSQL), whereArgs...)
@@ -833,6 +867,7 @@ func (r *AnalyticsRepo) QueryEvents(ctx context.Context, q AnalyticsQuery, opts 
 			"reject_reason",
 			"city",
 			"country",
+			"country_code",
 		}
 		parts := make([]string, 0, len(searchCols))
 		for _, col := range searchCols {

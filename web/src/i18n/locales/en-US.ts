@@ -4656,6 +4656,8 @@ export default {
     directReferer: 'Direct',
     viewAll: 'View all',
     viewAllCount: 'View all ({count} items)',
+    viewAllShort: 'All {count}',
+    itemCount: '{count} items',
     searchDimPlaceholder: 'Search...',
     searchDimEmpty: 'No matching items',
     mapZoomIn: 'Zoom in',
