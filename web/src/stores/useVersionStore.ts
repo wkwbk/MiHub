@@ -30,11 +30,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.7.21)
-  const localChangelog = `✨ **MiHub v1.7.21：一级导航加载体验精简、仪表盘刷新防闪屏与数据大盘地图视图优化**
-- **一级路由加载精简与乐观导航高亮**：移除全屏模糊加载遮罩，保留统一的顶部细进度条（\`150ms\` 延迟显示），并在桌面侧栏与顶部导航接入基于 \`pendingPath\` 的乐观激活态，点击即刻反馈。
-- **仪表盘刷新防闪屏与异步图表占位**：在路由守卫中并行预拉取当前激活的仪表盘子 Tab 组件，修复日志与成员列表冷启动首帧空态闪烁，并将 \`TabSkeleton\` 延迟阈值调优至 \`200ms\`；数据大盘的趋势图与世界地图改为异步懒加载并配备延迟局部骨架占位。
-- **数据大盘世界地图卡片扁平化与代码规范统一**：移除世界地图组件内层多余边框卡片与间距，使地图直铺 \`.bezel-card-inner\` 并同步对齐骨架屏；全量执行 Go（\`gofmt\`）与前端（\`prettier\`）代码格式化。`;
+  // 当前版本本地更新日志 (v1.8.0)
+  const localChangelog = `✨ **MiHub v1.8.0：全站安全与存储架构升级、无损协议引擎、事务回滚与前后端工程化重构**
+- **安全加固与供应链防护**：接入 Keyring 静态字段加密与加密远程备份，支持可撤销的 \`auth_sessions\` 会话与外部 API 令牌强制鉴权；所有 \`sing-box\` 下载（\`ctl\`、Worker 安装器与 \`scripts/build.go\`）强制执行 SHA-256 校验，并强化 \`mihub-worker.service\` 的 systemd 最小权限边界。
+- **SQLite 核心实体规范化与事务自升级**：核心订阅/节点/订阅组数据结构规范化并新增 \`profile_resource_refs\`，统一 Agent SQLite 编解码；Master/Worker 升级接入快照备份、启动自检与失败自动回滚保护。
+- **无损协议引擎与 OpenAPI 3.1 契约**：实例级重构订阅抓取器与 \`resourceService\` / \`subscriptionService\` 领域服务，扩展 \`NodeIR\` 支持以消除 \`masque\` 等原始配置回退；输出 External API OpenAPI 3.1 规范（\`#/components/responses/*\` 精简）及防漂移测试、核心解析器原生 Fuzz 用例。
+- **前端模块化拆分与性能交互优化**：对称拆分 \`en-US\` 公开/管理端语言包并补齐自建源选择器的中英文 i18n，迁移至可见性感知的实时轮询/WS 重连与 Vue Query；拆分 \`useManualNodesProbing\`、\`useSubscriptionRefresh\`、数据存储队列与预览样式 CSS，并修复日志骨架屏与分析面板分类聚合显示。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
