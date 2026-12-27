@@ -129,6 +129,7 @@ func DefaultSettings() map[string]any {
 			"endpoint":            "",
 			"username":            "",
 			"password":            "",
+			"encryptionPassword":  "",
 			"remotePath":          "/MiHub",
 			"filenameTemplate":    "mihub-backup-{datetime}.json",
 			"backupScope":         "dataOnly",
@@ -151,6 +152,7 @@ func DefaultSettings() map[string]any {
 			"bucket":              "",
 			"accessKeyId":         "",
 			"secretAccessKey":     "",
+			"encryptionPassword":  "",
 			"prefix":              "MiHub",
 			"filenameTemplate":    "mihub-backup-{datetime}.json",
 			"backupScope":         "dataOnly",
@@ -320,8 +322,11 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 			wdOut[k] = v
 		}
 		hasWDPass := strings.TrimSpace(strVal(wdOut, "password")) != ""
+		hasWDEncPass := strings.TrimSpace(strVal(wdOut, "encryptionPassword")) != ""
 		wdOut["password"] = ""
 		wdOut["hasPassword"] = hasWDPass
+		wdOut["encryptionPassword"] = ""
+		wdOut["hasEncryptionPassword"] = hasWDEncPass
 		cleaned["webdavBackup"] = wdOut
 	}
 
@@ -331,8 +336,11 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 			r2Out[k] = v
 		}
 		hasR2Secret := strings.TrimSpace(strVal(r2Out, "secretAccessKey")) != ""
+		hasR2EncPass := strings.TrimSpace(strVal(r2Out, "encryptionPassword")) != ""
 		r2Out["secretAccessKey"] = ""
 		r2Out["hasSecretAccessKey"] = hasR2Secret
+		r2Out["encryptionPassword"] = ""
+		r2Out["hasEncryptionPassword"] = hasR2EncPass
 		cleaned["r2Backup"] = r2Out
 	}
 

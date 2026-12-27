@@ -1,10 +1,12 @@
 package backup
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +17,9 @@ import (
 
 const (
 	EncryptedFormatV3         = "mihub-backup-v3"
+	BinaryEncryptedMagic      = "MHENC3\x00\x01"
+	binaryHeaderLen           = 8 + 4 + 4 + 1 + 1 + 1
+	binaryNonceLen            = 12
 	DefaultArgon2Time  uint32 = 3
 	DefaultArgon2Mem   uint32 = 65536
 	DefaultArgon2Thrds uint8  = 2
@@ -180,4 +185,102 @@ func DecryptEnvelope(raw any, password string) (map[string]any, error) {
 		return nil, ErrDecryptFailed
 	}
 	return plainMap, nil
+}
+
+// IsEncryptedBytes reports whether raw begins with the MiHub v3 binary AEAD magic header.
+func IsEncryptedBytes(raw []byte) bool {
+	return len(raw) >= len(BinaryEncryptedMagic) && bytes.HasPrefix(raw, []byte(BinaryEncryptedMagic))
+}
+
+// EncryptBytesWithPassword encrypts arbitrary binary bytes (such as .db.gz snapshots) with Argon2id + AES-256-GCM.
+func EncryptBytesWithPassword(plaintext []byte, password string) ([]byte, error) {
+	if strings.TrimSpace(password) == "" {
+		return nil, ErrPasswordRequired
+	}
+	salt := make([]byte, DefaultSaltLen)
+	if _, err := rand.Read(salt); err != nil {
+		return nil, fmt.Errorf("生成加密盐失败: %w", err)
+	}
+	nonce := make([]byte, binaryNonceLen)
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, fmt.Errorf("生成加密随机数失败: %w", err)
+	}
+
+	kdfSem <- struct{}{}
+	key := argon2.IDKey([]byte(password), salt, DefaultArgon2Time, DefaultArgon2Mem, DefaultArgon2Thrds, DefaultArgon2Key)
+	<-kdfSem
+
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, fmt.Errorf("初始化加密器失败: %w", err)
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, fmt.Errorf("初始化 GCM 失败: %w", err)
+	}
+
+	metaLen := binaryHeaderLen + len(salt) + len(nonce)
+	out := make([]byte, metaLen, metaLen+len(plaintext)+gcm.Overhead())
+	copy(out[:8], BinaryEncryptedMagic)
+	binary.BigEndian.PutUint32(out[8:12], DefaultArgon2Time)
+	binary.BigEndian.PutUint32(out[12:16], DefaultArgon2Mem)
+	out[16] = DefaultArgon2Thrds
+	out[17] = byte(DefaultSaltLen)
+	out[18] = byte(binaryNonceLen)
+	copy(out[19:19+len(salt)], salt)
+	copy(out[19+len(salt):metaLen], nonce)
+
+	// Authenticate the header, KDF params, salt, and nonce as AAD.
+	aad := out[:metaLen]
+	out = gcm.Seal(out, nonce, plaintext, aad)
+	return out, nil
+}
+
+// DecryptBytesWithPassword decrypts a binary AEAD blob produced by EncryptBytesWithPassword.
+func DecryptBytesWithPassword(ciphertext []byte, password string) ([]byte, error) {
+	if !IsEncryptedBytes(ciphertext) || len(ciphertext) < binaryHeaderLen {
+		return nil, ErrDecryptFailed
+	}
+	if strings.TrimSpace(password) == "" {
+		return nil, ErrPasswordRequired
+	}
+	kdfTime := binary.BigEndian.Uint32(ciphertext[8:12])
+	kdfMem := binary.BigEndian.Uint32(ciphertext[12:16])
+	kdfThrds := ciphertext[16]
+	saltLen := int(ciphertext[17])
+	nonceLen := int(ciphertext[18])
+
+	if kdfTime < 1 || kdfTime > 10 || kdfMem < 8192 || kdfMem > 131072 || kdfThrds < 1 || kdfThrds > 8 {
+		return nil, ErrDecryptFailed
+	}
+	if saltLen != DefaultSaltLen || nonceLen != binaryNonceLen {
+		return nil, ErrDecryptFailed
+	}
+	metaLen := binaryHeaderLen + saltLen + nonceLen
+	if len(ciphertext) < metaLen+16 {
+		return nil, ErrDecryptFailed
+	}
+
+	salt := ciphertext[binaryHeaderLen : binaryHeaderLen+saltLen]
+	nonce := ciphertext[binaryHeaderLen+saltLen : metaLen]
+	sealed := ciphertext[metaLen:]
+	aad := ciphertext[:metaLen]
+
+	kdfSem <- struct{}{}
+	key := argon2.IDKey([]byte(password), salt, kdfTime, kdfMem, kdfThrds, DefaultArgon2Key)
+	<-kdfSem
+
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, ErrDecryptFailed
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, ErrDecryptFailed
+	}
+	plain, err := gcm.Open(nil, nonce, sealed, aad)
+	if err != nil {
+		return nil, ErrDecryptFailed
+	}
+	return plain, nil
 }

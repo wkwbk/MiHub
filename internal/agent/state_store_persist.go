@@ -10,7 +10,170 @@ import (
 	"strconv"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/secrets"
 )
+
+func encryptDNSProviderConfig(cfg dnsProviderConfig, ring *secrets.Keyring) (dnsProviderConfig, bool, error) {
+	if ring == nil {
+		return cfg, false, nil
+	}
+	out := cfg
+	changed := false
+	for _, ptr := range []*string{&out.APIToken, &out.AccessKeyID, &out.AccessKeySecret} {
+		enc, did, err := ring.EnsureEncrypted(*ptr)
+		if err != nil {
+			return dnsProviderConfig{}, false, err
+		}
+		if did {
+			*ptr = enc
+			changed = true
+		}
+	}
+	return out, changed, nil
+}
+
+func decryptDNSProviderConfig(cfg *dnsProviderConfig, ring *secrets.Keyring) error {
+	if ring == nil || cfg == nil {
+		return nil
+	}
+	for _, ptr := range []*string{&cfg.APIToken, &cfg.AccessKeyID, &cfg.AccessKeySecret} {
+		if *ptr == "" {
+			continue
+		}
+		dec, err := ring.DecryptString(*ptr)
+		if err != nil {
+			return err
+		}
+		*ptr = dec
+	}
+	return nil
+}
+
+// MigratePlaintextSecrets encrypts legacy plaintext worker dial tokens and DNS provider credentials in place.
+func (s *MasterServer) MigratePlaintextSecrets(ctx context.Context) error {
+	if s == nil || s.store == nil || s.keyring == nil {
+		return nil
+	}
+	return s.store.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		wRows, err := tx.QueryContext(txCtx, `SELECT id, data FROM agent_workers`)
+		if err != nil {
+			return err
+		}
+		type rowUpdate struct {
+			id   string
+			body string
+		}
+		var wUpdates []rowUpdate
+		for wRows.Next() {
+			var id, raw string
+			if scanErr := wRows.Scan(&id, &raw); scanErr != nil {
+				wRows.Close()
+				return scanErr
+			}
+			var wk protocol.WorkerInfo
+			if unmErr := json.Unmarshal([]byte(raw), &wk); unmErr != nil || wk.Token == "" {
+				continue
+			}
+			encTok, changed, encErr := s.keyring.EnsureEncrypted(wk.Token)
+			if encErr != nil {
+				wRows.Close()
+				return encErr
+			}
+			if !changed {
+				continue
+			}
+			wk.Token = encTok
+			encoded, marshalErr := json.Marshal(&wk)
+			if marshalErr != nil {
+				wRows.Close()
+				return marshalErr
+			}
+			wUpdates = append(wUpdates, rowUpdate{id: id, body: string(encoded)})
+		}
+		if rErr := wRows.Err(); rErr != nil {
+			wRows.Close()
+			return rErr
+		}
+		wRows.Close()
+		for _, upd := range wUpdates {
+			if _, execErr := tx.ExecContext(txCtx, `UPDATE agent_workers SET data = ? WHERE id = ?`, upd.body, upd.id); execErr != nil {
+				return execErr
+			}
+		}
+
+		dRows, err := tx.QueryContext(txCtx, `SELECT id, config_json FROM agent_dns_providers`)
+		if err != nil {
+			return err
+		}
+		var dUpdates []rowUpdate
+		for dRows.Next() {
+			var id, raw string
+			if scanErr := dRows.Scan(&id, &raw); scanErr != nil {
+				dRows.Close()
+				return scanErr
+			}
+			var cfg dnsProviderConfig
+			if unmErr := json.Unmarshal([]byte(raw), &cfg); unmErr != nil {
+				continue
+			}
+			encCfg, changed, encErr := encryptDNSProviderConfig(cfg, s.keyring)
+			if encErr != nil {
+				dRows.Close()
+				return encErr
+			}
+			if !changed {
+				continue
+			}
+			encoded, marshalErr := json.Marshal(encCfg)
+			if marshalErr != nil {
+				dRows.Close()
+				return marshalErr
+			}
+			dUpdates = append(dUpdates, rowUpdate{id: id, body: string(encoded)})
+		}
+		if rErr := dRows.Err(); rErr != nil {
+			dRows.Close()
+			return rErr
+		}
+		dRows.Close()
+		for _, upd := range dUpdates {
+			if _, execErr := tx.ExecContext(txCtx, `UPDATE agent_dns_providers SET config_json = ? WHERE id = ?`, upd.body, upd.id); execErr != nil {
+				return execErr
+			}
+		}
+		return nil
+	})
+}
+
+func encodeWorkerForDB(wk *protocol.WorkerInfo, kr *secrets.Keyring) (canonicalJSON, dbJSON string, err error) {
+	if wk == nil {
+		return "", "", nil
+	}
+	canonicalWk := *wk
+	canonicalWk.WSConnected = false
+	canonicalRaw, err := json.Marshal(&canonicalWk)
+	if err != nil {
+		return "", "", err
+	}
+	canonicalJSON = string(canonicalRaw)
+	dbJSON = canonicalJSON
+	if kr != nil && canonicalWk.Token != "" {
+		encTok, changed, encErr := kr.EnsureEncrypted(canonicalWk.Token)
+		if encErr != nil {
+			return "", "", encErr
+		}
+		if changed {
+			dbWk := canonicalWk
+			dbWk.Token = encTok
+			dbRaw, marshalErr := json.Marshal(&dbWk)
+			if marshalErr != nil {
+				return "", "", marshalErr
+			}
+			dbJSON = string(dbRaw)
+		}
+	}
+	return canonicalJSON, dbJSON, nil
+}
 
 type flagJSONRow struct {
 	id      string
@@ -97,7 +260,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			if wk == nil {
 				continue
 			}
-			raw, err := json.Marshal(wk)
+			canonicalJSON, dbData, err := encodeWorkerForDB(wk, s.keyring)
 			if err != nil {
 				return false, err
 			}
@@ -107,12 +270,13 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 				lastSeen = lastSeenStr
 			}
 			onlineInt := boolToInt(wk.Online)
-			d := dh.digestStrings(wk.Name, wk.Region, wk.PublicHost, strconv.Itoa(onlineInt), lastSeenStr, string(raw))
+			d := dh.digestStrings(wk.Name, wk.Region, wk.PublicHost, strconv.Itoa(onlineInt), lastSeenStr, canonicalJSON)
 			nextDigests["agent_workers"][id] = d
 			if prevDigest("agent_workers", id) != d {
 				upsertedWorkers = append(upsertedWorkers, workerFlushItem{
 					id: id, name: wk.Name, region: wk.Region, host: wk.PublicHost,
-					online: onlineInt, lastSeen: lastSeen, lastSeenStr: lastSeenStr, data: string(raw),
+					online: onlineInt, lastSeen: lastSeen, lastSeenStr: lastSeenStr,
+					canonicalData: canonicalJSON, data: dbData,
 				})
 			}
 		}
@@ -304,8 +468,22 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			d := dh.digestStrings(rec.Name, pType, string(cfgRaw), strconv.Itoa(isDefaultInt), rec.CreatedAt, rec.UpdatedAt)
 			nextDigests["agent_dns_providers"][id] = d
 			if prevDigest("agent_dns_providers", id) != d {
+				dbCfgJSON := string(cfgRaw)
+				if s.keyring != nil {
+					encCfg, changed, encErr := encryptDNSProviderConfig(rec.Config, s.keyring)
+					if encErr != nil {
+						return false, encErr
+					}
+					if changed {
+						dbRaw, marshalErr := json.Marshal(encCfg)
+						if marshalErr != nil {
+							return false, marshalErr
+						}
+						dbCfgJSON = string(dbRaw)
+					}
+				}
 				upsertedDNSProviders = append(upsertedDNSProviders, dnsProviderRow{
-					id: id, name: rec.Name, providerType: pType, configJSON: string(cfgRaw),
+					id: id, name: rec.Name, providerType: pType, configJSON: dbCfgJSON,
 					isDefault: isDefaultInt, createdAt: rec.CreatedAt, updatedAt: rec.UpdatedAt,
 				})
 			}

@@ -25,9 +25,10 @@ var hrefElementRe = regexp.MustCompile(`(?is)<[^:>]*:?href[^>]*>([^<]+)</[^:>]*:
 
 func parseWebdavConfig(raw map[string]any) WebdavConfig {
 	common := parseCommonRemoteBackupConfig(raw)
-	cfg := WebdavConfig{
+		cfg := WebdavConfig{
 		Enabled:             common.Enabled,
 		Endpoint:            common.Endpoint,
+		EncryptionPassword:  common.EncryptionPassword,
 		RemotePath:          "/MiHub",
 		FilenameTemplate:    common.FilenameTemplate,
 		BackupScope:         common.BackupScope,
@@ -302,10 +303,10 @@ func validateWebdavFilePath(rawPath string, allowSQLite bool) (string, string, e
 	}
 	kind := backupObjectKind(safeFilePath)
 	if kind == "" {
-		return "", "", fmt.Errorf("WebDAV 备份文件仅支持 .json 或 .db.gz 格式")
+		return "", "", fmt.Errorf("WebDAV 备份文件仅支持 .json、.db.gz 或 .db.gz.enc 格式")
 	}
 	if kind == "sqlite" && !allowSQLite {
-		return "", "", fmt.Errorf("SQLite 热备份（.db.gz）不支持在线 JSON 恢复，请先下载后在服务端替换 mihub.db 文件")
+		return "", "", fmt.Errorf("SQLite 热备份（.db.gz / .db.gz.enc）不支持在线 JSON 恢复，请先下载并在本地解密后在服务端替换 mihub.db 文件")
 	}
 	return safeFilePath, kind, nil
 }
@@ -326,6 +327,7 @@ func (b webdavBackend) meta() remoteMeta {
 		includeAgentState:   b.cfg.IncludeAgentState,
 		includeSQLiteBackup: b.cfg.IncludeSQLiteBackup,
 		retentionCount:      b.cfg.RetentionCount,
+		encryptionPassword:  b.cfg.EncryptionPassword,
 	}
 }
 

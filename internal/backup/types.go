@@ -81,6 +81,7 @@ type WebdavConfig struct {
 	Endpoint            string
 	Username            string
 	Password            string
+	EncryptionPassword  string
 	RemotePath          string
 	FilenameTemplate    string
 	BackupScope         string
@@ -114,6 +115,7 @@ type R2Config struct {
 	Bucket              string
 	AccessKeyID         string
 	SecretAccessKey     string
+	EncryptionPassword  string
 	Prefix              string
 	FilenameTemplate    string
 	BackupScope         string

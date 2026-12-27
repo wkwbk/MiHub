@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/secrets"
 )
 
 // SubscriptionCatalog is a cached, strictly read-only snapshot of resources and profiles indexed by ID.
@@ -30,6 +31,7 @@ type PendingShareUsage struct {
 // DataRepo provides read/write helpers for subscriptions, nodes, and profiles.
 type DataRepo struct {
 	db        *db.DB
+	keyring   *secrets.Keyring
 	catalog   catalogCache
 	telemetry telemetryBuffer
 }
@@ -38,6 +40,14 @@ func NewDataRepo(database *db.DB) *DataRepo {
 	return &DataRepo{
 		db: database,
 	}
+}
+
+// SetKeyring configures field-level encryption for sensitive columns such as profile_shares.passcode.
+func (r *DataRepo) SetKeyring(k *secrets.Keyring) {
+	if r == nil {
+		return
+	}
+	r.keyring = k
 }
 
 // CatalogGen returns the current monotonic generation for the subscription catalog snapshot.

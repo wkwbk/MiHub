@@ -22,6 +22,7 @@ type Config struct {
 	DisableTLS            bool
 	RepoSlug              string
 	GitHubToken           string
+	MasterKey             string
 	AdminPassword         string
 	CookieSecret          string
 	CORSOrigins           []string
@@ -97,6 +98,7 @@ func LoadFromEnv() Config {
 		DisableTLS:            IsTruthy(os.Getenv("MIHUB_DISABLE_TLS")),
 		RepoSlug:              EnvOrDefault("MIHUB_REPO", releaseutil.RepoMiHub),
 		GitHubToken:           strings.TrimSpace(os.Getenv("GITHUB_TOKEN")),
+		MasterKey:             strings.TrimSpace(os.Getenv("MIHUB_MASTER_KEY")),
 		AdminPassword:         strings.TrimSpace(os.Getenv("ADMIN_PASSWORD")),
 		CookieSecret:          strings.TrimSpace(os.Getenv("COOKIE_SECRET")),
 		CORSOrigins:           SplitCSV(os.Getenv("CORS_ORIGINS")),

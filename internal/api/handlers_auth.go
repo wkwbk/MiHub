@@ -266,7 +266,8 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rt.auth.ClearLoginRateLimit(r.Context(), r)
-	token, err := auth.CreateSignedToken(signingKey, strconv.FormatInt(now.UnixMilli(), 10))
+	_ = signingKey
+	token, err := rt.auth.IssueSessionToken(r.Context(), auth.ClientIP(r), r.UserAgent())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "登录处理失败"})
 		return
@@ -283,6 +284,7 @@ func (rt *Router) handleLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rt.recordAudit(r, "auth", "auth.logout", "admin", "success", nil)
+	_ = rt.auth.RevokeSessionFromRequest(r.Context(), r)
 	http.SetCookie(w, auth.BuildClearSessionCookie(auth.IsSecureRequest(r)))
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }
@@ -311,12 +313,7 @@ func (rt *Router) handleDesktopBootstrap(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	signingKey, err := rt.auth.SessionSigningKey(r.Context())
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "登录处理失败"})
-		return
-	}
-	sessionToken, err := auth.CreateSignedToken(signingKey, strconv.FormatInt(time.Now().UnixMilli(), 10))
+	sessionToken, err := rt.auth.IssueSessionToken(r.Context(), auth.ClientIP(r), r.UserAgent())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "登录处理失败"})
 		return
@@ -404,12 +401,7 @@ func (rt *Router) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	signingKey, err := rt.auth.SessionSigningKey(r.Context())
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "刷新会话签名失败"})
-		return
-	}
-	sessionToken, err := auth.CreateSignedToken(signingKey, strconv.FormatInt(time.Now().UnixMilli(), 10))
+	sessionToken, err := rt.auth.IssueSessionToken(r.Context(), auth.ClientIP(r), r.UserAgent())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "签发新会话失败"})
 		return

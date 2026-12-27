@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -209,18 +208,24 @@ func TestAuthLoginRenewalBearer2FARateLimitCORSAndAgentInProcess(t *testing.T) {
 		t.Fatalf("expected 200 login, got %d", loginResp.StatusCode)
 	}
 
-	// Verify 8-day-old cookie triggers sliding Set-Cookie renewal.
-	signingKey, err := instance.AuthService().SessionSigningKey(context.Background())
+	// Verify 8-day-old cookie triggers sliding Set-Cookie renewal and invalidates the old cookie.
+	agedTok, err := instance.AuthService().IssueSessionTokenAt(context.Background(), "127.0.0.1", "test", time.Now().Add(-8*24*time.Hour))
 	if err != nil {
-		t.Fatalf("SessionSigningKey: %v", err)
+		t.Fatalf("IssueSessionTokenAt: %v", err)
 	}
-	agedTok, _ := auth.CreateSignedToken(signingKey, strconv.FormatInt(time.Now().Add(-8*24*time.Hour).UnixMilli(), 10))
 	renewReq, _ := http.NewRequest(http.MethodGet, base+"/api/data", nil)
 	renewReq.AddCookie(&http.Cookie{Name: auth.CookieName, Value: agedTok})
 	renewResp, _ := http.DefaultClient.Do(renewReq)
 	renewResp.Body.Close()
 	if len(renewResp.Cookies()) == 0 || renewResp.Cookies()[0].Name != auth.CookieName {
 		t.Fatalf("expected Set-Cookie renewal for >7d session, got %+v", renewResp.Cookies())
+	}
+	replayReq, _ := http.NewRequest(http.MethodGet, base+"/api/agent/workers", nil)
+	replayReq.AddCookie(&http.Cookie{Name: auth.CookieName, Value: agedTok})
+	replayResp, _ := http.DefaultClient.Do(replayReq)
+	replayResp.Body.Close()
+	if replayResp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 replaying rotated pre-renewal cookie, got %d", replayResp.StatusCode)
 	}
 
 	// 8. In-process Agent endpoints (/api/agent/config & /api/agent/health & /api/agent/workers).

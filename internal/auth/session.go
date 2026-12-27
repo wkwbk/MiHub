@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 const (
@@ -32,6 +34,7 @@ type AuthResult struct {
 	Authenticated bool
 	Method        string // "cookie" | "bearer" | ""
 	ShouldRenew   bool
+	SessionID     string
 	Reason        string
 }
 
@@ -302,6 +305,150 @@ func (s *Service) ConsumeDesktopBootstrapNonceAt(candidate string, now time.Time
 	return true
 }
 
+// ExtractSessionCookie extracts and normalizes the raw auth_session cookie value.
+func ExtractSessionCookie(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	var rawToken string
+	for _, c := range r.Cookies() {
+		if c.Name == CookieName {
+			rawToken = c.Value
+		}
+	}
+	if rawToken == "" {
+		return ""
+	}
+	token := rawToken
+	if unescaped, err := url.QueryUnescape(rawToken); err == nil {
+		token = unescaped
+	}
+	return strings.Trim(token, `"`)
+}
+
+func hashSessionToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// IssueSessionToken creates and persists a new revocable admin session cookie token.
+func (s *Service) IssueSessionToken(ctx context.Context, ip, userAgent string) (string, error) {
+	return s.IssueSessionTokenAt(ctx, ip, userAgent, time.Now())
+}
+
+// IssueSessionTokenAt is the deterministic clock variant of IssueSessionToken.
+func (s *Service) IssueSessionTokenAt(ctx context.Context, ip, userAgent string, now time.Time) (string, error) {
+	if s == nil {
+		return "", fmt.Errorf("auth service not initialized")
+	}
+	signingKey, err := s.SessionSigningKey(ctx)
+	if err != nil {
+		return "", err
+	}
+	nowMs := now.UnixMilli()
+	if s.sessions == nil {
+		return CreateSignedToken(signingKey, strconv.FormatInt(nowMs, 10))
+	}
+	sid, err := GenerateRandomHex(16)
+	if err != nil {
+		return "", fmt.Errorf("generate session id: %w", err)
+	}
+	payload := "v2:" + sid + ":" + strconv.FormatInt(nowMs, 10)
+	tok, err := CreateSignedToken(signingKey, payload)
+	if err != nil {
+		return "", err
+	}
+	rec := repo.AuthSessionRecord{
+		ID:         sid,
+		TokenHash:  hashSessionToken(tok),
+		CreatedAt:  nowMs,
+		LastSeenAt: nowMs,
+		ExpiresAt:  now.Add(SessionDuration).UnixMilli(),
+		IP:         ip,
+		UserAgent:  userAgent,
+	}
+	if err := s.sessions.Create(ctx, rec); err != nil {
+		return "", fmt.Errorf("persist auth session: %w", err)
+	}
+	return tok, nil
+}
+
+// RenewSessionToken rotates the server-tracked token hash so the previous cookie becomes invalid immediately.
+func (s *Service) RenewSessionToken(ctx context.Context, oldToken, sessionID string, now time.Time) (string, error) {
+	if s == nil {
+		return "", fmt.Errorf("auth service not initialized")
+	}
+	signingKey, err := s.SessionSigningKey(ctx)
+	if err != nil {
+		return "", err
+	}
+	nowMs := now.UnixMilli()
+	if s.sessions == nil || strings.TrimSpace(sessionID) == "" {
+		return CreateSignedToken(signingKey, strconv.FormatInt(nowMs, 10))
+	}
+	payload := "v2:" + strings.TrimSpace(sessionID) + ":" + strconv.FormatInt(nowMs, 10)
+	newTok, err := CreateSignedToken(signingKey, payload)
+	if err != nil {
+		return "", err
+	}
+	ok, err := s.sessions.RotateToken(ctx, sessionID, hashSessionToken(oldToken), hashSessionToken(newTok), nowMs, now.Add(SessionDuration).UnixMilli())
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", fmt.Errorf("session revoked or already rotated")
+	}
+	return newTok, nil
+}
+
+// RevokeSessionByID marks a specific tracked session ID revoked.
+func (s *Service) RevokeSessionByID(ctx context.Context, sessionID string) error {
+	if s == nil || s.sessions == nil || strings.TrimSpace(sessionID) == "" {
+		return nil
+	}
+	return s.sessions.RevokeByID(ctx, sessionID, time.Now().UnixMilli())
+}
+
+// RevokeSessionFromRequest revokes the server-tracked session identified by the request's auth_session cookie.
+func (s *Service) RevokeSessionFromRequest(ctx context.Context, r *http.Request) error {
+	if s == nil || s.sessions == nil || r == nil {
+		return nil
+	}
+	token := ExtractSessionCookie(r)
+	if token == "" {
+		return nil
+	}
+	key, err := s.SessionSigningKey(ctx)
+	if err != nil {
+		return nil
+	}
+	data, ok := VerifySignedToken(key, token)
+	if !ok || !strings.HasPrefix(data, "v2:") {
+		return nil
+	}
+	parts := strings.Split(data, ":")
+	if len(parts) != 3 || strings.TrimSpace(parts[1]) == "" {
+		return nil
+	}
+	return s.sessions.RevokeByID(ctx, parts[1], time.Now().UnixMilli())
+}
+
+// RevokeAllSessions marks all active server-tracked sessions as revoked.
+func (s *Service) RevokeAllSessions(ctx context.Context) error {
+	if s == nil || s.sessions == nil {
+		return nil
+	}
+	return s.sessions.RevokeAll(ctx, time.Now().UnixMilli())
+}
+
+// PruneExpiredSessions removes expired and stale revoked sessions from SQLite.
+func (s *Service) PruneExpiredSessions(ctx context.Context, now time.Time) (int64, error) {
+	if s == nil || s.sessions == nil {
+		return 0, nil
+	}
+	return s.sessions.PruneExpired(ctx, now.UnixMilli())
+}
+
 // AuthenticateRequest evaluates Bearer (in bearer/dual mode) and Cookie (in cookie/dual mode).
 func (s *Service) AuthenticateRequest(ctx context.Context, r *http.Request) AuthResult {
 	return s.AuthenticateRequestAt(ctx, r, time.Now())
@@ -335,23 +482,9 @@ func (s *Service) AuthenticateRequestAt(ctx context.Context, r *http.Request, no
 	}
 
 	// Cookie mode (and fallback in dual mode).
-	var rawToken string
-	for _, c := range r.Cookies() {
-		if c.Name == CookieName {
-			rawToken = c.Value
-		}
-	}
-	if rawToken == "" {
-		return AuthResult{Reason: "no_cookie"}
-	}
-
-	token := rawToken
-	if unescaped, err := url.QueryUnescape(rawToken); err == nil {
-		token = unescaped
-	}
-	token = strings.Trim(token, `"`)
+	token := ExtractSessionCookie(r)
 	if token == "" {
-		return AuthResult{Reason: "empty_token"}
+		return AuthResult{Reason: "no_cookie"}
 	}
 
 	key, err := s.SessionSigningKey(ctx)
@@ -362,6 +495,49 @@ func (s *Service) AuthenticateRequestAt(ctx context.Context, r *http.Request, no
 	data, ok := VerifySignedToken(key, token)
 	if !ok {
 		return AuthResult{Reason: "invalid_signature_or_secret"}
+	}
+
+	if strings.HasPrefix(data, "v2:") {
+		parts := strings.Split(data, ":")
+		if len(parts) != 3 || strings.TrimSpace(parts[1]) == "" {
+			return AuthResult{Reason: "invalid_session_payload"}
+		}
+		sid := parts[1]
+		issuedMs, err := strconv.ParseInt(parts[2], 10, 64)
+		if err != nil {
+			return AuthResult{Reason: "invalid_timestamp"}
+		}
+		age := now.Sub(time.UnixMilli(issuedMs))
+		if age >= SessionDuration || age < -5*time.Minute {
+			return AuthResult{Reason: "expired"}
+		}
+		if s.sessions != nil {
+			rec, found, dbErr := s.sessions.GetByID(ctx, sid)
+			if dbErr != nil || !found || rec == nil {
+				return AuthResult{Reason: "session_not_found"}
+			}
+			if rec.RevokedAt != nil {
+				return AuthResult{Reason: "session_revoked"}
+			}
+			if now.UnixMilli() > rec.ExpiresAt {
+				return AuthResult{Reason: "session_expired"}
+			}
+			tokHash := hashSessionToken(token)
+			if len(rec.TokenHash) != len(tokHash) || subtle.ConstantTimeCompare([]byte(rec.TokenHash), []byte(tokHash)) != 1 {
+				return AuthResult{Reason: "session_token_mismatch"}
+			}
+		}
+		return AuthResult{
+			Authenticated: true,
+			Method:        "cookie",
+			ShouldRenew:   age >= SessionRenewThreshold,
+			SessionID:     sid,
+			Reason:        "ok",
+		}
+	}
+
+	if s.sessions != nil {
+		return AuthResult{Reason: "legacy_session_disallowed"}
 	}
 
 	issuedMs, err := strconv.ParseInt(data, 10, 64)

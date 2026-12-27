@@ -95,6 +95,7 @@ func run() int {
 		WorkerToken:           wToken,
 		AdminPassword:         cfg.AdminPassword,
 		CookieSecret:          cfg.CookieSecret,
+		MasterKey:             cfg.MasterKey,
 		CORSOrigins:           cfg.CORSOrigins,
 		PublicURL:             cfg.PublicURL,
 		DevProxyURL:           *devProxy,

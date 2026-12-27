@@ -17,6 +17,15 @@ func (rt *Router) resolveAuditActor(r *http.Request) string {
 		return "system"
 	}
 	ctx := r.Context()
+	if extTok, ok := ctx.Value(extTokenCtxKey{}).(extTokenIdentity); ok {
+		if id := strings.TrimSpace(extTok.ID); id != "" {
+			return "ext_api:" + id
+		}
+		if name := strings.TrimSpace(extTok.Name); name != "" {
+			return "ext_api:" + name
+		}
+		return "ext_api"
+	}
 	if cached, ok := ctx.Value(authContextKey{}).(auth.AuthResult); ok && cached.Authenticated {
 		if strings.TrimSpace(cached.Method) != "" {
 			return cached.Method

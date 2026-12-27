@@ -123,6 +123,7 @@ func VerifyPasswordArgon2id(password, encodedHash string) (bool, error) {
 type Service struct {
 	settingsRepo         *repo.SettingsRepo
 	cacheRepo            *repo.CacheRepo
+	sessions             *repo.AuthSessionRepo
 	envAdminPassword     string
 	envCookieSecret      string
 	authMode             string
@@ -144,6 +145,7 @@ type Service struct {
 type ServiceOptions struct {
 	SettingsRepo       *repo.SettingsRepo
 	CacheRepo          *repo.CacheRepo
+	Sessions           *repo.AuthSessionRepo
 	EnvAdminPassword   string
 	EnvCookieSecret    string
 	AuthMode           string
@@ -171,6 +173,7 @@ func NewService(opts ServiceOptions) *Service {
 	return &Service{
 		settingsRepo:       opts.SettingsRepo,
 		cacheRepo:          opts.CacheRepo,
+		sessions:           opts.Sessions,
 		envAdminPassword:   opts.EnvAdminPassword,
 		envCookieSecret:    opts.EnvCookieSecret,
 		authMode:           mode,
@@ -408,7 +411,10 @@ func (s *Service) UpdatePasswordAndRotateCookieSecret(ctx context.Context, newPl
 		cfg.CookieSecret = newSecret
 		return true, nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return s.RevokeAllSessions(ctx)
 }
 
 // VerifyAdminPassword checks SQLite Argon2id passwordHash first and falls back to ADMIN_PASSWORD env.

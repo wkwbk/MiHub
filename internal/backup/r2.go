@@ -31,6 +31,7 @@ func parseR2Config(raw map[string]any) R2Config {
 	cfg := R2Config{
 		Enabled:             common.Enabled,
 		Endpoint:            common.Endpoint,
+		EncryptionPassword:  common.EncryptionPassword,
 		Region:              "auto",
 		Prefix:              "MiHub",
 		FilenameTemplate:    common.FilenameTemplate,
@@ -231,10 +232,10 @@ func (s *Service) validateR2ObjectKeyForAccess(cfg R2Config, rawKey string, allo
 	}
 	kind := backupObjectKind(safeKey)
 	if kind == "" {
-		return "", "", fmt.Errorf("R2 备份文件仅支持 .json 或 .db.gz 格式")
+		return "", "", fmt.Errorf("R2 备份文件仅支持 .json、.db.gz 或 .db.gz.enc 格式")
 	}
 	if kind == "sqlite" && !allowSQLite {
-		return "", "", fmt.Errorf("SQLite 热备份（.db.gz）不支持在线 JSON 恢复，请先下载后在服务端替换 mihub.db 文件")
+		return "", "", fmt.Errorf("SQLite 热备份（.db.gz / .db.gz.enc）不支持在线 JSON 恢复，请先下载并在本地解密后在服务端替换 mihub.db 文件")
 	}
 	if cfg.Prefix != "" && safeKey != cfg.Prefix && !strings.HasPrefix(safeKey, cfg.Prefix+"/") {
 		return "", "", fmt.Errorf("R2 备份文件路径超出配置的存储前缀范围")
@@ -392,6 +393,7 @@ func (b r2Backend) meta() remoteMeta {
 		includeAgentState:   b.cfg.IncludeAgentState,
 		includeSQLiteBackup: b.cfg.IncludeSQLiteBackup,
 		retentionCount:      b.cfg.RetentionCount,
+		encryptionPassword:  b.cfg.EncryptionPassword,
 	}
 }
 

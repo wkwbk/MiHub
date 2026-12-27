@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -279,14 +280,17 @@ func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {
 	}
 
 	candidate := auth.ExtractBearer(r)
-	if candidate == "" || !verifyExternalBearerToken(extCfg["tokens"], candidate) {
+	matched, tokID, tokName := verifyExternalBearerToken(extCfg["tokens"], candidate, now)
+	if candidate == "" || !matched {
 		rt.limiters.extAPIFail.RecordFailure(clientIP, now)
 		writeExtError(w, http.StatusUnauthorized, "unauthorized", "Invalid or missing bearer token", nil)
 		return
 	}
 	rt.limiters.extAPIFail.Reset(clientIP)
 
-	r2 := r.Clone(context.WithValue(r.Context(), extSettingsCtxKey{}, settingsMain))
+	ctxWithExt := context.WithValue(r.Context(), extSettingsCtxKey{}, settingsMain)
+	ctxWithExt = context.WithValue(ctxWithExt, extTokenCtxKey{}, extTokenIdentity{ID: tokID, Name: tokName})
+	r2 := r.Clone(ctxWithExt)
 	if trimmed := strings.TrimRight(r2.URL.Path, "/"); len(trimmed) >= len("/api/ext/v1") {
 		r2.URL.Path = trimmed
 		if r2.URL.RawPath != "" {
@@ -297,39 +301,142 @@ func (rt *Router) handleExternalAPI(w http.ResponseWriter, r *http.Request) {
 	if extMux == nil {
 		extMux = rt.buildExternalAPIMux()
 	}
-	extMux.ServeHTTP(w, r2)
+	switch r2.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		rec := &extStatusRecorder{ResponseWriter: w, status: http.StatusOK}
+		extMux.ServeHTTP(rec, r2)
+		statusStr := "success"
+		if rec.status >= 400 {
+			statusStr = "failure"
+		}
+		rt.recordAudit(r2, "external_api", strings.ToLower(r2.Method)+" "+r2.URL.Path, r2.URL.Path, statusStr, map[string]any{
+			"principalId":   tokID,
+			"principalName": tokName,
+			"method":        r2.Method,
+			"statusCode":    rec.status,
+		})
+	default:
+		extMux.ServeHTTP(w, r2)
+	}
 }
 
-func verifyExternalBearerToken(tokensRaw any, candidate string) bool {
+type extTokenIdentity struct {
+	ID   string
+	Name string
+}
+
+type extTokenCtxKey struct{}
+
+type extStatusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *extStatusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *extStatusRecorder) Flush() {
+	if fl, ok := r.ResponseWriter.(http.Flusher); ok {
+		fl.Flush()
+	}
+}
+
+func parseExternalTokenExpiry(raw any) (expTime time.Time, hasExpiry bool, valid bool) {
+	if raw == nil {
+		return time.Time{}, false, true
+	}
+	switch v := raw.(type) {
+	case string:
+		s := strings.TrimSpace(v)
+		if s == "" {
+			return time.Time{}, false, true
+		}
+		for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02"} {
+			if t, err := time.Parse(layout, s); err == nil {
+				if layout == "2006-01-02" {
+					t = t.Add(24*time.Hour - time.Nanosecond)
+				}
+				return t, true, true
+			}
+		}
+		if n, err := strconv.ParseInt(s, 10, 64); err == nil && n > 0 {
+			if n >= 1e12 {
+				return time.UnixMilli(n), true, true
+			}
+			return time.Unix(n, 0), true, true
+		}
+		return time.Time{}, true, false
+	case int64:
+		if v <= 0 {
+			return time.Time{}, false, true
+		}
+		if v >= 1e12 {
+			return time.UnixMilli(v), true, true
+		}
+		return time.Unix(v, 0), true, true
+	case int:
+		return parseExternalTokenExpiry(int64(v))
+	case float64:
+		if v <= 0 {
+			return time.Time{}, false, true
+		}
+		n := int64(v)
+		if n >= 1e12 {
+			return time.UnixMilli(n), true, true
+		}
+		return time.Unix(n, 0), true, true
+	case json.Number:
+		if n, err := v.Int64(); err == nil {
+			return parseExternalTokenExpiry(n)
+		}
+		return time.Time{}, true, false
+	default:
+		return time.Time{}, true, false
+	}
+}
+
+func verifyExternalBearerToken(tokensRaw any, candidate string, now time.Time) (bool, string, string) {
 	tokens, ok := tokensRaw.([]any)
-	if !ok || len(tokens) == 0 {
-		return false
+	if !ok || len(tokens) == 0 || candidate == "" {
+		return false, "", ""
 	}
 	candSum := sha256.Sum256([]byte(candidate))
-	matched := false
+	var (
+		matched     bool
+		matchedID   string
+		matchedName string
+	)
 	for _, entry := range tokens {
 		m, ok := entry.(map[string]any)
 		if !ok {
 			continue
 		}
+		expTime, hasExp, expValid := parseExternalTokenExpiry(m["expiresAt"])
+		entryNotExpired := !hasExp || (expValid && now.Before(expTime))
+
+		entryMatch := false
 		if hashHex := strings.TrimSpace(strVal(m, "tokenHash")); hashHex != "" {
 			if storedSum, decErr := hex.DecodeString(hashHex); decErr == nil && len(storedSum) == len(candSum) {
 				if subtle.ConstantTimeCompare(candSum[:], storedSum) == 1 {
-					matched = true
+					entryMatch = true
 				}
 			}
-			continue
+		} else if tok := strings.TrimSpace(strVal(m, "token")); tok != "" {
+			tokSum := sha256.Sum256([]byte(tok))
+			if subtle.ConstantTimeCompare(candSum[:], tokSum[:]) == 1 {
+				entryMatch = true
+			}
 		}
-		tok := strings.TrimSpace(strVal(m, "token"))
-		if tok == "" {
-			continue
-		}
-		tokSum := sha256.Sum256([]byte(tok))
-		if subtle.ConstantTimeCompare(candSum[:], tokSum[:]) == 1 {
+
+		if entryMatch && entryNotExpired && !matched {
 			matched = true
+			matchedID = strings.TrimSpace(strVal(m, "id"))
+			matchedName = strings.TrimSpace(strVal(m, "name"))
 		}
 	}
-	return matched
+	return matched, matchedID, matchedName
 }
 
 func writeExtSuccess(w http.ResponseWriter, status int, data any, meta map[string]any) {

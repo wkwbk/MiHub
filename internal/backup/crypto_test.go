@@ -1,6 +1,8 @@
 package backup
 
 import (
+	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -133,5 +135,54 @@ func TestEncryptAndDecryptPayloadV3RoundTrip(t *testing.T) {
 	excessMem["kdfParams"] = map[string]any{"time": 3, "memory": 524288, "threads": 2, "keyLen": 32}
 	if _, err := DecryptEnvelope(excessMem, "CorrectHorseBatteryStaple!99"); !errors.Is(err, ErrDecryptFailed) {
 		t.Fatalf("expected ErrDecryptFailed for excessive KDF memory, got %v", err)
+	}
+}
+
+func TestEncryptAndDecryptBytesWithPassword(t *testing.T) {
+	plaintext := []byte("sqlite-gzip-binary-payload-\x1f\x8b\x08\x00hello-wave1a")
+	const pass = "StrongBackupPassphrase!2026"
+
+	if _, err := EncryptBytesWithPassword(plaintext, ""); !errors.Is(err, ErrPasswordRequired) {
+		t.Fatalf("expected ErrPasswordRequired for empty encrypt password, got %v", err)
+	}
+
+	enc, err := EncryptBytesWithPassword(plaintext, pass)
+	if err != nil {
+		t.Fatalf("EncryptBytesWithPassword: %v", err)
+	}
+	if !IsEncryptedBytes(enc) {
+		t.Fatalf("expected IsEncryptedBytes=true")
+	}
+	if bytes.Contains(enc, []byte("hello-wave1a")) {
+		t.Fatalf("encrypted bytes leaked plaintext")
+	}
+
+	if _, err := DecryptBytesWithPassword(enc, ""); !errors.Is(err, ErrPasswordRequired) {
+		t.Fatalf("expected ErrPasswordRequired for empty decrypt password, got %v", err)
+	}
+	if _, err := DecryptBytesWithPassword(enc, "wrong-password"); !errors.Is(err, ErrDecryptFailed) {
+		t.Fatalf("expected ErrDecryptFailed for wrong password, got %v", err)
+	}
+
+	// Tampered ciphertext byte must fail GCM authentication.
+	tampered := append([]byte(nil), enc...)
+	tampered[len(tampered)-1] ^= 0x01
+	if _, err := DecryptBytesWithPassword(tampered, pass); !errors.Is(err, ErrDecryptFailed) {
+		t.Fatalf("expected ErrDecryptFailed for tampered ciphertext, got %v", err)
+	}
+
+	// Tampered KDF memory exceeding 128 MiB must fail closed before running Argon2id.
+	badKDF := append([]byte(nil), enc...)
+	binary.BigEndian.PutUint32(badKDF[12:16], 524288)
+	if _, err := DecryptBytesWithPassword(badKDF, pass); !errors.Is(err, ErrDecryptFailed) {
+		t.Fatalf("expected ErrDecryptFailed for excessive KDF memory header, got %v", err)
+	}
+
+	dec, err := DecryptBytesWithPassword(enc, pass)
+	if err != nil {
+		t.Fatalf("DecryptBytesWithPassword: %v", err)
+	}
+	if !bytes.Equal(dec, plaintext) {
+		t.Fatalf("decrypted bytes mismatch: got %x, want %x", dec, plaintext)
 	}
 }

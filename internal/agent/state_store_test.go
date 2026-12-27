@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/secrets"
 )
 
 func TestHeartbeatTelemetryThrottledAndFlushedOnClose(t *testing.T) {
@@ -807,5 +809,80 @@ func TestDeleteWorkerWithDefaultOutboundSucceedsUnderFK(t *testing.T) {
 	}
 	if cnt != 0 {
 		t.Fatalf("expected cascaded/deleted agent_worker_state rows = 0, got %d", cnt)
+	}
+}
+
+func TestFlushDirtyTelemetryPreservesEncryptedWorkerToken(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	database, err := db.Open(ctx, filepath.Join(dir, "mihub.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer database.Close()
+
+	rawKey, err := secrets.DeriveKey32("wave1a-flush-worker-key")
+	if err != nil {
+		t.Fatalf("DeriveKey32: %v", err)
+	}
+	kr, err := secrets.NewKeyring(rawKey)
+	if err != nil {
+		t.Fatalf("NewKeyring: %v", err)
+	}
+
+	srv, err := NewMasterServerWithKeyring(database, "master-tok", "", dir, kr)
+	if err != nil {
+		t.Fatalf("NewMasterServerWithKeyring: %v", err)
+	}
+	defer srv.Close()
+
+	const workerSecret = "worker-dial-secret-flush"
+	srv.mu.Lock()
+	srv.state.Workers["wk-flush-enc"] = &protocol.WorkerInfo{
+		ID:          "wk-flush-enc",
+		Name:        "FlushEnc",
+		PublicHost:  "198.51.100.88",
+		Token:       workerSecret,
+		WSConnected: true,
+		Online:      true,
+		LastSeen:    time.Now().UTC(),
+	}
+	srv.markDirtyTablesLocked(tableWorkers)
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("initial saveStateLocked: %v", err)
+	}
+
+	// Simulate heartbeat telemetry update that marks worker dirty and flushes incrementally.
+	srv.state.Workers["wk-flush-enc"].Metrics = &protocol.HostMetrics{CPUPercent: 42.5}
+	srv.dirtyWorkers["wk-flush-enc"] = true
+	srv.mu.Unlock()
+
+	if err := srv.FlushDirtyTelemetry(); err != nil {
+		t.Fatalf("FlushDirtyTelemetry: %v", err)
+	}
+
+	var afterFlushRaw string
+	if err := database.Reader.QueryRowContext(ctx, `SELECT data FROM agent_workers WHERE id = ?`, "wk-flush-enc").Scan(&afterFlushRaw); err != nil {
+		t.Fatalf("query afterFlushRaw: %v", err)
+	}
+	if strings.Contains(afterFlushRaw, workerSecret) || !strings.Contains(afterFlushRaw, secrets.CipherPrefix) {
+		t.Fatalf("expected FlushDirtyTelemetry to store encrypted worker token, got %s", afterFlushRaw)
+	}
+
+	// Subsequent saveStateLocked must recognize the digest updated by FlushDirtyTelemetry and skip rewriting the row.
+	srv.mu.Lock()
+	if err := srv.saveStateLocked(); err != nil {
+		srv.mu.Unlock()
+		t.Fatalf("noop saveStateLocked: %v", err)
+	}
+	srv.mu.Unlock()
+
+	var afterNoopRaw string
+	if err := database.Reader.QueryRowContext(ctx, `SELECT data FROM agent_workers WHERE id = ?`, "wk-flush-enc").Scan(&afterNoopRaw); err != nil {
+		t.Fatalf("query afterNoopRaw: %v", err)
+	}
+	if afterNoopRaw != afterFlushRaw {
+		t.Fatalf("expected digest match after FlushDirtyTelemetry (no worker row rewrite), got %s vs %s", afterNoopRaw, afterFlushRaw)
 	}
 }

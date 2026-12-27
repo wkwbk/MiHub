@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/wkwbk/MiHub/internal/db"
+	"github.com/wkwbk/MiHub/internal/secrets"
 )
 
 const (
@@ -22,9 +23,36 @@ const (
 	SettingsKeyPublicLinks   = "public_links"
 )
 
+var (
+	mainSecretPaths = [][]string{
+		{"myToken"},
+		{"cronSecret"},
+		{"botToken"},
+		{"webdavBackup", "password"},
+		{"webdavBackup", "encryptionPassword"},
+		{"r2Backup", "accessKeyId"},
+		{"r2Backup", "secretAccessKey"},
+		{"r2Backup", "encryptionPassword"},
+		{"notifications", "telegram", "botToken"},
+		{"notifications", "webhook", "secret"},
+		{"telegramPushConfig", "botToken"},
+		{"telegramPushConfig", "webhookSecret"},
+		{"shortLink", "apiToken"},
+		{"github", "token"},
+		{"turnstile", "secretKey"},
+		{"twoFactor", "secret"},
+		{"twoFactor", "pendingSecret"},
+	}
+	authSecretPaths = [][]string{
+		{"cookieSecret"},
+		{"workerToken"},
+	}
+)
+
 // SettingsRepo manages JSON blobs stored in the settings table.
 type SettingsRepo struct {
-	db *db.DB
+	db      *db.DB
+	keyring *secrets.Keyring
 
 	snapMu     sync.RWMutex
 	mainSnap   map[string]any // read-only snapshot; nil when invalidated
@@ -34,6 +62,114 @@ type SettingsRepo struct {
 
 func NewSettingsRepo(database *db.DB) *SettingsRepo {
 	return &SettingsRepo{db: database}
+}
+
+// SetKeyring configures envelope encryption for secret fields inside settings[main] and settings[auth].
+func (r *SettingsRepo) SetKeyring(k *secrets.Keyring) {
+	if r == nil {
+		return
+	}
+	r.keyring = k
+	r.InvalidateSnapshot()
+}
+
+func settingsSecretPathsForKey(key string) [][]string {
+	switch key {
+	case SettingsKeyMain:
+		return mainSecretPaths
+	case SettingsKeyAuth:
+		return authSecretPaths
+	default:
+		return nil
+	}
+}
+
+func (r *SettingsRepo) encryptSettingsRawJSON(key string, rawJSON []byte) ([]byte, error) {
+	if r == nil || r.keyring == nil {
+		return rawJSON, nil
+	}
+	paths := settingsSecretPathsForKey(key)
+	if len(paths) == 0 {
+		return rawJSON, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal(rawJSON, &m); err != nil || m == nil {
+		return rawJSON, nil
+	}
+	encMap, changed, err := r.keyring.EncryptMapPaths(m, paths)
+	if err != nil {
+		return nil, fmt.Errorf("encrypt settings %q: %w", key, err)
+	}
+	if !changed {
+		return rawJSON, nil
+	}
+	out, err := json.Marshal(encMap)
+	if err != nil {
+		return nil, fmt.Errorf("marshal encrypted settings %q: %w", key, err)
+	}
+	return out, nil
+}
+
+func (r *SettingsRepo) decryptSettingsRawJSON(key string, rawJSON []byte) ([]byte, error) {
+	if r == nil || r.keyring == nil {
+		return rawJSON, nil
+	}
+	paths := settingsSecretPathsForKey(key)
+	if len(paths) == 0 {
+		return rawJSON, nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal(rawJSON, &m); err != nil || m == nil {
+		return rawJSON, nil
+	}
+	decMap, err := r.keyring.DecryptMapPaths(m, paths)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt settings %q: %w", key, err)
+	}
+	out, err := json.Marshal(decMap)
+	if err != nil {
+		return nil, fmt.Errorf("marshal decrypted settings %q: %w", key, err)
+	}
+	return out, nil
+}
+
+// MigratePlaintextSecrets encrypts any legacy plaintext credentials in settings[main] and settings[auth]
+// in place without incrementing config_version.
+func (r *SettingsRepo) MigratePlaintextSecrets(ctx context.Context) error {
+	if r == nil || r.keyring == nil {
+		return nil
+	}
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		for _, key := range []string{SettingsKeyMain, SettingsKeyAuth} {
+			var raw string
+			err := tx.QueryRowContext(txCtx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&raw)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return fmt.Errorf("migrate settings read %q: %w", key, err)
+			}
+			var m map[string]any
+			if unmErr := json.Unmarshal([]byte(raw), &m); unmErr != nil || m == nil {
+				continue
+			}
+			encMap, changed, encErr := r.keyring.EncryptMapPaths(m, settingsSecretPathsForKey(key))
+			if encErr != nil {
+				return fmt.Errorf("migrate settings encrypt %q: %w", key, encErr)
+			}
+			if !changed {
+				continue
+			}
+			encoded, marshalErr := json.Marshal(encMap)
+			if marshalErr != nil {
+				return fmt.Errorf("migrate settings marshal %q: %w", key, marshalErr)
+			}
+			if _, updErr := tx.ExecContext(txCtx, `UPDATE settings SET value = ? WHERE key = ?`, string(encoded), key); updErr != nil {
+				return fmt.Errorf("migrate settings update %q: %w", key, updErr)
+			}
+		}
+		return nil
+	})
 }
 
 // InvalidateSnapshot drops the cached read-only main settings snapshot and bumps the monotonic generation.
@@ -101,7 +237,11 @@ func (r *SettingsRepo) GetRaw(ctx context.Context, key string) (string, bool, er
 	if err != nil {
 		return "", false, fmt.Errorf("settings get %q: %w", key, err)
 	}
-	return raw, true, nil
+	dec, decErr := r.decryptSettingsRawJSON(key, []byte(raw))
+	if decErr != nil {
+		return "", true, decErr
+	}
+	return string(dec), true, nil
 }
 
 // GetJSON decodes the settings JSON value into dst. Returns (false, nil) if key does not exist.
@@ -132,8 +272,12 @@ func (r *SettingsRepo) GetMapWithVersion(ctx context.Context, key string) (map[s
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("settings get %q: %w", key, err)
 	}
+	dec, decErr := r.decryptSettingsRawJSON(key, []byte(raw))
+	if decErr != nil {
+		return nil, ver, true, decErr
+	}
 	out := make(map[string]any)
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+	if err := json.Unmarshal(dec, &out); err != nil {
 		return nil, ver, true, fmt.Errorf("settings unmarshal map %q: %w", key, err)
 	}
 	if out == nil {
@@ -202,6 +346,10 @@ func (r *SettingsRepo) PutJSONInTx(txCtx context.Context, tx *sql.Tx, key string
 
 // PutRawJSONInTx upserts pre-encoded JSON bytes into settings within an existing transaction.
 func (r *SettingsRepo) PutRawJSONInTx(txCtx context.Context, tx *sql.Tx, key string, rawJSON json.RawMessage) error {
+	enc, encErr := r.encryptSettingsRawJSON(key, rawJSON)
+	if encErr != nil {
+		return encErr
+	}
 	_, execErr := tx.ExecContext(
 		txCtx,
 		`INSERT INTO settings (key, value, config_version, created_at, updated_at)
@@ -211,7 +359,7 @@ func (r *SettingsRepo) PutRawJSONInTx(txCtx context.Context, tx *sql.Tx, key str
 		   config_version = COALESCE(settings.config_version, 1) + 1,
 		   updated_at = CURRENT_TIMESTAMP`,
 		key,
-		string(rawJSON),
+		string(enc),
 	)
 	return execErr
 }
@@ -222,6 +370,10 @@ func (r *SettingsRepo) CompareAndSwapJSON(ctx context.Context, key string, expec
 	encoded, err := json.Marshal(val)
 	if err != nil {
 		return false, 0, fmt.Errorf("settings marshal %q: %w", key, err)
+	}
+	encoded, err = r.encryptSettingsRawJSON(key, encoded)
+	if err != nil {
+		return false, 0, err
 	}
 	var updated bool
 	var currentVer int64
@@ -303,7 +455,11 @@ func (r *SettingsRepo) UpdateMapAtomicWithVersion(ctx context.Context, key strin
 			curVer = 1
 		}
 		if err == nil && raw != "" {
-			if unmErr := json.Unmarshal([]byte(raw), &cur); unmErr != nil {
+			dec, decErr := r.decryptSettingsRawJSON(key, []byte(raw))
+			if decErr != nil {
+				return decErr
+			}
+			if unmErr := json.Unmarshal(dec, &cur); unmErr != nil {
 				return fmt.Errorf("settings atomic unmarshal %q: %w", key, unmErr)
 			}
 			if cur == nil {
@@ -321,6 +477,10 @@ func (r *SettingsRepo) UpdateMapAtomicWithVersion(ctx context.Context, key strin
 		encoded, marshalErr := json.Marshal(cur)
 		if marshalErr != nil {
 			return fmt.Errorf("settings marshal %q: %w", key, marshalErr)
+		}
+		encoded, encErr := r.encryptSettingsRawJSON(key, encoded)
+		if encErr != nil {
+			return encErr
 		}
 		var newVer int64
 		if scanErr := tx.QueryRowContext(
@@ -396,7 +556,11 @@ func (r *SettingsRepo) ListAllRaw(ctx context.Context) (map[string]json.RawMessa
 			return nil, fmt.Errorf("settings list all scan: %w", err)
 		}
 		if json.Valid([]byte(raw)) {
-			out[key] = json.RawMessage(raw)
+			dec, decErr := r.decryptSettingsRawJSON(key, []byte(raw))
+			if decErr != nil {
+				return nil, decErr
+			}
+			out[key] = json.RawMessage(dec)
 		}
 	}
 	if err := rows.Err(); err != nil {

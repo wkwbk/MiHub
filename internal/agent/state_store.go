@@ -87,9 +87,22 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
+		if s.keyring != nil && item.Token != "" {
+			decTok, decErr := s.keyring.DecryptString(item.Token)
+			if decErr != nil {
+				return fmt.Errorf("decrypt worker %q token: %w", id, decErr)
+			}
+			item.Token = decTok
+		}
 		item.WSConnected = s.hub != nil && s.hub.hasSession(id)
+		canonicalItem := item
+		canonicalItem.WSConnected = false
+		canonicalRaw, marshalErr := json.Marshal(&canonicalItem)
+		if marshalErr != nil {
+			return marshalErr
+		}
 		nextState.Workers[id] = &item
-		setDigest("agent_workers", id, digestWorkerRow(item.Name, item.Region, item.PublicHost, boolToInt(item.Online), workerLastSeenStr(item.LastSeen), string(raw)))
+		setDigest("agent_workers", id, digestWorkerRow(item.Name, item.Region, item.PublicHost, boolToInt(item.Online), workerLastSeenStr(item.LastSeen), string(canonicalRaw)))
 		return nil
 	}); err != nil {
 		return err
@@ -212,6 +225,15 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		}
 		var cfg dnsProviderConfig
 		_ = json.Unmarshal([]byte(configJSON), &cfg)
+		if err := decryptDNSProviderConfig(&cfg, s.keyring); err != nil {
+			dpRows.Close()
+			return fmt.Errorf("decrypt dns provider %q config: %w", id, err)
+		}
+		canonicalCfg, err := json.Marshal(cfg)
+		if err != nil {
+			dpRows.Close()
+			return err
+		}
 		nextState.DNSProviders[id] = &dnsProviderRecord{
 			ID:        id,
 			Name:      name,
@@ -221,7 +243,7 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 			CreatedAt: createdAt,
 			UpdatedAt: updatedAt,
 		}
-		setDigest("agent_dns_providers", id, digestDNSProviderRow(name, pType, configJSON, isDefaultInt, createdAt, updatedAt))
+		setDigest("agent_dns_providers", id, digestDNSProviderRow(name, pType, string(canonicalCfg), isDefaultInt, createdAt, updatedAt))
 	}
 	if err := dpRows.Err(); err != nil {
 		dpRows.Close()

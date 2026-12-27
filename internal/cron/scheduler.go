@@ -52,6 +52,7 @@ type Deps struct {
 	Analytics      *repo.AnalyticsRepo
 	AuditLogs      *repo.AuditLogRepo
 	ErrorReports   *repo.ErrorReportRepo
+	AuthSessions   *repo.AuthSessionRepo
 	Backup         BackupRunner
 	Events         *events.Bus
 	RotateToken    func(ctx context.Context, force bool, source string) (map[string]any, int)
@@ -854,6 +855,14 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 		}
 	}
 
+	var sessionsPruned int64
+	if s.deps.AuthSessions != nil {
+		sessionsPruned, err = s.deps.AuthSessions.PruneExpired(ctx, time.Now().UnixMilli())
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	if err := s.deps.DB.Optimize(ctx); err != nil {
 		return nil, fmt.Errorf("pragma optimize: %w", err)
 	}
@@ -862,17 +871,18 @@ func (s *Scheduler) RunMaintenance(ctx context.Context, force bool) (map[string]
 	_ = s.deps.Cache.PutJSON(ctx, lastMaintenanceKey, nowStr, nil)
 
 	return map[string]any{
-		"success":           true,
-		"task":              "maintenance",
-		"skipped":           false,
-		"forced":            force,
-		"expiredCachePurge": expiredDeleted,
-		"orphanCachePurge":  orphanDeleted,
-		"analyticsPruned":   analyticsPruned,
-		"errorReportsPrune": reportsPruned,
-		"auditLogsPruned":   auditPruned,
-		"optimized":         true,
-		"timestamp":         nowStr,
+		"success":              true,
+		"task":                 "maintenance",
+		"skipped":              false,
+		"forced":               force,
+		"expiredCachePurge":    expiredDeleted,
+		"orphanCachePurge":     orphanDeleted,
+		"analyticsPruned":      analyticsPruned,
+		"errorReportsPrune":    reportsPruned,
+		"auditLogsPruned":      auditPruned,
+		"expiredSessionsPurge": sessionsPruned,
+		"optimized":            true,
+		"timestamp":            nowStr,
 	}, nil
 }
 

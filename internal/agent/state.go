@@ -27,6 +27,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
+	"github.com/wkwbk/MiHub/internal/secrets"
 )
 
 const (
@@ -114,6 +115,7 @@ type MasterServer struct {
 	repoSlug                string
 	ghProxy                 ghProxyCache
 	store                   *db.DB
+	keyring                 *secrets.Keyring
 	ownsDB                  bool
 	dirtyWorkers            map[string]bool
 	dirtyInbounds           map[string]bool
@@ -180,6 +182,11 @@ func NewMasterServer(workerToken, probeCoreBin, dataDir string) (*MasterServer, 
 
 // NewMasterServerWithDB constructs a MasterServer backed by a shared SQLite DB instance.
 func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir string) (*MasterServer, error) {
+	return NewMasterServerWithKeyring(database, workerToken, probeCoreBin, dataDir, nil)
+}
+
+// NewMasterServerWithKeyring constructs a MasterServer backed by a shared SQLite DB instance and secrets Keyring.
+func NewMasterServerWithKeyring(database *db.DB, workerToken, probeCoreBin, dataDir string, keyring *secrets.Keyring) (*MasterServer, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, err
 	}
@@ -194,6 +201,7 @@ func NewMasterServerWithDB(database *db.DB, workerToken, probeCoreBin, dataDir s
 		repoSlug:                releaseutil.RepoMiHub,
 		ghProxy:                 ghProxyCache{dir: filepath.Join(dataDir, "gh-cache")},
 		store:                   database,
+		keyring:                 keyring,
 		dirtyWorkers:            make(map[string]bool),
 		dirtyInbounds:           make(map[string]bool),
 		dirtyUsers:              make(map[string]bool),

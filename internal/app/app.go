@@ -26,6 +26,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/notify"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/secrets"
 	"github.com/wkwbk/MiHub/internal/telegram"
 	"github.com/wkwbk/MiHub/internal/webui"
 )
@@ -62,6 +63,7 @@ type Options struct {
 	WorkerToken           string
 	AdminPassword         string
 	CookieSecret          string
+	MasterKey             string
 	CORSOrigins           []string
 	PublicURL             string
 	StaticFS              fs.FS
@@ -279,6 +281,20 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	auditLogRepo := repo.NewAuditLogRepo(database)
 	errorReportRepo := repo.NewErrorReportRepo(database)
 	publicIconRepo := repo.NewPublicIconRepo(database)
+	authSessionRepo := repo.NewAuthSessionRepo(database)
+
+	keyring, err := secrets.LoadOrCreateKeyring(opts.DataDir, opts.MasterKey)
+	if err != nil {
+		return fmt.Errorf("init secrets keyring: %w", err)
+	}
+	settingsRepo.SetKeyring(keyring)
+	dataRepo.SetKeyring(keyring)
+	if migErr := settingsRepo.MigratePlaintextSecrets(ctx); migErr != nil {
+		return fmt.Errorf("migrate settings secrets: %w", migErr)
+	}
+	if migErr := dataRepo.MigratePlaintextSharePasscodes(ctx); migErr != nil {
+		return fmt.Errorf("migrate profile share passcodes: %w", migErr)
+	}
 
 	effectiveDesktopToken := ""
 	if isDesktop {
@@ -288,6 +304,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	authSvc := auth.NewService(auth.ServiceOptions{
 		SettingsRepo:     settingsRepo,
 		CacheRepo:        cacheRepo,
+		Sessions:         authSessionRepo,
 		EnvAdminPassword: opts.AdminPassword,
 		EnvCookieSecret:  opts.CookieSecret,
 		AuthMode:         string(opts.AuthMode),
@@ -318,14 +335,18 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		}
 	}
 
-	master, err = agent.NewMasterServerWithDB(
+	master, err = agent.NewMasterServerWithKeyring(
 		database,
 		effectiveWorkerToken,
 		opts.ProbeCoreBin,
 		opts.DataDir,
+		keyring,
 	)
 	if err != nil {
 		return fmt.Errorf("init master server: %w", err)
+	}
+	if migErr := master.MigratePlaintextSecrets(ctx); migErr != nil {
+		return fmt.Errorf("migrate agent secrets: %w", migErr)
 	}
 	if strings.TrimSpace(opts.ProbeXrayBin) != "" {
 		master.SetProbeXrayBin(opts.ProbeXrayBin)
@@ -411,6 +432,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		Events:      eventBus,
 	})
 	backupSvc.SetOutboundPolicy(outboundPolicy)
+	backupSvc.SetKeyring(keyring)
 	cronScheduler := cron.NewScheduler(cron.Deps{
 		DB:             database,
 		Settings:       settingsRepo,
@@ -419,6 +441,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		Analytics:      analyticsRepo,
 		AuditLogs:      auditLogRepo,
 		ErrorReports:   errorReportRepo,
+		AuthSessions:   authSessionRepo,
 		Backup:         backupSvc,
 		Events:         eventBus,
 		Logger:         opts.Logger,

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/backup"
@@ -23,6 +24,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/secrets"
 	_ "modernc.org/sqlite"
 )
 
@@ -992,5 +994,71 @@ func TestNormalizePayloadRejectsLegacyV1AndV2(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "不支持的备份版本") {
 			t.Fatalf("expected NormalizePayload to reject v%d, got err=%v", oldVer, err)
 		}
+	}
+}
+
+func TestPreRestoreSnapshotBoundedAndEncryptedWithKeyring(t *testing.T) {
+	ctx := context.Background()
+	svc, _, settings, cache, data, _, _ := setupBackupService(t)
+	rawKey, err := secrets.DeriveKey32("backup-snapshot-keyring-secret")
+	if err != nil {
+		t.Fatalf("DeriveKey32: %v", err)
+	}
+	kr, err := secrets.NewKeyring(rawKey)
+	if err != nil {
+		t.Fatalf("NewKeyring: %v", err)
+	}
+	svc.SetKeyring(kr)
+
+	if err := data.PutResource(ctx, map[string]any{
+		"id":      "sub-pre-restore",
+		"name":    "PreRestoreSub",
+		"url":     "https://secret-pre-restore.example/sub?tok=supersecretpre",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutResource: %v", err)
+	}
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"myToken": "snap-tok-secret",
+	}); err != nil {
+		t.Fatalf("PutJSON: %v", err)
+	}
+
+	incoming := map[string]any{
+		"version": 3,
+		"app":     "MiHub",
+		"type":    "mihub-backup",
+		"scope":   "dataOnly",
+		"data": map[string]any{
+			"subscriptions": []any{},
+			"profiles":      []any{},
+			"ruleTemplates": []any{},
+		},
+	}
+	if _, err := svc.Restore(ctx, incoming, backup.RestoreOptions{Scope: "dataOnly"}); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+
+	entry, found, err := cache.GetEntry(ctx, backup.RestoreSnapshotCacheKey)
+	if err != nil || !found || entry == nil {
+		t.Fatalf("expected snapshot cache entry, found=%v err=%v", found, err)
+	}
+	if entry.ExpiresAt == nil {
+		t.Fatalf("expected pre-restore snapshot cache entry to have non-nil ExpiresAt TTL")
+	}
+	remaining := time.Until(time.UnixMilli(*entry.ExpiresAt))
+	if remaining < 23*time.Hour || remaining > 25*time.Hour {
+		t.Fatalf("expected ~24h TTL on pre-restore snapshot, got %v", remaining)
+	}
+	if strings.Contains(entry.RawValue, "supersecretpre") || !strings.Contains(entry.RawValue, secrets.CipherPrefix) {
+		t.Fatalf("expected keyring-encrypted pre-restore snapshot without plaintext secret, got %s", entry.RawValue)
+	}
+
+	snap, snapFound, snapErr := svc.ReadRestoreSnapshot(ctx)
+	if snapErr != nil || !snapFound || snap == nil {
+		t.Fatalf("ReadRestoreSnapshot: found=%v err=%v", snapFound, snapErr)
+	}
+	if len(snap.Data.Subscriptions) != 1 || snap.Data.Subscriptions[0]["id"] != "sub-pre-restore" {
+		t.Fatalf("unexpected decrypted snapshot subscriptions: %+v", snap.Data.Subscriptions)
 	}
 }

@@ -338,6 +338,9 @@ func normalizeExternalAPITokens(rawExtAPI, oldSettings map[string]any) map[strin
 			if clearTok {
 				continue
 			}
+			if rawExp, ok := tClean["expiresAt"].(string); ok && strings.TrimSpace(rawExp) == "" {
+				delete(tClean, "expiresAt")
+			}
 			tClean["name"] = strings.TrimSpace(strVal(tClean, "name"))
 			if strings.TrimSpace(strVal(tClean, "id")) == "" {
 				if len(oldTokensList) == 1 && len(rawTokens) == 1 && oldTokensList[0].id != "" {
@@ -440,8 +443,11 @@ func normalizeIntegrationSettings(incoming, oldSettings map[string]any, envTurns
 		wdClean := cloneMap(rawWD)
 		oldWD, _ := oldSettings["webdavBackup"].(map[string]any)
 		wdClean["password"] = preserveOrClearSecret(wdClean, oldWD, "password", "clearPassword", false)
+		wdClean["encryptionPassword"] = preserveOrClearSecret(wdClean, oldWD, "encryptionPassword", "clearEncryptionPassword", false)
 		delete(wdClean, "hasPassword")
 		delete(wdClean, "clearPassword")
+		delete(wdClean, "hasEncryptionPassword")
+		delete(wdClean, "clearEncryptionPassword")
 		incoming["webdavBackup"] = wdClean
 	}
 
@@ -449,8 +455,11 @@ func normalizeIntegrationSettings(incoming, oldSettings map[string]any, envTurns
 		r2Clean := cloneMap(rawR2)
 		oldR2, _ := oldSettings["r2Backup"].(map[string]any)
 		r2Clean["secretAccessKey"] = preserveOrClearSecret(r2Clean, oldR2, "secretAccessKey", "clearSecretAccessKey", false)
+		r2Clean["encryptionPassword"] = preserveOrClearSecret(r2Clean, oldR2, "encryptionPassword", "clearEncryptionPassword", false)
 		delete(r2Clean, "hasSecretAccessKey")
 		delete(r2Clean, "clearSecretAccessKey")
+		delete(r2Clean, "hasEncryptionPassword")
+		delete(r2Clean, "clearEncryptionPassword")
 		incoming["r2Backup"] = r2Clean
 	}
 

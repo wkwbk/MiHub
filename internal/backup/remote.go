@@ -32,6 +32,7 @@ type commonRemoteBackupConfig struct {
 	AutoBackup          bool
 	Interval            string
 	RetentionCount      int
+	EncryptionPassword  string
 }
 
 func parseCommonRemoteBackupConfig(raw map[string]any) commonRemoteBackupConfig {
@@ -71,6 +72,9 @@ func parseCommonRemoteBackupConfig(raw map[string]any) commonRemoteBackupConfig 
 	if n, ok := repo.ToInt64(raw["retentionCount"]); ok && n >= 0 {
 		cfg.RetentionCount = int(n)
 	}
+	if s, ok := raw["encryptionPassword"].(string); ok {
+		cfg.EncryptionPassword = s
+	}
 	return cfg
 }
 
@@ -90,6 +94,7 @@ type remoteMeta struct {
 	includeAgentState   bool
 	includeSQLiteBackup bool
 	retentionCount      int
+	encryptionPassword  string
 }
 
 type remoteBackend interface {
@@ -143,7 +148,7 @@ func backupStaticNamePrefix(tpl string) string {
 
 func backupObjectKind(key string) string {
 	lower := strings.ToLower(strings.TrimSpace(key))
-	if strings.HasSuffix(lower, ".db.gz") {
+	if strings.HasSuffix(lower, ".db.gz") || strings.HasSuffix(lower, ".db.gz.enc") {
 		return "sqlite"
 	}
 	if strings.HasSuffix(lower, ".json") {
@@ -290,12 +295,34 @@ func (s *Service) uploadRemoteSQLiteSnapshot(ctx context.Context, b remoteBacken
 	if size > maxRemoteSQLiteUploadBytes {
 		return "", 0, fmt.Errorf("SQLite 热备份压缩体积超过 %d MB 上限", maxRemoteSQLiteUploadBytes/(1024*1024))
 	}
-	remotePath := b.buildPath(formatSQLiteBackupFilename(meta.filenameTemplate))
-	if err := b.putFile(ctx, remotePath, gzPath, "application/gzip", "上传 "+meta.displayLabel+" SQLite 热备份"); err != nil {
+	uploadPath := gzPath
+	uploadSize := size
+	contentType := "application/gzip"
+	remoteFilename := formatSQLiteBackupFilename(meta.filenameTemplate)
+	if strings.TrimSpace(meta.encryptionPassword) != "" {
+		gzBytes, readErr := os.ReadFile(gzPath)
+		if readErr != nil {
+			return "", 0, readErr
+		}
+		encBytes, encErr := EncryptBytesWithPassword(gzBytes, meta.encryptionPassword)
+		if encErr != nil {
+			return "", 0, encErr
+		}
+		encPath := filepath.Join(tmpDir, "snapshot.db.gz.enc")
+		if writeErr := os.WriteFile(encPath, encBytes, 0o600); writeErr != nil {
+			return "", 0, writeErr
+		}
+		uploadPath = encPath
+		uploadSize = int64(len(encBytes))
+		contentType = "application/octet-stream"
+		remoteFilename += ".enc"
+	}
+	remotePath := b.buildPath(remoteFilename)
+	if err := b.putFile(ctx, remotePath, uploadPath, contentType, "上传 "+meta.displayLabel+" SQLite 热备份"); err != nil {
 		return remotePath, 0, err
 	}
 	s.pruneRemoteBackupsByKind(ctx, b, "sqlite")
-	return remotePath, int(size), nil
+	return remotePath, int(uploadSize), nil
 }
 
 func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger string) (map[string]any, error) {
@@ -319,7 +346,17 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
 		return nil, err
 	}
-	bodyBytes, err := json.MarshalIndent(payload, "", "  ")
+	var bodyBytes []byte
+	if strings.TrimSpace(meta.encryptionPassword) != "" {
+		env, encErr := EncryptPayload(payload, meta.encryptionPassword)
+		if encErr != nil {
+			s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", encErr.Error(), "")
+			return nil, encErr
+		}
+		bodyBytes, err = json.MarshalIndent(env, "", "  ")
+	} else {
+		bodyBytes, err = json.MarshalIndent(payload, "", "  ")
+	}
 	if err != nil {
 		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
 		return nil, err
@@ -436,7 +473,11 @@ func (s *Service) downloadRemoteRaw(ctx context.Context, b remoteBackend, filePa
 	}
 	contentType := "application/json; charset=utf-8"
 	if kind == "sqlite" {
-		contentType = "application/gzip"
+		if strings.HasSuffix(strings.ToLower(safePath), ".db.gz.enc") {
+			contentType = "application/octet-stream"
+		} else {
+			contentType = "application/gzip"
+		}
 	}
 	return rawBytes, path.Base(safePath), contentType, nil
 }

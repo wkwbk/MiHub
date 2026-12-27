@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"runtime/debug"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -505,10 +504,8 @@ func SessionRenewalMiddleware(authSvc *auth.Service, next http.Handler) http.Han
 
 		res := authSvc.AuthenticateRequest(r.Context(), r)
 		if res.Authenticated && res.Method == "cookie" && res.ShouldRenew {
-			if key, err := authSvc.SessionSigningKey(r.Context()); err == nil {
-				if tok, signErr := auth.CreateSignedToken(key, strconv.FormatInt(time.Now().UnixMilli(), 10)); signErr == nil {
-					http.SetCookie(w, auth.BuildSessionCookie(tok, auth.IsSecureRequest(r)))
-				}
+			if tok, signErr := authSvc.RenewSessionToken(r.Context(), auth.ExtractSessionCookie(r), res.SessionID, time.Now()); signErr == nil {
+				http.SetCookie(w, auth.BuildSessionCookie(tok, auth.IsSecureRequest(r)))
 			}
 		}
 		ctx := context.WithValue(r.Context(), authContextKey{}, res)

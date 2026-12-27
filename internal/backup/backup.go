@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/events"
@@ -18,11 +19,13 @@ import (
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/repo"
+	"github.com/wkwbk/MiHub/internal/secrets"
 )
 
 const (
 	CurrentVersion          = 3
 	RestoreSnapshotCacheKey = "mihub_restore_snapshot_latest"
+	RestoreSnapshotCacheTTL = 24 * time.Hour
 )
 
 // Service implements full unfiltered backup export, Bitwarden-style encryption,
@@ -39,6 +42,7 @@ type Service struct {
 	agent          AgentStateSyncer
 	events         *events.Bus
 	outboundPolicy netutil.OutboundPolicy
+	keyring        *secrets.Keyring
 }
 
 // Deps supplies database, repository, agent, and event dependencies to backup.Service.
@@ -97,6 +101,61 @@ func (s *Service) getOutboundPolicy() netutil.OutboundPolicy {
 	policy := s.outboundPolicy
 	s.mu.RUnlock()
 	return policy
+}
+
+// SetKeyring attaches a field-level encryption keyring for protecting cached pre-restore snapshots.
+func (s *Service) SetKeyring(kr *secrets.Keyring) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.keyring = kr
+	s.mu.Unlock()
+}
+
+func (s *Service) getKeyring() *secrets.Keyring {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	kr := s.keyring
+	s.mu.RUnlock()
+	return kr
+}
+
+// ReadRestoreSnapshot loads and transparently decrypts the latest pre-restore snapshot from cache.
+func (s *Service) ReadRestoreSnapshot(ctx context.Context) (*BackupPayload, bool, error) {
+	if s == nil || s.cache == nil {
+		return nil, false, nil
+	}
+	entry, found, err := s.cache.GetEntry(ctx, RestoreSnapshotCacheKey)
+	if err != nil || !found || entry == nil {
+		return nil, found, err
+	}
+	var env struct {
+		Encrypted bool   `json:"encrypted"`
+		Payload   string `json:"payload"`
+	}
+	if uErr := json.Unmarshal([]byte(entry.RawValue), &env); uErr == nil && env.Encrypted && env.Payload != "" {
+		kr := s.getKeyring()
+		if kr == nil {
+			return nil, true, fmt.Errorf("secrets keyring required to decrypt restore snapshot")
+		}
+		plain, decErr := kr.DecryptString(env.Payload)
+		if decErr != nil {
+			return nil, true, decErr
+		}
+		var out BackupPayload
+		if pErr := json.Unmarshal([]byte(plain), &out); pErr != nil {
+			return nil, true, pErr
+		}
+		return &out, true, nil
+	}
+	var out BackupPayload
+	if pErr := json.Unmarshal([]byte(entry.RawValue), &out); pErr != nil {
+		return nil, true, pErr
+	}
+	return &out, true, nil
 }
 
 func cloneMapJSON(src map[string]any) map[string]any {
@@ -432,14 +491,26 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		}, nil
 	}
 
-	// Pre-restore snapshot unless disabled
+	// Pre-restore snapshot unless disabled (24h bounded TTL, encrypted at rest when keyring is attached)
 	if opts.CreateSnapshot == nil || *opts.CreateSnapshot {
 		snapScope := "dataOnly"
 		if scope != "dataOnly" {
 			snapScope = scope
 		}
 		if snap, snapErr := s.Export(ctx, ExportOptions{Scope: snapScope, Trigger: "pre-restore"}); snapErr == nil && s.cache != nil {
-			_ = s.cache.PutJSON(ctx, RestoreSnapshotCacheKey, snap, nil)
+			expAtMs := time.Now().Add(RestoreSnapshotCacheTTL).UnixMilli()
+			var cachePayload any = snap
+			if kr := s.getKeyring(); kr != nil {
+				if rawSnap, mErr := json.Marshal(snap); mErr == nil {
+					if encSnap, encErr := kr.EncryptString(string(rawSnap)); encErr == nil {
+						cachePayload = map[string]any{
+							"encrypted": true,
+							"payload":   encSnap,
+						}
+					}
+				}
+			}
+			_ = s.cache.PutJSON(ctx, RestoreSnapshotCacheKey, cachePayload, &expAtMs)
 		}
 	}
 

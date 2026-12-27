@@ -3,7 +3,6 @@ package api
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -149,12 +148,10 @@ func (rt *Router) finalizeBackupRestoreResponse(w http.ResponseWriter, r *http.R
 	if freshAuth := rt.auth.AuthenticateRequest(r.Context(), r); freshAuth.Authenticated {
 		return
 	}
-	signingKey, err := rt.auth.SessionSigningKey(r.Context())
-	if err != nil {
-		logging.L(r.Context(), "backup").WarnContext(r.Context(), "refresh session signing key after restore failed", "op", "backup.refresh_session", "err", err.Error())
-		return
+	if prevAuth.SessionID != "" {
+		_ = rt.auth.RevokeSessionByID(r.Context(), prevAuth.SessionID)
 	}
-	sessionToken, err := auth.CreateSignedToken(signingKey, strconv.FormatInt(time.Now().UnixMilli(), 10))
+	sessionToken, err := rt.auth.IssueSessionToken(r.Context(), auth.ClientIP(r), r.UserAgent())
 	if err != nil {
 		logging.L(r.Context(), "backup").WarnContext(r.Context(), "sign refreshed session token after restore failed", "op", "backup.refresh_session", "err", err.Error())
 		return
@@ -325,6 +322,19 @@ func (rt *Router) serveRemoteBackupRestore(
 		return
 	}
 	password, _ := body["password"].(string)
+	if strings.TrimSpace(password) == "" && backup.IsEncryptedEnvelope(rawPayload) && rt.settings != nil {
+		if settingsMain, _, getErr := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain); getErr == nil && settingsMain != nil {
+			cfgKey := "webdavBackup"
+			if provider == "r2" {
+				cfgKey = "r2Backup"
+			}
+			if pCfg, ok := settingsMain[cfgKey].(map[string]any); ok && pCfg != nil {
+				if savedPass, _ := pCfg["encryptionPassword"].(string); strings.TrimSpace(savedPass) != "" {
+					password = savedPass
+				}
+			}
+		}
+	}
 	dryRun := toBoolFlag(body["dryRun"])
 	res, err := rt.backup.Restore(r.Context(), rawPayload, backup.RestoreOptions{
 		Scope:    trimmedStr(body, "scope"),

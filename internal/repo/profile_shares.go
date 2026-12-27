@@ -345,6 +345,75 @@ func insertProfileShareInTx(txCtx context.Context, tx *sql.Tx, s ProfileShare) e
 	return err
 }
 
+func (r *DataRepo) encryptPasscode(passcode string) (string, error) {
+	if r == nil || r.keyring == nil || passcode == "" {
+		return passcode, nil
+	}
+	enc, _, err := r.keyring.EnsureEncrypted(passcode)
+	return enc, err
+}
+
+func (r *DataRepo) decryptPasscode(passcode string) (string, error) {
+	if r == nil || r.keyring == nil || passcode == "" {
+		return passcode, nil
+	}
+	return r.keyring.DecryptString(passcode)
+}
+
+func (r *DataRepo) decryptShare(s *ProfileShare) (*ProfileShare, error) {
+	if s == nil {
+		return nil, nil
+	}
+	dec, err := r.decryptPasscode(s.Passcode)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt share %q passcode: %w", s.ID, err)
+	}
+	s.Passcode = dec
+	return s, nil
+}
+
+// MigratePlaintextSharePasscodes encrypts any legacy plaintext profile_shares.passcode rows in place.
+func (r *DataRepo) MigratePlaintextSharePasscodes(ctx context.Context) error {
+	if r == nil || r.keyring == nil {
+		return nil
+	}
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		rows, err := tx.QueryContext(txCtx, `SELECT id, passcode FROM profile_shares WHERE passcode != ''`)
+		if err != nil {
+			return err
+		}
+		type item struct {
+			id       string
+			passcode string
+		}
+		var updates []item
+		for rows.Next() {
+			var id, pc string
+			if scanErr := rows.Scan(&id, &pc); scanErr != nil {
+				rows.Close()
+				return scanErr
+			}
+			if enc, changed, encErr := r.keyring.EnsureEncrypted(pc); encErr != nil {
+				rows.Close()
+				return encErr
+			} else if changed {
+				updates = append(updates, item{id: id, passcode: enc})
+			}
+		}
+		if rErr := rows.Err(); rErr != nil {
+			rows.Close()
+			return rErr
+		}
+		rows.Close()
+		for _, upd := range updates {
+			if _, execErr := tx.ExecContext(txCtx, `UPDATE profile_shares SET passcode = ? WHERE id = ?`, upd.passcode, upd.id); execErr != nil {
+				return execErr
+			}
+		}
+		return nil
+	})
+}
+
 // CreateProfileShare persists a new profile share row.
 func (r *DataRepo) CreateProfileShare(ctx context.Context, share ProfileShare) (*ProfileShare, error) {
 	nowMs := time.Now().UnixMilli()
@@ -361,9 +430,15 @@ func (r *DataRepo) CreateProfileShare(ctx context.Context, share ProfileShare) (
 		share.UpdatedAt = nowMs
 	}
 	normalizeShareForWrite(&share)
+	encPass, err := r.encryptPasscode(share.Passcode)
+	if err != nil {
+		return nil, err
+	}
+	dbShare := share
+	dbShare.Passcode = encPass
 
 	if err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		return insertProfileShareInTx(txCtx, tx, share)
+		return insertProfileShareInTx(txCtx, tx, dbShare)
 	}); err != nil {
 		return nil, err
 	}
@@ -395,6 +470,9 @@ func (r *DataRepo) GetProfileShareByID(ctx context.Context, id string) (*Profile
 	if err != nil {
 		return nil, false, fmt.Errorf("get profile share %q: %w", id, err)
 	}
+	if _, decErr := r.decryptShare(s); decErr != nil {
+		return nil, true, decErr
+	}
 	r.overlayShareUsage(s)
 	return s, true, nil
 }
@@ -416,6 +494,9 @@ func (r *DataRepo) GetProfileShareByToken(ctx context.Context, token string) (*P
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("get profile share by token %q: %w", token, err)
+	}
+	if _, decErr := r.decryptShare(s); decErr != nil {
+		return nil, true, decErr
 	}
 	r.overlayShareUsage(s)
 	return s, true, nil
@@ -463,6 +544,9 @@ func (r *DataRepo) ListProfileSharesByProfileID(ctx context.Context, profileID s
 		s, err := scanProfileShare(rows, nowMs)
 		if err != nil {
 			return nil, err
+		}
+		if _, decErr := r.decryptShare(s); decErr != nil {
+			return nil, decErr
 		}
 		shares = append(shares, *s)
 	}
@@ -588,6 +672,9 @@ func (r *DataRepo) ListAllProfileShares(ctx context.Context) ([]ProfileShare, er
 		if err != nil {
 			return nil, err
 		}
+		if _, decErr := r.decryptShare(s); decErr != nil {
+			return nil, decErr
+		}
 		r.overlayShareUsage(s)
 		shares = append(shares, *s)
 	}
@@ -629,6 +716,10 @@ func (r *DataRepo) UpdateProfileShare(ctx context.Context, share ProfileShare) (
 	if share.UpdatedAt <= 0 {
 		share.UpdatedAt = time.Now().UnixMilli()
 	}
+	encPass, encErr := r.encryptPasscode(share.Passcode)
+	if encErr != nil {
+		return nil, encErr
+	}
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		_, execErr := tx.ExecContext(
 			txCtx,
@@ -651,7 +742,7 @@ func (r *DataRepo) UpdateProfileShare(ctx context.Context, share ProfileShare) (
 			share.ExpireDurationSec,
 			nullableInt64Ptr(share.ExpiresAt),
 			nullableInt64Ptr(share.FirstUsedAt),
-			share.Passcode,
+			encPass,
 			share.LockedTarget,
 			boolToInt(share.HideTrafficInfo),
 			share.ClientPolicy,
@@ -728,6 +819,9 @@ func (r *DataRepo) ResetProfileShareUsage(ctx context.Context, profileID, shareI
 		}
 		if scanErr != nil {
 			return scanErr
+		}
+		if _, decErr := r.decryptShare(share); decErr != nil {
+			return decErr
 		}
 
 		nextExpires := share.ExpiresAt
@@ -1022,6 +1116,9 @@ func (r *DataRepo) ConsumeProfileShareUse(ctx context.Context, in ConsumeShareIn
 		if scanErr != nil {
 			return scanErr
 		}
+		if _, decErr := r.decryptShare(share); decErr != nil {
+			return decErr
+		}
 
 		if !share.Enabled {
 			result = ConsumeShareResult{Allowed: false, Reason: "disabled", Share: share}
@@ -1160,7 +1257,13 @@ func (r *DataRepo) ReplaceAllProfileSharesInTx(txCtx context.Context, tx *sql.Tx
 		if strings.TrimSpace(s.ID) == "" || strings.TrimSpace(s.ProfileID) == "" || strings.TrimSpace(s.Token) == "" {
 			continue
 		}
-		if err := insertProfileShareInTx(txCtx, tx, s); err != nil {
+		encPass, encErr := r.encryptPasscode(s.Passcode)
+		if encErr != nil {
+			return encErr
+		}
+		dbShare := s
+		dbShare.Passcode = encPass
+		if err := insertProfileShareInTx(txCtx, tx, dbShare); err != nil {
 			return err
 		}
 	}
@@ -1183,7 +1286,13 @@ func (r *DataRepo) CreateProfileShareInTx(txCtx context.Context, tx *sql.Tx, sha
 		share.UpdatedAt = nowMs
 	}
 	normalizeShareForWrite(&share)
-	if err := insertProfileShareInTx(txCtx, tx, share); err != nil {
+	encPass, encErr := r.encryptPasscode(share.Passcode)
+	if encErr != nil {
+		return ProfileShare{}, encErr
+	}
+	dbShare := share
+	dbShare.Passcode = encPass
+	if err := insertProfileShareInTx(txCtx, tx, dbShare); err != nil {
 		return ProfileShare{}, err
 	}
 	share.Status = ComputeProfileShareStatus(&share, nowMs)
@@ -1212,6 +1321,9 @@ func (r *DataRepo) ListProfileSharesByMemberID(ctx context.Context, memberID str
 		s, err := scanProfileShare(rows, nowMs)
 		if err != nil {
 			return nil, err
+		}
+		if _, decErr := r.decryptShare(s); decErr != nil {
+			return nil, decErr
 		}
 		r.overlayShareUsage(s)
 		shares = append(shares, *s)

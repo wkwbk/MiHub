@@ -15,14 +15,15 @@ import (
 )
 
 type workerFlushItem struct {
-	id          string
-	name        string
-	region      string
-	host        string
-	online      int
-	lastSeen    any
-	lastSeenStr string
-	data        string
+	id            string
+	name          string
+	region        string
+	host          string
+	online        int
+	lastSeen      any
+	lastSeenStr   string
+	canonicalData string
+	data          string
 }
 
 type inboundFlushItem struct {
@@ -261,7 +262,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		if wk == nil {
 			continue
 		}
-		raw, err := json.Marshal(wk)
+		canonicalJSON, dbJSON, err := encodeWorkerForDB(wk, s.keyring)
 		if err != nil {
 			continue
 		}
@@ -272,14 +273,15 @@ func (s *MasterServer) flushDirtyWorkers() error {
 			lastSeen = lastSeenStr
 		}
 		workers = append(workers, workerFlushItem{
-			id:          id,
-			name:        wk.Name,
-			region:      wk.Region,
-			host:        wk.PublicHost,
-			online:      boolToInt(wk.Online),
-			lastSeen:    lastSeen,
-			lastSeenStr: lastSeenStr,
-			data:        string(raw),
+			id:            id,
+			name:          wk.Name,
+			region:        wk.Region,
+			host:          wk.PublicHost,
+			online:        boolToInt(wk.Online),
+			lastSeen:      lastSeen,
+			lastSeenStr:   lastSeenStr,
+			canonicalData: canonicalJSON,
+			data:          dbJSON,
 		})
 	}
 
@@ -479,7 +481,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		if len(workers) > 0 {
 			m := ensureTbl("agent_workers")
 			for _, item := range workers {
-				m[item.id] = digestWorkerRow(item.name, item.region, item.host, item.online, item.lastSeenStr, item.data)
+				m[item.id] = digestWorkerRow(item.name, item.region, item.host, item.online, item.lastSeenStr, item.canonicalData)
 			}
 		}
 		if len(inbounds) > 0 {
