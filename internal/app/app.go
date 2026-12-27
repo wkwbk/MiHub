@@ -680,6 +680,9 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 	if master != nil {
 		master.StopPanelEvents()
 	}
+	if pump != nil {
+		pump.Stop()
+	}
 	if srv != nil {
 		srv.SetKeepAlivesEnabled(false)
 		httpCtx := ctx
@@ -701,9 +704,6 @@ func (a *MasterApp) Shutdown(ctx context.Context) error {
 	}
 	if httpBaseCancel != nil {
 		httpBaseCancel()
-	}
-	if pump != nil {
-		pump.Stop()
 	}
 	a.emitServeErr(nil)
 	if cronSched != nil {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"strings"
@@ -122,13 +123,17 @@ func TestWave1AStartupSecretMigrationAndAtRestEncryption(t *testing.T) {
 
 	// Verify API sees decrypted values / masked presence cleanly after boot.
 	jar, _ := cookiejar.New(nil)
-	client := &http.Client{Jar: jar}
+	client := &http.Client{
+		Jar:       jar,
+		Transport: &http.Transport{DisableKeepAlives: true},
+	}
 	loginReq, _ := http.NewRequest(http.MethodPost, instance1.BaseURL()+"/api/login", bytes.NewBufferString(`{"password":"test-admin-password"}`))
 	loginReq.Header.Set("Content-Type", "application/json")
 	loginResp, err := client.Do(loginReq)
 	if err != nil {
 		t.Fatalf("login1: %v", err)
 	}
+	_, _ = io.Copy(io.Discard, loginResp.Body)
 	loginResp.Body.Close()
 	if loginResp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 login1, got %d", loginResp.StatusCode)
@@ -142,6 +147,7 @@ func TestWave1AStartupSecretMigrationAndAtRestEncryption(t *testing.T) {
 	if err := json.NewDecoder(respSettings.Body).Decode(&settingsOut); err != nil {
 		t.Fatalf("decode settings: %v", err)
 	}
+	_, _ = io.Copy(io.Discard, respSettings.Body)
 	respSettings.Body.Close()
 	wdOut, _ := settingsOut["webdavBackup"].(map[string]any)
 	r2Out, _ := settingsOut["r2Backup"].(map[string]any)
@@ -149,7 +155,8 @@ func TestWave1AStartupSecretMigrationAndAtRestEncryption(t *testing.T) {
 		t.Fatalf("expected hasPassword=true and hasSecretAccessKey=true on boot 1, got wd=%+v r2=%+v", wdOut, r2Out)
 	}
 
-	shutCtx1, shutCancel1 := context.WithTimeout(ctx, 5*time.Second)
+	client.CloseIdleConnections()
+	shutCtx1, shutCancel1 := context.WithTimeout(ctx, 10*time.Second)
 	if err := instance1.Shutdown(shutCtx1); err != nil {
 		shutCancel1()
 		t.Fatalf("instance1.Shutdown: %v", err)
@@ -270,20 +277,24 @@ func TestWave1AStartupSecretMigrationAndAtRestEncryption(t *testing.T) {
 	if err := instance2.Start(ctx); err != nil {
 		t.Fatalf("instance2.Start: %v", err)
 	}
+	jar2, _ := cookiejar.New(nil)
+	client2 := &http.Client{
+		Jar:       jar2,
+		Transport: &http.Transport{DisableKeepAlives: true},
+	}
 	defer func() {
-		sCtx, sCancel := context.WithTimeout(ctx, 5*time.Second)
+		client2.CloseIdleConnections()
+		sCtx, sCancel := context.WithTimeout(ctx, 10*time.Second)
 		defer sCancel()
 		_ = instance2.Shutdown(sCtx)
 	}()
-
-	jar2, _ := cookiejar.New(nil)
-	client2 := &http.Client{Jar: jar2}
 	loginReq2, _ := http.NewRequest(http.MethodPost, instance2.BaseURL()+"/api/login", bytes.NewBufferString(`{"password":"test-admin-password"}`))
 	loginReq2.Header.Set("Content-Type", "application/json")
 	loginResp2, err := client2.Do(loginReq2)
 	if err != nil {
 		t.Fatalf("login2: %v", err)
 	}
+	_, _ = io.Copy(io.Discard, loginResp2.Body)
 	loginResp2.Body.Close()
 	if loginResp2.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 login2 after restart, got %d", loginResp2.StatusCode)
@@ -297,6 +308,7 @@ func TestWave1AStartupSecretMigrationAndAtRestEncryption(t *testing.T) {
 	if err := json.NewDecoder(respSettings2.Body).Decode(&settingsOut2); err != nil {
 		t.Fatalf("decode settings2: %v", err)
 	}
+	_, _ = io.Copy(io.Discard, respSettings2.Body)
 	respSettings2.Body.Close()
 	wdOut2, _ := settingsOut2["webdavBackup"].(map[string]any)
 	r2Out2, _ := settingsOut2["r2Backup"].(map[string]any)
@@ -308,7 +320,6 @@ func TestWave1AStartupSecretMigrationAndAtRestEncryption(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET shares: %v", err)
 	}
-	defer respShares.Body.Close()
 	var sharesPayload struct {
 		Data []struct {
 			ID       string `json:"id"`
@@ -316,8 +327,11 @@ func TestWave1AStartupSecretMigrationAndAtRestEncryption(t *testing.T) {
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(respShares.Body).Decode(&sharesPayload); err != nil {
+		respShares.Body.Close()
 		t.Fatalf("decode shares: %v", err)
 	}
+	_, _ = io.Copy(io.Discard, respShares.Body)
+	respShares.Body.Close()
 	if len(sharesPayload.Data) != 1 || sharesPayload.Data[0].Passcode != plainPasscode {
 		t.Fatalf("expected decrypted share passcode %q after reload, got %+v", plainPasscode, sharesPayload.Data)
 	}
