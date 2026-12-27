@@ -2353,8 +2353,9 @@ export default {
     dangerZoneTitle: 'Danger zone',
     dangerZoneDesc: 'Reset critical system items. Proceed carefully and export a backup first.',
     factoryResetTitle: 'Factory reset',
-    factoryResetDesc:
-      'Reset all app configuration (UI, templates, APIs, etc.) to defaults. Note: this <strong>does not</strong> delete nodes or profile data.',
+    factoryResetDescPrefix: 'Reset all app configuration (UI, templates, APIs, etc.) to defaults. Note: this ',
+    factoryResetDescEmphasis: 'does not',
+    factoryResetDescSuffix: ' delete nodes or profile data.',
   },
   notFound: {
     title: 'Page Not Found',
@@ -2755,6 +2756,8 @@ export default {
     passcodeUnlock: 'Verify & Unlock',
     shareBurnBadge: 'Burn After Reading',
     shareRemainingUses: '{remaining} / {max} uses left',
+    shareDurationHours: '{count}h',
+    shareDurationDays: '{count}d',
     sharePendingActivationShort: '{duration} after first pull',
     trafficHiddenByShare: 'Hidden',
     trafficHiddenHint: 'Upstream traffic and expiry are hidden by share policy',

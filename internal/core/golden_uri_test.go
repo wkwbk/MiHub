@@ -12,11 +12,19 @@ import (
 )
 
 type uriFixture struct {
-	SchemaVersion     int               `json:"schemaVersion"`
-	CaseCount         int               `json:"caseCount"`
-	Cases             []uriCase         `json:"cases"`
-	NonUriExtractions []extractionCase  `json:"nonUriExtractions"`
-	Ss2022Validation  []json.RawMessage `json:"ss2022Validation"`
+	SchemaVersion     int              `json:"schemaVersion"`
+	CaseCount         int              `json:"caseCount"`
+	Cases             []uriCase        `json:"cases"`
+	NonUriExtractions []extractionCase `json:"nonUriExtractions"`
+	Ss2022Validation  []ss2022Case     `json:"ss2022Validation"`
+}
+
+type ss2022Case struct {
+	ID               string          `json:"id"`
+	Description      string          `json:"description"`
+	Input            string          `json:"input"`
+	ExpectedValidate json.RawMessage `json:"expectedValidate"`
+	ExpectedFix      json.RawMessage `json:"expectedFix"`
 }
 
 type uriCase struct {
@@ -137,6 +145,26 @@ func TestGoldenURICases(t *testing.T) {
 			got := core.ExtractValidNodes(tc.Input)
 			if !reflect.DeepEqual(got, tc.ExpectedURLs) {
 				t.Errorf("extractUrls mismatch for %s:\ngot:  %#v\nwant: %#v", tc.ID, got, tc.ExpectedURLs)
+			}
+		})
+	}
+
+	for _, tc := range fixture.Ss2022Validation {
+		t.Run("ss2022/"+tc.ID, func(t *testing.T) {
+			gotVal := toJSONGeneric(t, core.ValidateSS2022Node(tc.Input))
+			wantVal := rawToGeneric(t, tc.ExpectedValidate)
+			if !reflect.DeepEqual(gotVal, wantVal) {
+				gotB, _ := json.MarshalIndent(gotVal, "", "  ")
+				wantB, _ := json.MarshalIndent(wantVal, "", "  ")
+				t.Errorf("validateSS2022 mismatch for %s:\ngot:\n%s\nwant:\n%s", tc.ID, gotB, wantB)
+			}
+
+			gotFix := toJSONGeneric(t, core.FixSS2022Node(tc.Input))
+			wantFix := rawToGeneric(t, tc.ExpectedFix)
+			if !reflect.DeepEqual(gotFix, wantFix) {
+				gotB, _ := json.MarshalIndent(gotFix, "", "  ")
+				wantB, _ := json.MarshalIndent(wantFix, "", "  ")
+				t.Errorf("fixSS2022 mismatch for %s:\ngot:\n%s\nwant:\n%s", tc.ID, gotB, wantB)
 			}
 		})
 	}

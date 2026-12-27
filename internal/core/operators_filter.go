@@ -155,13 +155,16 @@ func opFilter(records []*NodeRecord, params map[string]any) []*NodeRecord {
 
 // FilterRuleSet holds compiled include/exclude filter rules.
 type FilterRuleSet struct {
-	Protocols map[string]bool
-	NameRegex *regexp2.Regexp
-	HasRules  bool
+	Protocols   map[string]bool
+	NameRegex   *regexp2.Regexp
+	NameRegexes []*regexp2.Regexp
+	HasRules    bool
 }
 
-// BuildSafeRegex compiles an OR-combined regex after enforcing pattern & total length safety.
-func BuildSafeRegex(patterns []string) *regexp2.Regexp {
+// BuildSafeRegexes compiles OR-combined regex chunks after enforcing pattern & per-chunk length safety.
+// Unlike a single 2048-byte limit that silently drops oversized rule lists, chunking guarantees
+// large exclude/keep rule sets remain active without exceeding per-regex safety bounds.
+func BuildSafeRegexes(patterns []string) []*regexp2.Regexp {
 	if len(patterns) == 0 {
 		return nil
 	}
@@ -174,15 +177,45 @@ func BuildSafeRegex(patterns []string) *regexp2.Regexp {
 	if len(safe) == 0 {
 		return nil
 	}
-	combined := strings.Join(safe, "|")
-	if len(combined) > 2048 {
+
+	var compiled []*regexp2.Regexp
+	var chunk []string
+	chunkLen := 0
+	flush := func() {
+		if len(chunk) == 0 {
+			return
+		}
+		combined := strings.Join(chunk, "|")
+		if re, err := CompileUserRegex(combined, "i"); err == nil && re != nil {
+			compiled = append(compiled, re)
+		}
+		chunk = chunk[:0]
+		chunkLen = 0
+	}
+
+	for _, p := range safe {
+		addLen := len(p)
+		if len(chunk) > 0 {
+			addLen += 1 // '|'
+		}
+		if len(chunk) > 0 && chunkLen+addLen > 2048 {
+			flush()
+			addLen = len(p)
+		}
+		chunk = append(chunk, p)
+		chunkLen += addLen
+	}
+	flush()
+	return compiled
+}
+
+// BuildSafeRegex compiles an OR-combined regex after enforcing pattern & total length safety.
+func BuildSafeRegex(patterns []string) *regexp2.Regexp {
+	list := BuildSafeRegexes(patterns)
+	if len(list) == 0 {
 		return nil
 	}
-	re, err := CompileUserRegex(combined, "i")
-	if err != nil {
-		return nil
-	}
-	return re
+	return list[0]
 }
 
 // BuildRuleSet parses keep:/proto:/regex rule lines into FilterRuleSet.
@@ -212,11 +245,16 @@ func BuildRuleSet(lines []string, stripKeepPrefix bool) FilterRuleSet {
 		}
 		patterns = append(patterns, line)
 	}
-	nameRegex := BuildSafeRegex(patterns)
+	nameRegexes := BuildSafeRegexes(patterns)
+	var firstRegex *regexp2.Regexp
+	if len(nameRegexes) > 0 {
+		firstRegex = nameRegexes[0]
+	}
 	return FilterRuleSet{
-		Protocols: protocols,
-		NameRegex: nameRegex,
-		HasRules:  len(protocols) > 0 || nameRegex != nil,
+		Protocols:   protocols,
+		NameRegex:   firstRegex,
+		NameRegexes: nameRegexes,
+		HasRules:    len(protocols) > 0 || len(nameRegexes) > 0,
 	}
 }
 
@@ -241,7 +279,14 @@ func FilterNodesIR(irs []*NodeIR, rules FilterRuleSet, include bool) []*NodeIR {
 			region = meta.Region
 		}
 		nameHit := false
-		if rules.NameRegex != nil {
+		if len(rules.NameRegexes) > 0 {
+			for _, re := range rules.NameRegexes {
+				if UserRegexMatch(re, name) || UserRegexMatch(re, region) {
+					nameHit = true
+					break
+				}
+			}
+		} else if rules.NameRegex != nil {
 			nameHit = UserRegexMatch(rules.NameRegex, name) || UserRegexMatch(rules.NameRegex, region)
 		}
 		if include {

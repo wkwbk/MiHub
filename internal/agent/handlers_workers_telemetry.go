@@ -599,6 +599,11 @@ func (s *MasterServer) evaluateWorkerOnlineIPLimitsLocked(
 				if strings.EqualFold(strings.TrimSpace(u.MaxIPAction), "disable") {
 					u.Enable = false
 					u.UpdatedAt = now.UTC().Format(time.RFC3339)
+					if s.dirtyUsers == nil {
+						s.dirtyUsers = make(map[string]bool)
+					}
+					s.dirtyUsers[u.ID] = true
+					s.markDirtyTablesLocked(tableUsers)
 					delete(s.ipLimitStrikes, u.ID)
 					affected := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
 					if bumpedWorkers != nil {

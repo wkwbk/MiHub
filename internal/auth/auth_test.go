@@ -248,6 +248,14 @@ func TestTurnstileAndRateLimit(t *testing.T) {
 	if got := auth.ClientIP(proxyReq); got != "203.0.113.99" {
 		t.Fatalf("expected trusted loopback proxy header IP 203.0.113.99, got %q", got)
 	}
+
+	// Spoofed multi-hop X-Forwarded-For must be parsed right-to-left stopping at the first untrusted hop.
+	xffReq := httptest.NewRequest(http.MethodPost, "/api/login", nil)
+	xffReq.RemoteAddr = "127.0.0.1:43210"
+	xffReq.Header.Set("X-Forwarded-For", "1.2.3.4, 203.0.113.5, 172.17.0.2")
+	if got := auth.ClientIP(xffReq); got != "203.0.113.5" {
+		t.Fatalf("expected rightmost untrusted XFF hop 203.0.113.5, got %q", got)
+	}
 }
 
 func TestRequestOriginHelpers(t *testing.T) {

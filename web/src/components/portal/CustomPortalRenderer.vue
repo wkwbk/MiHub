@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { getActivePinia } from 'pinia';
 import { Moon, Sun } from '@lucide/vue';
 import { useCustomPageRenderer } from '@/composables/useCustomPageRenderer.js';
@@ -61,16 +61,20 @@ const renderedHtml = computed(() => {
   });
 });
 
+const containerRef = ref<HTMLElement | null>(null);
+
 const { disableTeleport, isReady, hasSlot } = useCustomPageRenderer({
   styleId: 'custom-portal-page-styles',
+  scopeSelector: '.custom-portal-renderer',
   css: computed(() => parsedSource.value.css),
   renderedHtml,
+  containerRef,
 });
 </script>
 
 <template>
   <div class="custom-portal-renderer">
-    <div class="custom-html-container" v-html="renderedHtml"></div>
+    <div ref="containerRef" class="custom-html-container" v-html="renderedHtml"></div>
 
     <template v-if="isReady">
       <Teleport v-if="hasSlot('overview')" :disabled="disableTeleport" to='[data-slot="overview"]'>

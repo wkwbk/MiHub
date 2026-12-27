@@ -335,6 +335,18 @@ func (rt *Router) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
+	now := time.Now()
+	if locked, retryAfter := rt.auth.CheckLoginRateLimit(r.Context(), r, now); locked {
+		rt.recordAudit(r, "auth", "auth.password_change", "admin", "failure", map[string]any{"reason": "rate_limited", "retryAfterSeconds": retryAfter})
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"success":           false,
+			"error":             "尝试过于频繁，请稍后再试",
+			"code":              "LOGIN_RATE_LIMITED",
+			"retryAfterSeconds": retryAfter,
+		})
+		return
+	}
 
 	body, err := readJSONWithLimit(w, r, maxAuthBodyBytes)
 	if err != nil {
@@ -376,6 +388,7 @@ func (rt *Router) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !matched {
+		rt.auth.RecordLoginFailure(r.Context(), r, now)
 		rt.recordAudit(r, "auth", "auth.password_change", "admin", "failure", map[string]any{"reason": "invalid_current_password"})
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"success": false,
@@ -384,6 +397,7 @@ func (rt *Router) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	rt.auth.ClearLoginRateLimit(r.Context(), r)
 
 	if err := rt.auth.UpdatePasswordAndRotateCookieSecret(r.Context(), normalizedNew); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "更新密码失败"})

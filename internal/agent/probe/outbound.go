@@ -246,6 +246,7 @@ func TestOutbounds(ctx context.Context, coreBin string, outbounds []protocol.Out
 		probeResults := RunWithOptions(ctx, uriTargets, Options{
 			CoreBin:      coreBin,
 			XrayBin:      opts.XrayBin,
+			MihomoBin:    opts.MihomoBin,
 			DataDir:      opts.DataDir,
 			Engine:       opts.Engine,
 			Mode:         "geo",
@@ -489,7 +490,7 @@ func runSingboxWireGuardProbe(
 	}
 	cmd := exec.CommandContext(ctx, binPath, "run", "-c", cfgPath)
 	applySysProcAttr(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := startChildCmd(cmd); err != nil {
 		return res, false
 	}
 	defer func() {

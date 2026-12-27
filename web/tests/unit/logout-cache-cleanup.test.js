@@ -114,6 +114,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
     agentStore.availableProbeCores = ['sing-box'];
     agentStore.hasLoadedProbeCores = true;
     agentStore.resourcesDirty = true;
+    agentStore.registerStreamListener({});
     await nextTick();
 
     const es = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];

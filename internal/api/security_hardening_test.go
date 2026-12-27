@@ -65,6 +65,7 @@ func TestCORSTighteningProdAndWildcardCredentials(t *testing.T) {
 
 func TestTwoFactorPreAuthAttemptLimitAndReplay(t *testing.T) {
 	inst := app.New(app.Options{
+		Mode:          app.AppModeDesktop,
 		DataDir:       t.TempDir(),
 		ListenAddr:    "127.0.0.1:0",
 		AuthMode:      app.AuthModeDual,
@@ -232,6 +233,7 @@ func TestGithubReleaseAllowlistEnforcement(t *testing.T) {
 
 func TestSettingsResetPreservesTwoFactorAndLogoutRequiresPost(t *testing.T) {
 	inst := app.New(app.Options{
+		Mode:          app.AppModeDesktop,
 		DataDir:       t.TempDir(),
 		ListenAddr:    "127.0.0.1:0",
 		AuthMode:      app.AuthModeDual,

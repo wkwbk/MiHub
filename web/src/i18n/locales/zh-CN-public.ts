@@ -490,6 +490,8 @@ export default {
     passcodeUnlock: '验证并解锁',
     shareBurnBadge: '阅后即焚',
     shareRemainingUses: '剩余 {remaining} / {max} 次',
+    shareDurationHours: '{count} 小时',
+    shareDurationDays: '{count} 天',
     sharePendingActivationShort: '首次拉取后 {duration}',
     trafficHiddenByShare: '已隐藏',
     trafficHiddenHint: '分享策略已隐藏上游流量与到期信息',

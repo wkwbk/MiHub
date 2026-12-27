@@ -71,6 +71,7 @@ type routerLimiters struct {
 	preview    *publicPreviewRateLimiter
 	release    *publicPreviewRateLimiter
 	extAPIFail *extAPIFailRateLimiter
+	cronFail   *extAPIFailRateLimiter
 	blockedLog *slidingFingerprintLimiter
 }
 
@@ -250,6 +251,7 @@ func NewRouter(opts RouterOptions) *Router {
 			preview:    newPublicPreviewRateLimiter(),
 			release:    newPublicPreviewRateLimiterWithLimit(60),
 			extAPIFail: newExtAPIFailRateLimiter(),
+			cronFail:   newExtAPIFailRateLimiter(),
 			blockedLog: newSlidingFingerprintLimiter(),
 		},
 		probe:          newProbeService(opts.Cache, opts.OutboundPolicy),

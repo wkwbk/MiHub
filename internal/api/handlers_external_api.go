@@ -79,7 +79,29 @@ func (l *extAPIFailRateLimiter) RecordFailure(ip string, now time.Time) {
 	b, ok := l.buckets[ip]
 	if !ok || now.Sub(b.windowStart) >= extAPIFailWindow {
 		if !ok && len(l.buckets) >= 4096 {
-			return
+			// Sweep all expired buckets first, then evict the oldest bucket (preferring unlocked ones)
+			// so attackers cannot exhaust the map to disable rate limiting for subsequent IPs.
+			for k, existing := range l.buckets {
+				if now.Sub(existing.windowStart) >= extAPIFailWindow && !now.Before(existing.lockedUntil) {
+					delete(l.buckets, k)
+				}
+			}
+			if len(l.buckets) >= 4096 {
+				var evictKey string
+				var evictUnlocked bool
+				var oldestStart time.Time
+				for k, existing := range l.buckets {
+					unlocked := !now.Before(existing.lockedUntil)
+					if evictKey == "" || (unlocked && !evictUnlocked) || (unlocked == evictUnlocked && existing.windowStart.Before(oldestStart)) {
+						evictKey = k
+						evictUnlocked = unlocked
+						oldestStart = existing.windowStart
+					}
+				}
+				if evictKey != "" {
+					delete(l.buckets, evictKey)
+				}
+			}
 		}
 		b = &extAPIFailBucket{windowStart: now}
 		l.buckets[ip] = b

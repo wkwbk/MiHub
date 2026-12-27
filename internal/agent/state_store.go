@@ -491,9 +491,14 @@ func (s *MasterServer) saveStateWithContextLocked(ctx context.Context) error {
 	if err != nil {
 		s.persistMu.Unlock()
 		logging.L(ctx, "system").ErrorContext(ctx, "state save failed", "op", "state.save", "err", err.Error())
-		if rbErr := s.loadStateFromDB(ctx); rbErr != nil {
+		rbCtx, rbCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer rbCancel()
+		if rbErr := s.loadStateFromDB(rbCtx); rbErr != nil {
 			logging.L(ctx, "system").ErrorContext(ctx, "state rollback reload failed", "op", "state.rollback_reload", "err", rbErr.Error())
 		} else {
+			clear(s.desiredConfigs)
+			clear(s.desiredGen)
+			clear(s.activeSnapshot)
 			s.clearDirtyMapsLocked()
 			s.publishPanelEvent(panelTopicAll)
 		}

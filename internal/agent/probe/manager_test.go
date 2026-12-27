@@ -409,11 +409,11 @@ func TestVerifySingboxDigest(t *testing.T) {
 	if err := mgr.verifySingboxDigest(context.Background(), "SagerNet/sing-box", "v1.11.1", "sing-box-1.11.1-windows-amd64.zip", archive, ""); err == nil {
 		t.Fatalf("expected mismatched sing-box digest to fail")
 	}
-	if err := mgr.verifySingboxDigest(context.Background(), "SagerNet/sing-box", "v1.10.0", "sing-box-1.10.0-windows-amd64.zip", archive, ""); err != nil {
-		t.Fatalf("expected missing digest metadata to skip cleanly, got %v", err)
+	if err := mgr.verifySingboxDigest(context.Background(), "SagerNet/sing-box", "v1.10.0", "sing-box-1.10.0-windows-amd64.zip", archive, ""); err == nil {
+		t.Fatalf("expected missing digest metadata to fail closed")
 	}
-	if err := mgr.verifySingboxDigest(context.Background(), "SagerNet/sing-box", "v1.12.0", "sing-box-1.12.0-windows-amd64.zip", archive, ""); err != nil {
-		t.Fatalf("expected API HTTP 403 fallback to skip cleanly, got %v", err)
+	if err := mgr.verifySingboxDigest(context.Background(), "SagerNet/sing-box", "v1.12.0", "sing-box-1.12.0-windows-amd64.zip", archive, ""); err == nil {
+		t.Fatalf("expected API HTTP 403 fallback to fail closed")
 	}
 }
 

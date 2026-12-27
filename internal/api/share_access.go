@@ -331,6 +331,7 @@ func (rt *Router) writePortalPasscodeGateHTML(w http.ResponseWriter, r *http.Req
 		},
 		"expireText":    "",
 		"expireStatus":  "",
+		"expireState":   "active",
 		"nodeCount":     0,
 		"defaultLocale": locale,
 		"multiSocks": map[string]any{

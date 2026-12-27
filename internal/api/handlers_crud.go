@@ -735,11 +735,7 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	trackedLinks, _ := rt.data.ListProfileShortLinksByProfileIDs(r.Context(), deletedIDs)
-	if err := rt.data.DeleteProfilesByIDs(r.Context(), toDelete); err != nil {
-		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
-		return
-	}
-	updatedProfiles, err := rt.data.PruneSubProfileRefsFromProfiles(r.Context(), pruneTokens)
+	updatedProfiles, err := rt.data.DeleteProfilesAndPruneSubRefs(r.Context(), toDelete, pruneTokens)
 	if err != nil {
 		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return

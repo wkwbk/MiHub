@@ -483,4 +483,35 @@ describe('SubscriptionPortalView & Custom Portal Page Designer', () => {
     expect(expired.get('[data-testid="portal-client-flclash"]').attributes('aria-disabled')).toBe('true');
     expired.unmount();
   });
+
+  it('renders localized share activation duration and semantic expireState in zh-CN public portal without raw keys', async () => {
+    setLocale('zh-CN');
+    const portalData = buildSamplePortalData({
+      expireText: '',
+      expireStatus: '',
+      expireState: 'expiring_soon',
+      shareInfo: {
+        isShare: true,
+        burnAfterRead: false,
+        maxUses: 0,
+        usedCount: 0,
+        remainingUses: null,
+        expireMode: 'after_first_use',
+        expireDurationSec: 7 * 86400,
+        pendingActivation: true,
+        status: 'active',
+        statusReason: '',
+        hideTrafficInfo: false,
+        lockedTarget: '',
+        allowedClients: [],
+        graceSeconds: 60,
+      },
+    });
+    const wrapper = mount(SubscriptionPortalView, { props: { portalData } });
+    await flushPromises();
+    expect(wrapper.text()).toContain('7 天');
+    expect(wrapper.text()).not.toContain('profileShares.durationDays');
+    expect(wrapper.text()).toContain('即将到期');
+    wrapper.unmount();
+  });
 });

@@ -226,6 +226,16 @@ func sanitizeOverrideDNSMap(parsed map[string]any) *OrderedMap {
 		switch k {
 		case "default-nameserver", "nameserver", "proxy-server-nameserver", "direct-nameserver", "fallback":
 			sanitized[k] = sanitizeDNSResolverValues(v)
+		case "nameserver-policy":
+			if policyMap, ok := v.(map[string]any); ok {
+				cleanedPolicy := make(map[string]any, len(policyMap))
+				for pk, pv := range policyMap {
+					cleanedPolicy[pk] = sanitizeDNSResolverValues(pv)
+				}
+				sanitized[k] = cleanedPolicy
+			} else {
+				sanitized[k] = v
+			}
 		default:
 			sanitized[k] = v
 		}

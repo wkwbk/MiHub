@@ -58,6 +58,8 @@ func TimingSafeStringEqual(a, b string) bool {
 	return subtle.ConstantTimeCompare(sumA[:], sumB[:]) == 1
 }
 
+var argon2Sem = make(chan struct{}, 4)
+
 // HashPasswordArgon2id hashes a password using Argon2id and returns a PHC-formatted string.
 func HashPasswordArgon2id(password string) (string, error) {
 	normalized := NormalizeSecret(password)
@@ -68,7 +70,9 @@ func HashPasswordArgon2id(password string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("generate argon2 salt: %w", err)
 	}
+	argon2Sem <- struct{}{}
 	hash := argon2.IDKey([]byte(normalized), salt, argon2Time, argon2Memory, argon2Threads, argon2KeyLen)
+	<-argon2Sem
 	return fmt.Sprintf(
 		"$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version,
@@ -95,6 +99,9 @@ func VerifyPasswordArgon2id(password, encodedHash string) (bool, error) {
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &mem, &t, &p); err != nil {
 		return false, fmt.Errorf("invalid argon2id params")
 	}
+	if mem < 8192 || mem > 131072 || t < 1 || t > 10 || p < 1 || p > 8 {
+		return false, fmt.Errorf("argon2id params out of allowed bounds")
+	}
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
 	if err != nil {
 		return false, fmt.Errorf("decode argon2id salt: %w", err)
@@ -103,7 +110,12 @@ func VerifyPasswordArgon2id(password, encodedHash string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("decode argon2id hash: %w", err)
 	}
+	if len(expected) < 16 || len(expected) > 64 {
+		return false, fmt.Errorf("argon2id hash length out of allowed bounds")
+	}
+	argon2Sem <- struct{}{}
 	actual := argon2.IDKey([]byte(NormalizeSecret(password)), salt, t, mem, p, uint32(len(expected)))
+	<-argon2Sem
 	return subtle.ConstantTimeCompare(actual, expected) == 1, nil
 }
 

@@ -674,7 +674,7 @@ func runCoreBatch(
 	stderrBuf := &limitedBuffer{max: 4096}
 	cmd.Stderr = stderrBuf
 
-	if err := cmd.Start(); err != nil {
+	if err := startChildCmd(cmd); err != nil {
 		return err
 	}
 	procDone := make(chan struct{})

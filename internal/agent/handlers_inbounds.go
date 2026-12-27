@@ -342,7 +342,7 @@ func (s *MasterServer) handleInbounds(w http.ResponseWriter, r *http.Request) {
 		s.invalidateWorkerConfigLocked(wk.ID)
 		s.activeSnapshot[wk.ID] = s.workerActiveSignatureLocked(wk.ID, now.UnixMilli())
 		mat := s.materializeInboundLocked(ib, now)
-		s.markDirtyTablesLocked(tableInbounds)
+		s.markDirtyTablesLocked(tableInbounds | tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -491,7 +491,7 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 			s.activeSnapshot[oldWorkerID] = s.workerActiveSignatureLocked(oldWorkerID, nowMs)
 		}
 		mat := s.materializeInboundLocked(updated, now)
-		s.markDirtyTablesLocked(tableInbounds)
+		s.markDirtyTablesLocked(tableInbounds | tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}
@@ -526,7 +526,7 @@ func (s *MasterServer) handleInboundSubroutes(w http.ResponseWriter, r *http.Req
 		s.removeRelayRuleLocked(workerID, inboundID)
 		s.invalidateWorkerConfigLocked(workerID)
 		s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, time.Now().UnixMilli())
-		s.markDirtyTablesLocked(tableInbounds | tableHosts)
+		s.markDirtyTablesLocked(tableInbounds | tableHosts | tableWorkerState)
 		if !s.persistOrAbortLocked(w, r) {
 			return
 		}

@@ -355,6 +355,7 @@ func (rt *Router) writePortalHTML(
 	}
 	expireText := ""
 	expireStatus := ""
+	expireState := "active"
 	expTime, hasExp := parseProfileExpiresAt(profile)
 	if share != nil && share.ExpiresAt != nil {
 		shareExp := time.UnixMilli(*share.ExpiresAt)
@@ -373,11 +374,14 @@ func (rt *Router) writePortalHTML(
 		expireText = expTime.In(cst).Format("2006-01-02")
 		if pipeline.IsExpired || !expTime.After(time.Now()) {
 			expireStatus = "已到期"
+			expireState = "expired"
 		} else if time.Until(expTime) <= 7*24*time.Hour {
 			expireStatus = "即将到期"
+			expireState = "expiring_soon"
 		}
 	} else if pipeline.IsExpired {
 		expireStatus = "已到期"
+		expireState = "expired"
 	}
 
 	multiSocksCfg := resolveMultiSocksOptions(profile, settingsMain, searchParams)
@@ -434,6 +438,7 @@ func (rt *Router) writePortalHTML(
 		},
 		"expireText":    expireText,
 		"expireStatus":  expireStatus,
+		"expireState":   expireState,
 		"nodeCount":     pipeline.RealNodeCount,
 		"defaultLocale": locale,
 		"multiSocks":    multiSocksPayload,

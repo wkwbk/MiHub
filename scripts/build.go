@@ -194,6 +194,9 @@ func restorePlaceholderDist(distDir string, placeholder []byte) error {
 	if err := os.MkdirAll(distDir, 0o755); err != nil {
 		return err
 	}
+	if err := os.WriteFile(filepath.Join(distDir, ".gitkeep"), []byte("\n"), 0o644); err != nil {
+		return err
+	}
 	return os.WriteFile(filepath.Join(distDir, "index.html"), placeholder, 0o644)
 }
 

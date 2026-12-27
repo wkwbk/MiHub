@@ -8,6 +8,10 @@ import (
 	"syscall"
 )
 
+func startChildCmd(cmd *exec.Cmd) error {
+	return cmd.Start()
+}
+
 func applySysProcAttr(cmd *exec.Cmd) {
 	if cmd == nil {
 		return

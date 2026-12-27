@@ -115,6 +115,7 @@ func themeSourceForColor(c color.NRGBA) mygo.ThemeSource {
 // newDesktopAppOptions builds app.Options for the local desktop MasterApp instance.
 func newDesktopAppOptions(dataDir, devProxy, desktopToken, probeCoreBin, probeXrayBin, version string) app.Options {
 	return app.Options{
+		Mode:               app.AppModeDesktop,
 		DataDir:            dataDir,
 		CertsDir:           filepath.Join(dataDir, "certs"),
 		DisableTLS:         true,

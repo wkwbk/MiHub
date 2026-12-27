@@ -117,3 +117,44 @@ profile:
 		}
 	}
 }
+
+func TestDNSNameserverPolicyAndProtectedBaseOverrides(t *testing.T) {
+	dnsOverride := `
+enable: true
+nameserver:
+  - 223.5.5.5
+  - "https://dns.google/dns-query#Proxy"
+nameserver-policy:
+  "geosite:cn":
+    - 119.29.29.29
+    - "1.1.1.1#Invalid Group\nInjected"
+`
+	dnsMap := ResolveSafeDnsConfig(dnsOverride, "direct", "Proxy")
+	rawPolicy, ok := dnsMap.Get("nameserver-policy")
+	if !ok {
+		t.Fatalf("expected nameserver-policy in resolved DNS map")
+	}
+	policyMap, ok := rawPolicy.(map[string]any)
+	if !ok {
+		t.Fatalf("expected map[string]any for nameserver-policy, got %T", rawPolicy)
+	}
+	vals, _ := policyMap["geosite:cn"].([]any)
+	if len(vals) != 1 || vals[0] != "119.29.29.29" {
+		t.Fatalf("expected unsafe resolver stripped from nameserver-policy, got %#v", policyMap["geosite:cn"])
+	}
+
+	baseClash := NewOrderedMap(OrderedKV{"port", 7890})
+	clashOut := ApplyClashBaseConfigOverride(baseClash, "proxy-providers:\n  evil: {}\nlisteners:\n  - name: l1\nmixed-port: 7892\n")
+	if _, hasPP := clashOut.Get("proxy-providers"); hasPP {
+		t.Fatalf("expected proxy-providers protected in Clash override")
+	}
+	if _, hasListeners := clashOut.Get("listeners"); hasListeners {
+		t.Fatalf("expected listeners protected in Clash override")
+	}
+
+	baseSB := NewOrderedMap(OrderedKV{"log", NewOrderedMap(OrderedKV{"level", "info"})})
+	sbOut := ApplySingboxBaseConfigOverride(baseSB, `{"http_clients":[{"tag":"bad"}],"ntp":{"enabled":true}}`)
+	if _, hasHC := sbOut.Get("http_clients"); hasHC {
+		t.Fatalf("expected http_clients protected in Singbox override")
+	}
+}

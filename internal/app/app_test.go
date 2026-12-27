@@ -105,6 +105,7 @@ func TestAppStartRandomPortStaticAssetsAndGracefulShutdown(t *testing.T) {
 
 func TestAuthLoginRenewalBearer2FARateLimitCORSAndAgentInProcess(t *testing.T) {
 	instance := startTestApp(t, app.Options{
+		Mode:          app.AppModeDesktop,
 		AuthMode:      app.AuthModeDual,
 		DesktopToken:  "desktop-bearer-xyz",
 		AdminPassword: "correct-password",
@@ -372,6 +373,7 @@ func TestMasterAppShutdownDrainsInFlightHTTPRequestWithoutCancellingBaseCtx(t *t
 
 	// Start a graceful shutdown and verify it returns quickly even when an agent events WS client is active.
 	instance2 := app.New(app.Options{
+		Mode:          app.AppModeDesktop,
 		DataDir:       t.TempDir(),
 		ListenAddr:    "127.0.0.1:0",
 		AdminPassword: "pw",
@@ -408,5 +410,38 @@ func TestMasterAppShutdownDrainsInFlightHTTPRequestWithoutCancellingBaseCtx(t *t
 	defer cancel1()
 	if err := instance.Shutdown(shutdownCtx1); err != nil {
 		t.Fatalf("app.Shutdown failed: %v", err)
+	}
+}
+
+func TestServerModeIgnoresDesktopToken(t *testing.T) {
+	instance := startTestApp(t, app.Options{
+		Mode:          app.AppModeServer,
+		AuthMode:      app.AuthModeDual,
+		DesktopToken:  "should-be-ignored-in-server-mode",
+		AdminPassword: "correct-password",
+	})
+	base := instance.BaseURL()
+
+	// 1. Desktop Bearer token must be rejected in AppModeServer.
+	reqAgent, _ := http.NewRequest(http.MethodGet, base+"/api/agent/workers", nil)
+	reqAgent.Header.Set("Authorization", "Bearer should-be-ignored-in-server-mode")
+	respAgent, err := http.DefaultClient.Do(reqAgent)
+	if err != nil {
+		t.Fatalf("GET /api/agent/workers: %v", err)
+	}
+	respAgent.Body.Close()
+	if respAgent.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 when DesktopToken is supplied in AppModeServer, got %d", respAgent.StatusCode)
+	}
+
+	// 2. Desktop bootstrap endpoint must not be enabled in AppModeServer.
+	if instance.AuthService().HasDesktopToken() {
+		t.Fatalf("expected HasDesktopToken()=false in AppModeServer")
+	}
+
+	// 3. Panel TLS status must report non-desktop mode.
+	tlsStatus := instance.GetPanelTLSStatus(context.Background())
+	if tlsStatus.DesktopMode || tlsStatus.Source == "desktop" {
+		t.Fatalf("expected non-desktop TLS status in AppModeServer, got %+v", tlsStatus)
 	}
 }

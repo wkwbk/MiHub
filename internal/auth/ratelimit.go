@@ -163,9 +163,20 @@ func ClientIP(r *http.Request) string {
 			return realIP
 		}
 		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			first := strings.TrimSpace(strings.Split(xff, ",")[0])
-			if first != "" {
-				return first
+			parts := strings.Split(xff, ",")
+			var leftmost string
+			for i := len(parts) - 1; i >= 0; i-- {
+				hop := strings.TrimSpace(parts[i])
+				if hop == "" {
+					continue
+				}
+				leftmost = hop
+				if !isTrustedProxyPeer(hop) {
+					return hop
+				}
+			}
+			if leftmost != "" {
+				return leftmost
 			}
 		}
 	}

@@ -1,20 +1,23 @@
 import { type ComputedRef, nextTick, onMounted, onUnmounted, type Ref, ref, watch } from 'vue';
-import { sanitizeCustomPageCss } from '@/utils/custom-page-source.js';
+import { scopeCustomPageCss } from '@/utils/custom-page-source.js';
 
 export interface UseCustomPageRendererOptions {
   styleId: string;
+  scopeSelector: string;
   css: Ref<string> | ComputedRef<string>;
   renderedHtml: ComputedRef<string>;
+  containerRef: Ref<HTMLElement | null>;
 }
 
 /**
- * 统一管理自定义公共页与门户页的样式表注入/卸载及 Teleport 就绪时序，
- * 避免父级模板 DOM 尚未挂载前 Teleport 目标缺失导致警告。
+ * 统一管理自定义公共页与门户页的作用域样式表注入/卸载及 Teleport 就绪时序，
+ * 并在实际 DOM 提交后检测真实存在的 [data-slot] 元素，避免正文文本误匹配或目标缺失崩溃。
  */
 export function useCustomPageRenderer(options: UseCustomPageRendererOptions) {
-  const { styleId, css, renderedHtml } = options;
+  const { styleId, scopeSelector, css, renderedHtml, containerRef } = options;
   const disableTeleport = ref(false);
   const isReady = ref(false);
+  const availableSlots = ref<Set<string>>(new Set());
 
   const removeStyles = (): void => {
     if (typeof document === 'undefined') return;
@@ -32,16 +35,32 @@ export function useCustomPageRenderer(options: UseCustomPageRendererOptions) {
       styleEl.id = styleId;
       document.head.appendChild(styleEl);
     }
-    styleEl.textContent = sanitizeCustomPageCss(css.value);
+    styleEl.textContent = scopeCustomPageCss(css.value, scopeSelector);
   };
 
-  const hasSlot = (name: string): boolean => renderedHtml.value.includes(`data-slot="${name}"`);
+  const refreshAvailableSlots = (): void => {
+    const next = new Set<string>();
+    const root = containerRef.value;
+    if (root) {
+      root.querySelectorAll('[data-slot]').forEach((el) => {
+        const slotName = el.getAttribute('data-slot')?.trim();
+        if (slotName) {
+          next.add(slotName);
+        }
+      });
+    }
+    availableSlots.value = next;
+  };
+
+  const hasSlot = (name: string): boolean => availableSlots.value.has(name);
 
   watch(
-    renderedHtml,
+    [renderedHtml, containerRef],
     async () => {
       isReady.value = false;
+      availableSlots.value = new Set();
       await nextTick();
+      refreshAvailableSlots();
       isReady.value = true;
     },
     { immediate: true },
@@ -52,6 +71,7 @@ export function useCustomPageRenderer(options: UseCustomPageRendererOptions) {
   onUnmounted(() => {
     disableTeleport.value = true;
     isReady.value = false;
+    availableSlots.value = new Set();
     removeStyles();
   });
 

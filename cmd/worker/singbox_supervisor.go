@@ -176,12 +176,13 @@ func (s *SingboxSupervisor) UpgradeSingbox(ctx context.Context, proxyPrefix stri
 	}
 	defer os.Remove(tmpArchPath)
 
-	if expectedSHA != "" {
-		if err := releaseutil.VerifyFileSHA256(tmpArchPath, expectedSHA); err != nil {
-			return "", fmt.Errorf("verify %s SHA2-256 failed: %w", assetName, err)
-		}
-		appendLogLine(s.logs, fmt.Sprintf("[worker] verified SHA2-256 for %s", assetName))
+	if expectedSHA == "" {
+		return "", fmt.Errorf("missing SHA2-256 digest metadata for %s (%s)", assetName, tagName)
 	}
+	if err := releaseutil.VerifyFileSHA256(tmpArchPath, expectedSHA); err != nil {
+		return "", fmt.Errorf("verify %s SHA2-256 failed: %w", assetName, err)
+	}
+	appendLogLine(s.logs, fmt.Sprintf("[worker] verified SHA2-256 for %s", assetName))
 
 	wantBin := "sing-box"
 	if runtime.GOOS == "windows" {

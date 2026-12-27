@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { CustomPageConfig, HeroConfig, PublicProfileItem } from '@/core/types.js';
 import { useRoute } from 'vue-router';
 import { Moon, Sun } from '@lucide/vue';
@@ -50,10 +50,14 @@ const renderedHtml = computed(() => {
   return renderCustomPageHtml(parsedSource.value.html || '', textVars);
 });
 
+const containerRef = ref<HTMLElement | null>(null);
+
 const { disableTeleport, isReady, hasSlot } = useCustomPageRenderer({
   styleId: 'custom-public-page-styles',
+  scopeSelector: '.custom-public-renderer',
   css: computed(() => parsedSource.value.css),
   renderedHtml,
+  containerRef,
 });
 
 // 监听路由变化，在切走前提前关闭 Teleport，防止 Vue 在销毁 DOM 时因找不到目标节点而报错
@@ -71,7 +75,7 @@ watch(
 <template>
   <div class="custom-public-renderer">
     <!-- 渲染用户 HTML -->
-    <div class="custom-html-container" v-html="renderedHtml"></div>
+    <div ref="containerRef" class="custom-html-container" v-html="renderedHtml"></div>
 
     <!-- 使用 Teleport 将原始组件插槽传送到对应的占位符 div 中 -->
     <!-- 仅在 isReady 为 true 时挂载，确保 data-slot 节点已存在于 DOM -->

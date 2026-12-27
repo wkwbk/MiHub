@@ -174,6 +174,7 @@ func TestChangePasswordRotatesCookieSecretAndRevokesOtherSessions(t *testing.T) 
 func TestWorkerTokenAutoPersistenceAndAgentConfig(t *testing.T) {
 	dataDir := t.TempDir()
 	inst1 := app.New(app.Options{
+		Mode:          app.AppModeDesktop,
 		DataDir:       dataDir,
 		ListenAddr:    "127.0.0.1:0",
 		AuthMode:      app.AuthModeDual,
@@ -253,6 +254,7 @@ func TestWorkerTokenAutoPersistenceAndAgentConfig(t *testing.T) {
 
 	// Restart MasterApp on same dataDir and verify exact same workerToken is loaded.
 	inst2 := app.New(app.Options{
+		Mode:          app.AppModeDesktop,
 		DataDir:       dataDir,
 		ListenAddr:    "127.0.0.1:0",
 		AuthMode:      app.AuthModeDual,
@@ -300,6 +302,7 @@ func TestMissingPasswordStartupHint(t *testing.T) {
 	// Desktop mode must NOT emit the CLI init warning.
 	var desktopLogs bytes.Buffer
 	desktopInst := app.New(app.Options{
+		Mode:         app.AppModeDesktop,
 		DataDir:      t.TempDir(),
 		ListenAddr:   "127.0.0.1:0",
 		AuthMode:     app.AuthModeDual,

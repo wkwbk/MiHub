@@ -1056,7 +1056,7 @@ func (m *CoreManager) verifyReleaseAssetDigest(ctx context.Context, repo, tag, a
 	apiURL := fmt.Sprintf("%s/repos/%s/releases/tags/%s", strings.TrimRight(m.apiBaseURL, "/"), repo, url.PathEscape(tag))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
-		return nil
+		return fmt.Errorf("build release metadata request for %s@%s: %w", repo, tag, err)
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "MiHub-CoreMgr/1.0")
@@ -1065,7 +1065,7 @@ func (m *CoreManager) verifyReleaseAssetDigest(ctx context.Context, repo, tag, a
 	}
 	rel, err := releaseutil.FetchGitHubRelease(ctx, m.httpClient, req)
 	if err != nil {
-		return nil
+		return fmt.Errorf("fetch release metadata for %s@%s: %w", repo, tag, err)
 	}
 	var expected string
 	for _, a := range rel.Assets {
@@ -1075,7 +1075,7 @@ func (m *CoreManager) verifyReleaseAssetDigest(ctx context.Context, repo, tag, a
 		}
 	}
 	if expected == "" {
-		return nil
+		return fmt.Errorf("missing SHA2-256 digest metadata for %s (%s@%s)", assetName, repo, tag)
 	}
 	if err := releaseutil.VerifyFileSHA256(archivePath, expected); err != nil {
 		return fmt.Errorf("verify %s SHA2-256 failed: %w", assetName, err)

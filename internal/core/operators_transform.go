@@ -3,6 +3,8 @@ package core
 import (
 	"net"
 	"strings"
+
+	"github.com/dlclark/regexp2"
 )
 
 // OperatorTraceStepSummary summarizes the effect of one operator step in the pipeline.
@@ -155,10 +157,17 @@ var validIPVersions = map[string]bool{
 
 func ensureRecordIR(r *NodeRecord) *NodeIR {
 	if r.IR != nil {
+		if r.Name != "" && r.IR.Name != r.Name {
+			return SetNodeIRName(r.IR, r.Name)
+		}
 		return CloneNodeIR(r.IR)
 	}
 	if strings.TrimSpace(r.URL) != "" {
-		return ParseURLToNodeIRRaw(r.URL)
+		ir := ParseURLToNodeIRRaw(r.URL)
+		if ir != nil && r.Name != "" && ir.Name != r.Name {
+			return SetNodeIRName(ir, r.Name)
+		}
+		return ir
 	}
 	return nil
 }
@@ -213,8 +222,14 @@ func opSetProperty(records []*NodeRecord, params map[string]any) []*NodeRecord {
 		protocols := readStringList(m["protocols"])
 		regions := readStringList(m["regions"])
 		if pattern != "" || len(protocols) > 0 || len(regions) > 0 {
-			re, err := CompileUserRegex(pattern, "i")
-			hasRe := pattern != "" && IsSafeUserRegexPattern(pattern, 512) && err == nil
+			var re *regexp2.Regexp
+			hasRe := false
+			if pattern != "" && IsSafeUserRegexPattern(pattern, 512) {
+				if compiled, err := CompileUserRegex(pattern, "i"); err == nil {
+					re = compiled
+					hasRe = true
+				}
+			}
 			protoSet := make(map[string]bool, len(protocols))
 			for _, p := range protocols {
 				if norm := normalizeOperatorProto(p); norm != "" {

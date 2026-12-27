@@ -719,6 +719,7 @@ func BuildVisualRulesAndProviders(format string, opts BuiltinGeneratorOptions) V
 
 var clashProtectedKeys = map[string]bool{
 	"proxies": true, "proxy-groups": true, "rules": true, "rule-providers": true,
+	"proxy-providers": true, "listeners": true,
 }
 
 // ApplyClashBaseConfigOverride safely merges non-protected keys from a raw YAML override onto config.
@@ -766,7 +767,7 @@ func ApplySingboxBaseConfigOverride(config *OrderedMap, rawJson string) *Ordered
 	}
 	next := config.Clone()
 	for _, k := range slices.Sorted(maps.Keys(parsed)) {
-		if k == "outbounds" || k == "endpoints" {
+		if k == "outbounds" || k == "endpoints" || k == "http_clients" {
 			continue
 		}
 		v := parsed[k]

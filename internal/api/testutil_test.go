@@ -40,12 +40,16 @@ func startTestApp(t *testing.T, opts testAppOpts) *app.MasterApp {
 		desktopToken = "test-desktop-token"
 	}
 	appOpts := app.Options{
+		Mode:         app.AppModeServer,
 		DataDir:      dataDir,
 		ListenAddr:   "127.0.0.1:0",
 		AuthMode:     app.AuthModeDual,
 		DesktopToken: desktopToken,
 		WorkerToken:  "test-worker-token",
 		CronSecret:   opts.cronSecret,
+	}
+	if desktopToken != "" {
+		appOpts.Mode = app.AppModeDesktop
 	}
 	if !opts.noAdminPassword {
 		appOpts.AdminPassword = "test-admin-password"

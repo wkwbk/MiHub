@@ -84,6 +84,7 @@ func run() int {
 	wToken := strings.TrimSpace(*workerToken)
 
 	instance := app.New(app.Options{
+		Mode:                  app.AppModeServer,
 		DataDir:               *dataDir,
 		CertsDir:              *certsDir,
 		TLSCertFile:           *tlsCert,
@@ -91,7 +92,6 @@ func run() int {
 		DisableTLS:            *disableTLS,
 		ListenAddr:            *listen,
 		AuthMode:              app.AuthMode(strings.ToLower(strings.TrimSpace(*authMode))),
-		DesktopToken:          cfg.DesktopToken,
 		WorkerToken:           wToken,
 		AdminPassword:         cfg.AdminPassword,
 		CookieSecret:          cfg.CookieSecret,

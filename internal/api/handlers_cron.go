@@ -2,7 +2,9 @@ package api
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -15,6 +17,18 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{
 			"success": false,
 			"error":   "Method Not Allowed",
+		})
+		return
+	}
+
+	clientIP := auth.ClientIP(r)
+	now := time.Now()
+	if locked, retryAfter := rt.limiters.cronFail.Check(clientIP, now); locked {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"success":           false,
+			"error":             "Too Many Requests",
+			"retryAfterSeconds": retryAfter,
 		})
 		return
 	}
@@ -40,12 +54,14 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 	authorized := (bearerTok != "" && auth.TimingSafeStringEqual(bearerTok, expectedSecret)) ||
 		(qSecret != "" && auth.TimingSafeStringEqual(qSecret, expectedSecret))
 	if !authorized {
+		rt.limiters.cronFail.RecordFailure(clientIP, now)
 		writeJSON(w, http.StatusUnauthorized, map[string]any{
 			"success": false,
 			"error":   "Unauthorized",
 		})
 		return
 	}
+	rt.limiters.cronFail.Reset(clientIP)
 
 	task := strings.TrimPrefix(r.URL.Path, "/cron/")
 	task = strings.Trim(strings.TrimSpace(task), "/")

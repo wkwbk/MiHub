@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { useAgentEventStream, type AgentStreamStatus } from '@/composables/useAgentEventStream.js';
 import { DEFAULT_PROBE_URL } from '@/core/domain/default-settings.js';
 import { registerCacheResetHook } from '@/lib/cache-reset.js';
@@ -120,6 +120,8 @@ export const useAgentStore = defineStore('agent', () => {
 
   let probeCoresLoadingCount = 0;
   const streamListeners = new Set<AgentStreamViewListener>();
+  const streamConsumerCount = ref(0);
+  const hasStreamConsumers = computed(() => streamConsumerCount.value > 0);
 
   function syncSelectedWorker(list: WorkerInfo[] = workers.value): void {
     if (!selectedWorkerId.value && list.length > 0) {
@@ -159,9 +161,14 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   function registerStreamListener(listener: AgentStreamViewListener): () => void {
+    let active = true;
     streamListeners.add(listener);
+    streamConsumerCount.value = streamListeners.size;
     return () => {
+      if (!active) return;
+      active = false;
       streamListeners.delete(listener);
+      streamConsumerCount.value = streamListeners.size;
     };
   }
 
@@ -202,6 +209,7 @@ export const useAgentStore = defineStore('agent', () => {
     initialLoaded: hasLoaded,
     initialLoading: loadingData,
     liveEnabled,
+    hasConsumers: hasStreamConsumers,
     endpoint,
     onWorkersPayload: applyStreamWorkers,
     onResourcesChanged: () => dispatchStreamCallback('onResourcesChanged'),
@@ -256,6 +264,8 @@ export const useAgentStore = defineStore('agent', () => {
   }
 
   function clearCachedData(): void {
+    streamListeners.clear();
+    streamConsumerCount.value = 0;
     stopEventStream();
 
     endpoint.value = 'http://127.0.0.1:18080';

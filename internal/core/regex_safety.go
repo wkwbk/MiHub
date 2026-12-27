@@ -129,7 +129,7 @@ func IsSafeUserRegexPattern(pattern string, maxLength int) bool {
 			}
 		}
 	}
-	_, err := CompileUserRegex(pattern, "")
+	_, err := regexp2.Compile(pattern, regexp2.ECMAScript)
 	return err == nil
 }
 

@@ -55,4 +55,24 @@ describe('CustomPublicRenderer', () => {
     expect(appendSpy).not.toHaveBeenCalledWith(expect.objectContaining({ tagName: 'SCRIPT' }));
     expect(window.__mihub_xss).toBeUndefined();
   });
+
+  it('does not crash Teleport when user prose mentions data-slot="profiles" without a real slot element', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const wrapper = mountRenderer({
+      props: {
+        content: '<p>Example snippet: &lt;div data-slot="profiles"&gt;&lt;/div&gt;</p>',
+        css: '.box { color: red; }',
+        config: { customPage: { type: 'html' } },
+      },
+      slots: {
+        profiles: '<div class="real-profiles-slot">Profiles</div>',
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(wrapper.find('.real-profiles-slot').exists()).toBe(false);
+    expect(warnSpy).not.toHaveBeenCalled();
+    const injectedStyle = document.getElementById('custom-public-page-styles');
+    expect(injectedStyle?.textContent).toContain('@scope (.custom-public-renderer)');
+  });
 });

@@ -73,21 +73,20 @@ export function extractNodeRegion(nodeName: string): string {
       // 对于短关键词（2-3个字符的纯英文），要求匹配独立单词边界
       // 避免 "kristi" 匹配 "kr"，"user" 匹配 "us" 等误匹配
       if (lowerKeyword.length <= 3 && /^[a-z]+$/i.test(lowerKeyword)) {
-        // 使用更兼容的方式检查单词边界（不使用 lookbehind）
-        const idx = normalizedNodeName.indexOf(lowerKeyword);
-        if (idx !== -1) {
-          // 检查前一个字符
+        // 使用更兼容的方式检查单词边界（不使用 lookbehind），并循环查找后续出现位置，
+        // 避免 "user US 01" 在 "user" 内命中 "us" 失败后提前放弃后续独立的 "US"。
+        let start = 0;
+        let idx = -1;
+        while ((idx = normalizedNodeName.indexOf(lowerKeyword, start)) !== -1) {
           const charBefore = idx > 0 ? normalizedNodeName[idx - 1] : '';
           const isLetterBefore = charBefore && /[a-z]/i.test(charBefore);
-
-          // 检查后一个字符
           const charAfter = normalizedNodeName[idx + lowerKeyword.length] || '';
           const isLetterAfter = charAfter && /[a-z]/i.test(charAfter);
 
-          // 只有当前后都不是字母时才匹配
           if (!isLetterBefore && !isLetterAfter) {
             return regionName;
           }
+          start = idx + 1;
         }
       } else {
         // 对于长关键词或中文，直接使用 includes

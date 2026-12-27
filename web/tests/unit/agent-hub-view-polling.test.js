@@ -444,13 +444,13 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     wrapper.unmount();
   });
 
-  it('切出主机页后保持全局 WS 连接不断开并持续更新状态，切回时不重连且按需刷新脏资源', async () => {
+  it('切出主机页后立即释放 WS 消费者连接避免会话级泄漏，切回时自动重连并复用缓存秒开', async () => {
     const wrapper1 = mountAgentHub();
     await flushPromises();
 
     expect(FakeWebSocket.instances).toHaveLength(1);
-    const es = FakeWebSocket.instances[0];
-    es.emit('ready', {
+    const es1 = FakeWebSocket.instances[0];
+    es1.emit('ready', {
       seq: 1,
       workersOnline: 1,
       workersTotal: 1,
@@ -458,54 +458,38 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     });
     await flushPromises();
 
-    // 1. 离开 AgentHubView（模拟路由切页）：不关闭全局 WS
+    // 1. 离开 AgentHubView（零消费者）：关闭 WS，状态回到 paused
     requestMock.mockClear();
     wrapper1.unmount();
-    expect(es.closed).toBe(false);
+    await nextTick();
+    expect(es1.closed).toBe(true);
+    expect(useAgentStore().streamStatus).toBe('paused');
     expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(requestMock).not.toHaveBeenCalled();
 
-    // 2. 离开期间后台继续收到主机遥测推送（resourcesChanged=false）：store 实时更新，零 HTTP 请求
-    es.emit('update', {
+    // 2. 切回 AgentHubView：直接复用已缓存 workers，新 WS 建连前按需拉取一次 health 校验同步，并恢复实时推送
+    const wrapper2 = mountAgentHub();
+    await nextTick();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const es2 = FakeWebSocket.instances[1];
+    expect(es2.closed).toBe(false);
+    expect(useAgentStore().workers[0]?.name).toBe('Node-1');
+    expect(wrapper2.find('[data-testid="agent-hub-live-toggle"]').text()).toBe('实时');
+    await flushPromises();
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/health']);
+
+    es2.emit('ready', {
       seq: 2,
       workersOnline: 1,
       workersTotal: 1,
-      resourcesChanged: false,
       workers: [{ id: 'w-1', name: 'Node-1-Live', publicHost: '1.1.1.1', online: true, wsConnected: true }],
     });
     await flushPromises();
     expect(useAgentStore().workers[0]?.name).toBe('Node-1-Live');
-    expect(useAgentStore().resourcesDirty).toBe(false);
-    expect(requestMock).not.toHaveBeenCalled();
 
-    // 3. 切回 AgentHubView：复用原 WS（无重连）、首帧即显示「实时推送」，且无多余 HTTP 刷新
-    const wrapper2 = mountAgentHub();
-    await nextTick();
-    expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(es.closed).toBe(false);
-    expect(wrapper2.find('[data-testid="agent-hub-live-toggle"]').text()).toBe('实时');
-    await flushPromises();
-    expect(requestMock).not.toHaveBeenCalled();
-
-    // 4. 再次离开期间收到 resourcesChanged=true：标记脏状态，切回 hosts 列表时按需仅校验 health，切至 inbounds 时按需拉取 inbounds
     wrapper2.unmount();
-    es.emit('update', {
-      seq: 3,
-      workersOnline: 1,
-      workersTotal: 1,
-      resourcesChanged: true,
-      workers: [{ id: 'w-1', name: 'Node-1-Live', publicHost: '1.1.1.1', online: true, wsConnected: true }],
-    });
-    await flushPromises();
-    expect(useAgentStore().resourcesDirty).toBe(true);
-    expect(requestMock).not.toHaveBeenCalled();
-
-    const wrapper3 = mountAgentHub();
-    await flushPromises();
-    expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/health']);
-    expect(useAgentStore().resourcesDirty).toBe(false);
-
-    wrapper3.unmount();
+    await nextTick();
+    expect(es2.closed).toBe(true);
   });
 
   it('WS 已连接时下发命令/重连不触发延迟轮询，收到失败命令回执即时告警；WS 暂停时保留延迟兜底刷新', async () => {
@@ -657,5 +641,8 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     expect(store.resourcesDirty).toBe(false);
 
     wrapper.unmount();
+    await nextTick();
+    expect(ws.closed).toBe(true);
+    expect(store.streamStatus).toBe('paused');
   });
 });

@@ -526,10 +526,18 @@ func (l *channelListener) Addr() net.Addr {
 	return l.addr
 }
 
+func (o Options) isDesktopMode() bool {
+	return o.Mode == AppModeDesktop
+}
+
+func (a *MasterApp) isDesktopMode() bool {
+	return a.opts.isDesktopMode()
+}
+
 // GetPanelTLSStatus returns current runtime & persisted Panel HTTPS configuration and active certificate metadata.
 func (a *MasterApp) GetPanelTLSStatus(ctx context.Context) api.PanelTLSStatus {
 	a.mu.Lock()
-	desktopMode := strings.TrimSpace(a.opts.DesktopToken) != ""
+	desktopMode := a.isDesktopMode()
 	disabledByEnv := a.opts.DisableTLS
 	envCert := strings.TrimSpace(a.opts.TLSCertFile)
 	envKey := strings.TrimSpace(a.opts.TLSKeyFile)
@@ -618,7 +626,7 @@ func (a *MasterApp) SavePanelTLS(ctx context.Context, enabled bool, certFile, ke
 			Message: "面板服务尚未完成初始化",
 		}
 	}
-	if strings.TrimSpace(a.opts.DesktopToken) != "" {
+	if a.isDesktopMode() {
 		a.mu.Unlock()
 		return api.PanelTLSUpdateResult{}, &api.SystemControlError{
 			Status:  http.StatusBadRequest,
@@ -729,7 +737,7 @@ func (a *MasterApp) ScheduleServerRestart(ctx context.Context) (api.ServerRestar
 			Message: "面板服务正在停止或尚未启动",
 		}
 	}
-	if strings.TrimSpace(a.opts.DesktopToken) != "" {
+	if a.isDesktopMode() {
 		a.mu.Unlock()
 		return api.ServerRestartResult{}, &api.SystemControlError{
 			Status:  http.StatusBadRequest,

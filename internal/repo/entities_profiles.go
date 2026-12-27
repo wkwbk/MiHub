@@ -338,6 +338,37 @@ func (r *DataRepo) DeleteResourcesAndPruneProfiles(ctx context.Context, ids []st
 	return updated, nil
 }
 
+// DeleteProfilesAndPruneSubRefs atomically deletes profiles and prunes subProfiles references from remaining profiles in one transaction.
+func (r *DataRepo) DeleteProfilesAndPruneSubRefs(ctx context.Context, profiles []map[string]any, deletedTokens []string) ([]map[string]any, error) {
+	if len(profiles) == 0 {
+		return []map[string]any{}, nil
+	}
+	var updated []map[string]any
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if err := r.DeleteProfilesByIDsInTx(txCtx, tx, profiles); err != nil {
+			return err
+		}
+		var txErr error
+		updated, txErr = r.pruneProfileRefsInTx(txCtx, tx, deletedTokens, "subProfiles", false)
+		return txErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range profiles {
+		if p != nil {
+			if id, _ := p["id"].(string); id != "" {
+				r.clearPendingDownloads(id)
+			}
+		}
+	}
+	r.InvalidateCatalog()
+	if updated == nil {
+		return []map[string]any{}, nil
+	}
+	return updated, nil
+}
+
 func (r *DataRepo) pruneProfileRefs(ctx context.Context, deletedIDs []string, field string, supportsObjRef bool) ([]map[string]any, error) {
 	if len(deletedIDs) == 0 {
 		return []map[string]any{}, nil

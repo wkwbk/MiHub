@@ -12,12 +12,15 @@ export function ensureDomPurifyBlankTargetHook(): void {
   if (blankTargetHookRegistered) return;
   blankTargetHookRegistered = true;
   DOMPurify.addHook('afterSanitizeAttributes', (node) => {
-    if (node.tagName === 'A' && node.getAttribute('target') === '_blank') {
-      const existing = (node.getAttribute('rel') || '').split(/\s+/).filter(Boolean);
-      const next = new Set(existing);
-      next.add('noopener');
-      next.add('noreferrer');
-      node.setAttribute('rel', Array.from(next).join(' '));
+    if (node.tagName === 'A') {
+      const target = (node.getAttribute('target') || '').trim();
+      if (target && target.toLowerCase() !== '_self') {
+        const existing = (node.getAttribute('rel') || '').split(/\s+/).filter(Boolean);
+        const next = new Set(existing);
+        next.add('noopener');
+        next.add('noreferrer');
+        node.setAttribute('rel', Array.from(next).join(' '));
+      }
     }
   });
 }

@@ -181,7 +181,16 @@ func opRename(records []*NodeRecord, params map[string]any, ctx *OperatorContext
 				if newName != r.Name {
 					cp := *r
 					cp.Name = newName
-					cp.URL = SetNodeName(r.URL, newName)
+					if cp.IR != nil {
+						cp.IR = SetNodeIRName(cp.IR, newName)
+						if cp.IR.SourceURL != "" {
+							cp.URL = cp.IR.SourceURL
+						} else {
+							cp.URL = SetNodeName(r.URL, newName)
+						}
+					} else {
+						cp.URL = SetNodeName(r.URL, newName)
+					}
 					cp.Region = ""
 					cp.RegionZh = ""
 					cp.Emoji = ""
@@ -262,7 +271,19 @@ func opRename(records []*NodeRecord, params map[string]any, ctx *OperatorContext
 				if newName != r.Name {
 					cp := *r
 					cp.Name = newName
-					cp.URL = SetNodeName(r.URL, newName)
+					if cp.IR != nil {
+						cp.IR = SetNodeIRName(cp.IR, newName)
+						if cp.IR.SourceURL != "" {
+							cp.URL = cp.IR.SourceURL
+						} else {
+							cp.URL = SetNodeName(r.URL, newName)
+						}
+					} else {
+						cp.URL = SetNodeName(r.URL, newName)
+					}
+					cp.Region = ""
+					cp.RegionZh = ""
+					cp.Emoji = ""
 					res[i] = &cp
 				}
 			}

@@ -27,6 +27,7 @@ var (
 	ErrPasswordRequired = errors.New("此备份文件已加密，请输入备份密码")
 	// ErrDecryptFailed indicates wrong password or corrupted/tampered encrypted backup ciphertext.
 	ErrDecryptFailed = errors.New("备份密码错误或文件已损坏")
+	kdfSem           = make(chan struct{}, 2)
 )
 
 // Argon2Params records the KDF parameters stored inside the encrypted backup envelope.
@@ -67,7 +68,9 @@ func EncryptPayload(payload *BackupPayload, password string) (*EncryptedBackupEn
 		return nil, fmt.Errorf("生成加密盐值失败: %w", err)
 	}
 
+	kdfSem <- struct{}{}
 	key := argon2.IDKey([]byte(password), salt, DefaultArgon2Time, DefaultArgon2Mem, DefaultArgon2Thrds, DefaultArgon2Key)
+	<-kdfSem
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, fmt.Errorf("初始化加密器失败: %w", err)
@@ -135,9 +138,9 @@ func DecryptEnvelope(raw any, password string) (map[string]any, error) {
 		!strings.EqualFold(strings.TrimSpace(env.Cipher), "aes-256-gcm") {
 		return nil, ErrDecryptFailed
 	}
-	if env.KDFParams.Time < 1 || env.KDFParams.Time > 20 ||
-		env.KDFParams.Memory < 8192 || env.KDFParams.Memory > 524288 ||
-		env.KDFParams.Threads < 1 || env.KDFParams.Threads > 16 ||
+	if env.KDFParams.Time < 1 || env.KDFParams.Time > 10 ||
+		env.KDFParams.Memory < 8192 || env.KDFParams.Memory > 131072 ||
+		env.KDFParams.Threads < 1 || env.KDFParams.Threads > 8 ||
 		env.KDFParams.KeyLen != 32 {
 		return nil, ErrDecryptFailed
 	}
@@ -155,7 +158,9 @@ func DecryptEnvelope(raw any, password string) (map[string]any, error) {
 		return nil, ErrDecryptFailed
 	}
 
+	kdfSem <- struct{}{}
 	key := argon2.IDKey([]byte(password), salt, env.KDFParams.Time, env.KDFParams.Memory, env.KDFParams.Threads, env.KDFParams.KeyLen)
+	<-kdfSem
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, ErrDecryptFailed

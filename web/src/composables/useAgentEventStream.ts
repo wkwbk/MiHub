@@ -11,6 +11,7 @@ export interface UseAgentEventStreamOptions {
   initialLoaded: Ref<boolean>;
   initialLoading?: Ref<boolean>;
   liveEnabled: Ref<boolean>;
+  hasConsumers?: Ref<boolean>;
   endpoint: Ref<string>;
   onWorkersPayload: (payload: AgentPanelStreamEvent) => void;
   onResourcesChanged: () => void;
@@ -34,7 +35,11 @@ function resolvePanelEventWSUrl(): string {
 export function useAgentEventStream(options: UseAgentEventStreamOptions) {
   const isPageVisible = ref(typeof document === 'undefined' ? true : document.visibilityState === 'visible');
   const wantStream = computed(
-    () => options.initialLoaded.value && options.liveEnabled.value && Boolean(options.endpoint.value),
+    () =>
+      options.initialLoaded.value &&
+      options.liveEnabled.value &&
+      Boolean(options.endpoint.value) &&
+      (options.hasConsumers ? options.hasConsumers.value : true),
   );
   const shouldStream = computed(() => wantStream.value && isPageVisible.value);
 

@@ -585,15 +585,7 @@ func (rt *Router) deleteResource(ctx context.Context, cfg resourceConfig, id str
 	if current == nil || !matchesResourceKind(cfg, current) {
 		return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 	}
-	if err := rt.data.DeleteResourcesByIDs(ctx, []string{id}); err != nil {
-		return nil, internalServiceError(err)
-	}
-	var updatedProfiles []map[string]any
-	if cfg.kind == kindSubscription {
-		updatedProfiles, err = rt.data.PruneSubscriptionRefsFromProfiles(ctx, []string{id})
-	} else {
-		updatedProfiles, err = rt.data.PruneManualNodeRefsFromProfiles(ctx, []string{id})
-	}
+	updatedProfiles, err := rt.data.DeleteResourcesAndPruneProfiles(ctx, []string{id}, cfg.kind == kindSubscription)
 	if err != nil && !opts.ignorePruneErr {
 		return nil, internalServiceError(err)
 	}
@@ -969,11 +961,8 @@ func (rt *Router) deleteProfile(ctx context.Context, id string, opts profileMuta
 	}
 	realID := strVal(current, "id")
 	trackedLinks, _ := rt.data.ListProfileShortLinksByProfileIDs(ctx, []string{realID})
-	if err := rt.data.DeleteProfilesByIDs(ctx, []map[string]any{current}); err != nil {
-		return "", nil, nil, internalServiceError(err)
-	}
 	tokens := []string{realID}
-	updatedProfiles, err := rt.data.PruneSubProfileRefsFromProfiles(ctx, tokens)
+	updatedProfiles, err := rt.data.DeleteProfilesAndPruneSubRefs(ctx, []map[string]any{current}, tokens)
 	if err != nil && !opts.ignorePruneErr {
 		return "", nil, nil, internalServiceError(err)
 	}

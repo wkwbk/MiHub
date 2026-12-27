@@ -418,15 +418,23 @@ func (s *MasterServer) handleWorkerCreateDial(w http.ResponseWriter, r *http.Req
 		DialInsecureTLS:    req.DialInsecureTLS,
 		Token:              strings.TrimSpace(req.Token),
 	}
+	revokedWasPresent := false
 	if s.state.RevokedWorkers != nil {
-		delete(s.state.RevokedWorkers, workerID)
+		if _, exists := s.state.RevokedWorkers[workerID]; exists {
+			revokedWasPresent = true
+			delete(s.state.RevokedWorkers, workerID)
+		}
 	}
 	s.state.Workers[workerID] = wk
 	s.appendWorkerTagsIfMissingLocked(wk.Tags)
 	s.applyPreparedAutoSyncCertsLocked(workerID, nil, preparedCerts)
 	s.invalidateWorkerConfigLocked(workerID)
 	s.activeSnapshot[workerID] = s.workerActiveSignatureLocked(workerID, time.Now().UnixMilli())
-	s.markDirtyTablesLocked(tableWorkers)
+	dirtyMask := tableWorkers
+	if revokedWasPresent {
+		dirtyMask |= tableKVConfig
+	}
+	s.markDirtyTablesLocked(dirtyMask)
 	if !s.persistOrAbortLocked(w, r) {
 		return
 	}
@@ -678,7 +686,7 @@ func (s *MasterServer) handleWorkerDelete(w http.ResponseWriter, r *http.Request
 	s.markDirtyTablesLocked(
 		tableWorkers | tableInbounds | tableWorkerState |
 			tableHosts | tableGlobalOutbounds | tableRoutingProfiles | tableBalancers |
-			tableKVConfig | tableTrafficHistory | tableNetDiagHistory,
+			tableManagedCerts | tableKVConfig | tableTrafficHistory | tableNetDiagHistory,
 	)
 	if !s.persistOrAbortLocked(w, r) {
 		return

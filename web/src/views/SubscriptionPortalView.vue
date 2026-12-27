@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input/index.js';
 import PortalOverviewCard from '@/components/portal/PortalOverviewCard.vue';
 import PortalQuickImportCard from '@/components/portal/PortalQuickImportCard.vue';
 import PortalMultiSocksTable from '@/components/portal/PortalMultiSocksTable.vue';
-import type { SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
+import { resolvePortalExpireState, type SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
 
 const CustomPortalRenderer = defineAsyncComponent(() => import('@/components/portal/CustomPortalRenderer.vue'));
 
@@ -48,24 +48,26 @@ const hideHeader = computed(() => Boolean(useCustomPortal.value && customConfig.
 const hideFooter = computed(() => Boolean(useCustomPortal.value && customConfig.value?.hideFooter));
 const hideBranding = computed(() => Boolean(useCustomPortal.value && customConfig.value?.hideBranding));
 
+const expireState = computed(() => resolvePortalExpireState(props.portalData));
+
 const statusToneClass = computed(() => {
-  if (props.portalData.isExpired) {
+  if (expireState.value === 'expired') {
     return 'bg-status-danger-bg text-status-danger border-status-danger-border';
   }
-  if (props.portalData.expireStatus === '即将到期') {
+  if (expireState.value === 'expiring_soon') {
     return 'bg-status-warning-bg text-status-warning border-status-warning-border';
   }
   return 'bg-status-success-bg text-status-success border-status-success-border';
 });
 
 const statusLabel = computed(() => {
-  if (props.portalData.isExpired) {
+  if (expireState.value === 'expired') {
     return t('portal.statusExpired');
   }
-  if (props.portalData.expireStatus === '即将到期') {
+  if (expireState.value === 'expiring_soon') {
     return t('portal.statusExpiringSoon');
   }
-  return props.portalData.expireStatus || t('portal.statusNormal');
+  return t('portal.statusNormal');
 });
 </script>
 

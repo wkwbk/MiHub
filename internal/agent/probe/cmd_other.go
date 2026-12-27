@@ -4,6 +4,10 @@ package probe
 
 import "os/exec"
 
+func startChildCmd(cmd *exec.Cmd) error {
+	return cmd.Start()
+}
+
 func applySysProcAttr(_ *exec.Cmd) {}
 
 func isTransientExecOSError(_ error) bool { return false }

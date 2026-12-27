@@ -124,4 +124,14 @@ func TestEncryptAndDecryptPayloadV3RoundTrip(t *testing.T) {
 	if normalized.Data.AuthSettings["passwordHash"] != "$2a$10$verysecrethashvalue" {
 		t.Fatalf("expected passwordHash restored, got %#v", normalized.Data.AuthSettings["passwordHash"])
 	}
+
+	// Excessively large KDF memory (>128 MiB) must be rejected before running Argon2id.
+	excessMem := map[string]any{}
+	for k, v := range decodedAny {
+		excessMem[k] = v
+	}
+	excessMem["kdfParams"] = map[string]any{"time": 3, "memory": 524288, "threads": 2, "keyLen": 32}
+	if _, err := DecryptEnvelope(excessMem, "CorrectHorseBatteryStaple!99"); !errors.Is(err, ErrDecryptFailed) {
+		t.Fatalf("expected ErrDecryptFailed for excessive KDF memory, got %v", err)
+	}
 }

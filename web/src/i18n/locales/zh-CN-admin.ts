@@ -2019,8 +2019,9 @@ export default {
     dangerZoneTitle: '危险区域 (Danger Zone)',
     dangerZoneDesc: '关键系统项重置。请谨慎操作，建议操作前先导出备份。',
     factoryResetTitle: '恢复出厂设置',
-    factoryResetDesc:
-      '将所有应用配置（UI、模板、API等）重置为初始状态。注意：此操作<strong>不会</strong>删除节点和订阅组数据。',
+    factoryResetDescPrefix: '将所有应用配置（UI、模板、API等）重置为初始状态。注意：此操作',
+    factoryResetDescEmphasis: '不会',
+    factoryResetDescSuffix: '删除节点和订阅组数据。',
   },
   copyLink: {
     autoDetect: '自动探测',

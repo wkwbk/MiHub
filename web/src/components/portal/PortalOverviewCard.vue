@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { Activity, BellRing, CalendarClock, Flame, Server } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { useI18n } from '@/i18n/index.js';
-import type { SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
+import { resolvePortalExpireState, type SubscriptionPortalPayload } from '@/utils/portal-bootstrap.js';
 import { Badge } from '@/components/ui/badge/index.js';
 
 const props = defineProps<{
@@ -31,9 +31,9 @@ const isTrafficHidden = computed(() => Boolean(shareInfo.value?.hideTrafficInfo)
 const formatShareDuration = (sec: number): string => {
   if (!sec || sec <= 0) return '';
   if (sec >= 86400 && sec % 86400 === 0) {
-    return t('profileShares.durationDays', { count: sec / 86400 });
+    return t('portal.shareDurationDays', { count: sec / 86400 });
   }
-  return t('profileShares.durationHours', { count: Math.max(1, Math.round(sec / 3600)) });
+  return t('portal.shareDurationHours', { count: Math.max(1, Math.round(sec / 3600)) });
 };
 
 const trafficPrimaryText = computed(() => {
@@ -69,24 +69,26 @@ const expirePrimaryText = computed(() => {
   return t('portal.expireNotSet');
 });
 
+const expireState = computed(() => resolvePortalExpireState(props.portalData));
+
 const statusBadgeClass = computed(() => {
-  if (props.portalData.isExpired) {
+  if (expireState.value === 'expired') {
     return 'bg-status-danger-bg text-status-danger border-status-danger-border';
   }
-  if (props.portalData.expireStatus === '即将到期') {
+  if (expireState.value === 'expiring_soon') {
     return 'bg-status-warning-bg text-status-warning border-status-warning-border';
   }
   return 'bg-status-success-bg text-status-success border-status-success-border';
 });
 
 const statusLabel = computed(() => {
-  if (props.portalData.isExpired) {
+  if (expireState.value === 'expired') {
     return t('portal.statusExpired');
   }
-  if (props.portalData.expireStatus === '即将到期') {
+  if (expireState.value === 'expiring_soon') {
     return t('portal.statusExpiringSoon');
   }
-  return props.portalData.expireStatus || t('portal.statusNormal');
+  return t('portal.statusNormal');
 });
 </script>
 
@@ -130,9 +132,9 @@ const statusLabel = computed(() => {
         >
           <span
             :class="
-              portalData.isExpired
+              expireState === 'expired'
                 ? 'bg-red-500'
-                : portalData.expireStatus === '即将到期'
+                : expireState === 'expiring_soon'
                   ? 'bg-amber-500'
                   : 'bg-emerald-500'
             "

@@ -130,7 +130,7 @@ func MakeComparator(keys []OperatorSortKey, nameIgnoreEmoji bool) func(a, b *Nod
 						rawFlags = "i"
 					}
 				}
-				if pat == "" {
+				if pat == "" || !IsSafeUserRegexPattern(pat, 512) {
 					continue
 				}
 				fl := strings.ReplaceAll(strings.ReplaceAll(rawFlags, "g", ""), "y", "")

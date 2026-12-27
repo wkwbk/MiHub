@@ -18,11 +18,29 @@ export interface ParsedCustomPageSource {
   strippedScripts: boolean;
 }
 
+const CUSTOM_PAGE_FORBIDDEN_TAGS = [
+  'script',
+  'object',
+  'embed',
+  'link',
+  'style',
+  'form',
+  'input',
+  'textarea',
+  'select',
+  'option',
+  'iframe',
+  'base',
+  'meta',
+];
+
 export const CUSTOM_PAGE_DOMPURIFY_CONFIG = {
   USE_PROFILES: { html: true },
   ADD_ATTR: ['data-slot', 'target'],
-  FORBID_TAGS: ['script', 'object', 'embed', 'link', 'style'],
-  FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'style'],
+  FORBID_TAGS: CUSTOM_PAGE_FORBIDDEN_TAGS,
+  FORBID_CONTENTS: CUSTOM_PAGE_FORBIDDEN_TAGS,
+  FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'style', 'name', 'action', 'formaction', 'srcdoc'],
+  SANITIZE_NAMED_PROPS: true,
 };
 
 export const CUSTOM_PAGE_COMPONENT_PLACEHOLDERS = [
@@ -48,9 +66,47 @@ function decodeCssEscapes(value: string): string {
   });
 }
 
+function extractUrlArgument(expr: string): string {
+  const inner = expr.replace(/^(?:url|image-set)\s*\(/i, '').replace(/\)\s*$/, '').trim();
+  if ((inner.startsWith('"') && inner.endsWith('"')) || (inner.startsWith("'") && inner.endsWith("'"))) {
+    return inner.slice(1, -1).trim();
+  }
+  return inner;
+}
+
 function isDangerousCssUrlExpr(expr: string): boolean {
-  const normalized = decodeCssEscapes(expr);
-  return /(?:javascript|vbscript)\s*:|data\s*:\s*text\/html/i.test(normalized);
+  const normalized = decodeCssEscapes(extractUrlArgument(expr)).trim();
+  if (/(?:javascript|vbscript)\s*:|data\s*:\s*text\/html/i.test(normalized)) {
+    return true;
+  }
+  // Block external network beacons (e.g., CSS attribute-selector exfiltration) while permitting safe data:image/* or local assets.
+  if (/^(?:https?:|ftp:|\/\/)/i.test(normalized)) {
+    return true;
+  }
+  return false;
+}
+
+function balanceCssBraces(cssText: string): string {
+  let depth = 0;
+  let out = '';
+  for (let i = 0; i < cssText.length; i++) {
+    const ch = cssText[i];
+    if (ch === '{') {
+      depth += 1;
+      out += ch;
+    } else if (ch === '}') {
+      if (depth > 0) {
+        depth -= 1;
+        out += ch;
+      }
+    } else {
+      out += ch;
+    }
+  }
+  if (depth > 0) {
+    out += '}'.repeat(depth);
+  }
+  return out;
 }
 
 export function sanitizeCustomPageCss(cssText: string | null | undefined): string {
@@ -61,6 +117,7 @@ export function sanitizeCustomPageCss(cssText: string | null | undefined): strin
     .replaceAll('\0', '')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/@import\b[^;\r\n]*(?:;|\r?\n|$)/gi, '')
+    .replace(/@font-face\s*\{[^}]*\}/gi, '')
     .replace(/((?:url|image-set)\(\s*(?:[^()]|\([^()]*\))*\))/gi, (expr) =>
       isDangerousCssUrlExpr(expr) ? 'none' : expr,
     )
@@ -70,9 +127,26 @@ export function sanitizeCustomPageCss(cssText: string | null | undefined): strin
     .trim();
 }
 
+export function scopeCustomPageCss(cssText: string | null | undefined, scopeSelector: string): string {
+  const cleaned = sanitizeCustomPageCss(cssText);
+  if (!cleaned) return '';
+  const selector = scopeSelector.trim();
+  if (!selector) return cleaned;
+  const balanced = balanceCssBraces(cleaned);
+  return `@scope (${selector}) {\n${balanced}\n}`;
+}
+
 export function sanitizeCustomPageHtml(html: string): string {
   ensureDomPurifyBlankTargetHook();
-  return DOMPurify.sanitize(html || '', CUSTOM_PAGE_DOMPURIFY_CONFIG);
+  let current = html || '';
+  for (let pass = 0; pass < 5; pass++) {
+    const next = DOMPurify.sanitize(current, CUSTOM_PAGE_DOMPURIFY_CONFIG);
+    if (next === current) {
+      return next;
+    }
+    current = next;
+  }
+  return current;
 }
 
 export function escapeCustomPageText(value: unknown): string {
@@ -95,7 +169,7 @@ export function renderCustomPageHtml(
 
   for (const [key, val] of Object.entries(textVars)) {
     const regex = new RegExp(`{{\\s*${key}\\s*}}`, 'gi');
-    html = html.replace(regex, escapeCustomPageText(val));
+    html = html.replace(regex, () => escapeCustomPageText(val));
   }
 
   componentPlaceholders.forEach((p) => {

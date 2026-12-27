@@ -409,6 +409,7 @@ func TestPanelTLSLifecycleHTTPToHTTPSHotSwapAndBack(t *testing.T) {
 
 func TestPanelTLSDesktopModeRefusal(t *testing.T) {
 	instance := startTestApp(t, app.Options{
+		Mode:         app.AppModeDesktop,
 		ListenAddr:   "127.0.0.1:0",
 		AuthMode:     app.AuthModeDual,
 		DesktopToken: "desktop-test-token",

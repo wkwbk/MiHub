@@ -30,6 +30,14 @@ import (
 	"github.com/wkwbk/MiHub/internal/webui"
 )
 
+// AppMode selects whether the Master runtime runs in standalone server mode or embedded desktop mode.
+type AppMode string
+
+const (
+	AppModeServer  AppMode = "server"
+	AppModeDesktop AppMode = "desktop"
+)
+
 // AuthMode selects admin authentication mechanisms.
 type AuthMode string
 
@@ -40,6 +48,7 @@ const (
 
 // Options configures an embedded or standalone MiHub Master application instance.
 type Options struct {
+	Mode                  AppMode
 	DataDir               string
 	CertsDir              string
 	TLSCertFile           string
@@ -135,6 +144,12 @@ func New(opts Options) *MasterApp {
 	if strings.TrimSpace(opts.ListenAddr) == "" {
 		opts.ListenAddr = "127.0.0.1:18080"
 	}
+	if opts.Mode == "" {
+		opts.Mode = AppModeServer
+	}
+	if opts.Mode != AppModeDesktop {
+		opts.DesktopToken = ""
+	}
 	if opts.AuthMode == "" {
 		opts.AuthMode = AuthModeCookie
 	}
@@ -161,7 +176,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	customLogger := a.customLogger
 	a.mu.Unlock()
 
-	isDesktop := strings.TrimSpace(opts.DesktopToken) != ""
+	isDesktop := opts.isDesktopMode()
 	envCert := strings.TrimSpace(opts.TLSCertFile)
 	envKey := strings.TrimSpace(opts.TLSKeyFile)
 	if !isDesktop && !opts.DisableTLS && (envCert == "") != (envKey == "") {
@@ -265,13 +280,18 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	errorReportRepo := repo.NewErrorReportRepo(database)
 	publicIconRepo := repo.NewPublicIconRepo(database)
 
+	effectiveDesktopToken := ""
+	if isDesktop {
+		effectiveDesktopToken = opts.DesktopToken
+	}
+
 	authSvc := auth.NewService(auth.ServiceOptions{
 		SettingsRepo:     settingsRepo,
 		CacheRepo:        cacheRepo,
 		EnvAdminPassword: opts.AdminPassword,
 		EnvCookieSecret:  opts.CookieSecret,
 		AuthMode:         string(opts.AuthMode),
-		DesktopToken:     opts.DesktopToken,
+		DesktopToken:     effectiveDesktopToken,
 		TurnstileEnv: auth.TurnstileEnv{
 			SiteKey:               opts.TurnstileSiteKey,
 			SecretKey:             opts.TurnstileSecretKey,

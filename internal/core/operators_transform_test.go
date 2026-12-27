@@ -2,6 +2,7 @@ package core
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -347,5 +348,88 @@ func TestRunOperatorChainTraceIRFullDiff(t *testing.T) {
 	}
 	if reasons["Expire Info"] != "filtered" || reasons["HK D"] != "deduped" || reasons["Dead JP"] != "unresolved" {
 		t.Fatalf("unexpected removal reasons: %+v", trace.Removed)
+	}
+}
+
+func TestRenameFollowedBySetPropertyPreservesRenamedName(t *testing.T) {
+	ir := ParseURLToNodeIR("vless://11111111-1111-1111-1111-111111111111@hk.example.com:443?security=tls#OriginalName", ParseNodeIROptions{})
+	if ir == nil {
+		t.Fatalf("expected non-nil parsed IR")
+	}
+	ops := []OperatorRule{
+		{
+			Type:    "rename",
+			Enabled: BoolPtr(true),
+			Params: map[string]any{
+				"regex": map[string]any{
+					"enabled": true,
+					"rules": []any{
+						map[string]any{"pattern": "^OriginalName$", "replacement": "RenamedHK"},
+					},
+				},
+			},
+		},
+		{
+			Type:    "set-property",
+			Enabled: BoolPtr(true),
+			Params: map[string]any{
+				"udp": true,
+			},
+		},
+	}
+	out := RunOperatorChainIR([]*NodeIR{ir}, ops, &OperatorContext{})
+	if len(out) != 1 {
+		t.Fatalf("expected 1 output node, got %d", len(out))
+	}
+	if out[0].Name != "RenamedHK" {
+		t.Fatalf("expected Name=RenamedHK after rename+set-property, got %q", out[0].Name)
+	}
+	if !strings.HasSuffix(out[0].SourceURL, "#RenamedHK") {
+		t.Fatalf("expected SourceURL suffix #RenamedHK, got %q", out[0].SourceURL)
+	}
+}
+
+func TestLargeFilterListAndUnsafeRegexGuards(t *testing.T) {
+	// >2048 bytes of valid filter patterns must still match and filter nodes across chunks.
+	var excludeLines []string
+	for i := 0; i < 120; i++ {
+		excludeLines = append(excludeLines, "VerySpecificExcludePrefix-"+string(rune('A'+(i%26)))+string(rune('0'+(i%10)))+"-Token-"+strings.Repeat("x", 18))
+	}
+	lastPattern := excludeLines[len(excludeLines)-1]
+	keepIR := &NodeIR{Name: "HK-Keep-01", Protocol: "vless", Server: "hk.example.com", Port: 443}
+	dropIR := &NodeIR{Name: lastPattern, Protocol: "vless", Server: "drop.example.com", Port: 443}
+	rules := BuildRuleSet(excludeLines, false)
+	if len(rules.NameRegexes) < 2 {
+		t.Fatalf("expected multiple compiled chunks for >2048B patterns, got %d", len(rules.NameRegexes))
+	}
+	filtered := FilterNodesIR([]*NodeIR{keepIR, dropIR}, rules, false)
+	if len(filtered) != 1 || filtered[0].Name != "HK-Keep-01" {
+		t.Fatalf("expected >2048B filter list to exclude trailing pattern, got %+v", filtered)
+	}
+
+	// Unsafe nested quantifier regex must be skipped by sort comparator and set-property without poisoning cache.
+	unsafePat := `(a+)+$`
+	sorted := RunOperatorChainIR([]*NodeIR{keepIR}, []OperatorRule{
+		{
+			Type:    "sort",
+			Enabled: BoolPtr(true),
+			Params: map[string]any{
+				"keys": []any{map[string]any{"key": "regex", "customOrder": []any{unsafePat}}},
+			},
+		},
+	}, &OperatorContext{})
+	if len(sorted) != 1 {
+		t.Fatalf("expected sort with unsafe regex to preserve record cleanly")
+	}
+	records := NodeIRsToRecords([]*NodeIR{keepIR}, false, false)
+	updated := opSetProperty(records, map[string]any{
+		"udp": true,
+		"match": map[string]any{
+			"enabled": true,
+			"pattern": unsafePat,
+		},
+	})
+	if updated[0].IR.UDP != nil {
+		t.Fatalf("expected unsafe match pattern not to match or modify node")
 	}
 }

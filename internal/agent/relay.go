@@ -20,13 +20,18 @@ func (s *MasterServer) removeRelayRuleLocked(workerID, inboundID string) {
 		return
 	}
 	filtered := make([]protocol.RoutingRuleSpec, 0, len(rules))
+	removed := false
 	for _, rule := range rules {
 		if rule.ID == ruleID {
+			removed = true
 			continue
 		}
 		filtered = append(filtered, rule)
 	}
 	s.state.Rules[workerID] = filtered
+	if removed {
+		s.markDirtyTablesLocked(tableWorkerState)
+	}
 }
 
 func (s *MasterServer) nextAvailablePortLocked(workerID string, startPort int) int {
@@ -143,6 +148,7 @@ func (s *MasterServer) ensureLandingInboundLocked(targetWk *protocol.WorkerInfo)
 	}
 	s.hydrateShareLinksLocked(landingIB)
 	s.state.Inbounds[landingIB.ID] = landingIB
+	s.markDirtyTablesLocked(tableInbounds)
 	s.activeSnapshot[targetWk.ID] = s.workerActiveSignatureLocked(targetWk.ID, nowMs)
 	s.invalidateWorkerConfigLocked(targetWk.ID)
 	logging.Module("api").Info("internal relay inbound created", "op", "inbound.relay_auto_create", "inbound_id", landingIB.ID, "port", landingIB.Port, "worker_id", targetWk.ID)
@@ -205,6 +211,7 @@ func (s *MasterServer) reconcileInboundRelayLocked(entryInbound *protocol.Inboun
 		OutboundTag: outboundTag,
 	}
 	s.state.Rules[entryInbound.WorkerID] = append([]protocol.RoutingRuleSpec{relayRule}, s.state.Rules[entryInbound.WorkerID]...)
+	s.markDirtyTablesLocked(tableWorkerState)
 	entryInbound.RelayTargetWorkerID = targetID
 	entryInbound.RelayLandingInboundID = landingIB.ID
 

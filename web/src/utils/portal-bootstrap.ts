@@ -18,6 +18,8 @@ export interface PortalShareInfo {
   graceSeconds: number;
 }
 
+export type PortalExpireState = 'active' | 'expiring_soon' | 'expired';
+
 export interface SubscriptionPortalPayload {
   version: string;
   title: string;
@@ -38,6 +40,7 @@ export interface SubscriptionPortalPayload {
   };
   expireText: string;
   expireStatus: string;
+  expireState?: PortalExpireState;
   nodeCount: number;
   defaultLocale: string;
   multiSocks: {
@@ -50,6 +53,21 @@ export interface SubscriptionPortalPayload {
     bindings: MultiSocksBinding[];
   };
   portalCustomPage?: Partial<PortalCustomPageConfig>;
+}
+
+export function resolvePortalExpireState(
+  payload: Pick<SubscriptionPortalPayload, 'isExpired' | 'expireStatus' | 'expireState'>,
+): PortalExpireState {
+  if (payload.expireState === 'expired' || payload.expireState === 'expiring_soon' || payload.expireState === 'active') {
+    return payload.expireState;
+  }
+  if (payload.isExpired || payload.expireStatus === '已到期') {
+    return 'expired';
+  }
+  if (payload.expireStatus === '即将到期') {
+    return 'expiring_soon';
+  }
+  return 'active';
 }
 
 const PORTAL_DATA_SCRIPT_ID = '__MIHUB_PORTAL_DATA__';
@@ -124,6 +142,11 @@ export function readBootstrappedPortalData(): SubscriptionPortalPayload | null {
       },
       expireText: String(parsed.expireText || ''),
       expireStatus: String(parsed.expireStatus || ''),
+      expireState: resolvePortalExpireState({
+        isExpired: Boolean(parsed.isExpired),
+        expireStatus: String(parsed.expireStatus || ''),
+        expireState: parsed.expireState,
+      }),
       nodeCount: Math.max(0, Number(parsed.nodeCount) || 0),
       defaultLocale: String(parsed.defaultLocale || 'zh-CN'),
       multiSocks: {
