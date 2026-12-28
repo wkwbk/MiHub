@@ -30,12 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.8.0)
-  const localChangelog = `✨ **MiHub v1.8.0：全站安全与存储架构升级、无损协议引擎、事务回滚与前后端工程化重构**
-- **安全加固与供应链防护**：接入 Keyring 静态字段加密与加密远程备份，支持可撤销的 \`auth_sessions\` 会话与外部 API 令牌强制鉴权；所有 \`sing-box\` 下载（\`ctl\`、Worker 安装器与 \`scripts/build.go\`）强制执行 SHA-256 校验，并强化 \`mihub-worker.service\` 的 systemd 最小权限边界。
-- **SQLite 核心实体规范化与事务自升级**：核心订阅/节点/订阅组数据结构规范化并新增 \`profile_resource_refs\`，统一 Agent SQLite 编解码；Master/Worker 升级接入快照备份、启动自检与失败自动回滚保护。
-- **无损协议引擎与 OpenAPI 3.1 契约**：实例级重构订阅抓取器与 \`resourceService\` / \`subscriptionService\` 领域服务，扩展 \`NodeIR\` 支持以消除 \`masque\` 等原始配置回退；输出 External API OpenAPI 3.1 规范（\`#/components/responses/*\` 精简）及防漂移测试、核心解析器原生 Fuzz 用例。
-- **前端模块化拆分与性能交互优化**：对称拆分 \`en-US\` 公开/管理端语言包并补齐自建源选择器的中英文 i18n，迁移至可见性感知的实时轮询/WS 重连与 Vue Query；拆分 \`useManualNodesProbing\`、\`useSubscriptionRefresh\`、数据存储队列与预览样式 CSS，并修复日志骨架屏与分析面板分类聚合显示。`;
+  // 当前版本本地更新日志 (v1.8.1)
+  const localChangelog = `✨ **MiHub v1.8.1：依赖安全升级、移动端主题过渡与列表分页滚动体验修复**
+- **安全与运行依赖升级**：升级 Go 工具链至 \`1.27.5\` 及 \`golang.org/x/*\`、\`coder/websocket\`、\`modernc.org/sqlite\`、\`mygo\`；升级前端 \`dompurify\` 至 \`3.5.2\` 清零生产依赖安全漏洞，同步更新 \`vue\`、\`vue-router\`、\`pinia\`、\`@vueuse/core\`、\`reka-ui\`、\`vite\` 等核心依赖及文档站插件。
+- **分页滚动与移动端主题过渡修复**：对齐列表分页切换后的滚动偏移量与工作区顶栏高度，修复移动端主题切换动画的触发原点映射。
+- **组件与测试兼容性修复**：调整 \`Badge\` 的 \`leading-none\` 类顺序以适配新版 \`tailwind-merge\`，并补充 Vitest \`happy-dom\` 的 \`Node.prototype.nodeName\` 标准兼容垫片。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
