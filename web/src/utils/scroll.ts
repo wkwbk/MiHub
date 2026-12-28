@@ -46,16 +46,25 @@ function scrollElementTo(el: Element | null | undefined, top: number, behavior: 
   }
 }
 
-function getStickyHeaderOffset(doc: Document | null | undefined, extraGap = 16): number {
-  if (!doc || typeof doc.querySelectorAll !== 'function') {
+const STICKY_HEADER_SELECTOR = '.app-nav-bar, .app-chrome-bar';
+
+function getStickyHeaderOffset(
+  scope: Document | Element | null | undefined,
+  baseTop = 0,
+  extraGap = 16,
+  target?: Element | null,
+): number {
+  if (!scope || typeof scope.querySelectorAll !== 'function') {
     return extraGap;
   }
-  const headers = doc.querySelectorAll('.app-nav-bar');
   let maxBottom = 0;
-  for (const header of headers) {
+  for (const header of scope.querySelectorAll(STICKY_HEADER_SELECTOR)) {
+    if (header === target || target?.contains(header)) continue;
     const rect = header.getBoundingClientRect();
-    if (rect.height > 0 && rect.bottom > maxBottom) {
-      maxBottom = rect.bottom;
+    if (rect.height <= 0) continue;
+    const relativeBottom = rect.bottom - baseTop;
+    if (relativeBottom > maxBottom) {
+      maxBottom = relativeBottom;
     }
   }
   return maxBottom > 0 ? maxBottom + extraGap : extraGap;
@@ -87,16 +96,17 @@ export function scrollToPaginationStart(
     const targetRect = target.getBoundingClientRect();
     const containerRect = scrollableAncestor.getBoundingClientRect();
     const relativeTop = targetRect.top - containerRect.top;
+    const topOffset = getStickyHeaderOffset(scrollableAncestor, containerRect.top, containerGap, target);
 
-    if (relativeTop < containerGap) {
-      const nextTop = Math.max(0, scrollableAncestor.scrollTop + relativeTop - containerGap);
+    if (relativeTop < topOffset) {
+      const nextTop = Math.max(0, scrollableAncestor.scrollTop + relativeTop - topOffset);
       scrollElementTo(scrollableAncestor, nextTop, behavior);
     }
     return;
   }
 
   const doc = target.ownerDocument || (typeof document !== 'undefined' ? document : null);
-  const topOffset = getStickyHeaderOffset(doc, gap);
+  const topOffset = getStickyHeaderOffset(doc, 0, gap, target);
   const rect = target.getBoundingClientRect();
   if (rect.top < topOffset) {
     const nextTop = Math.max(0, window.scrollY + rect.top - topOffset);

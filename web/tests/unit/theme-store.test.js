@@ -472,4 +472,161 @@ describe('useThemeStore', () => {
     await Promise.resolve();
     await Promise.resolve();
   });
+
+  function setupMobileViewTransitionMock({
+    probeTransform,
+    rootWidth = '390px',
+    rootHeight = '800px',
+    innerWidth = 390,
+    innerHeight = 744,
+    syncCallback = false,
+  }) {
+    const animateMock = vi.fn();
+    const transitions = [];
+    const probeCounts = [];
+    const originalInnerWidth = window.innerWidth;
+    const originalInnerHeight = window.innerHeight;
+    const origGetComputedStyle = window.getComputedStyle.bind(window);
+    const getProbes = () =>
+      Array.from(document.body.children).filter(
+        (node) => node.style?.getPropertyValue('view-transition-name') === 'mihub-vt-viewport-origin',
+      );
+
+    document.documentElement.animate = animateMock;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    Object.defineProperty(window, 'innerWidth', { value: innerWidth, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: innerHeight, configurable: true });
+
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      if (el === document.documentElement && pseudo === '::view-transition-group(mihub-vt-viewport-origin)') {
+        return { transform: probeTransform };
+      }
+      if (el === document.documentElement && pseudo === '::view-transition-group(root)') {
+        return { width: rootWidth, height: rootHeight, transform: 'none' };
+      }
+      return origGetComputedStyle(el, pseudo);
+    });
+
+    document.startViewTransition = vi.fn((cb) => {
+      probeCounts.push(getProbes().length);
+      let resolveReady;
+      let resolveFinished;
+      const ready = new Promise((r) => {
+        resolveReady = r;
+      });
+      const finished = new Promise((r) => {
+        resolveFinished = r;
+      });
+      transitions.push({ resolveReady, resolveFinished });
+      if (syncCallback) {
+        cb();
+      } else {
+        Promise.resolve().then(() => cb());
+      }
+      return { ready, finished };
+    });
+
+    return {
+      animateMock,
+      transitions,
+      probeCounts,
+      getProbes,
+      restore: () => {
+        Object.defineProperty(window, 'innerWidth', { value: originalInnerWidth, configurable: true });
+        Object.defineProperty(window, 'innerHeight', { value: originalInnerHeight, configurable: true });
+      },
+    };
+  }
+
+  it('maps click origin from layout viewport into snapshot containing block coordinates on mobile', async () => {
+    const mock = setupMobileViewTransitionMock({ probeTransform: 'matrix(1, 0, 0, 1, 0, 56)' });
+    try {
+      const store = useThemeStore();
+      store.toggleTheme({ clientX: 200, clientY: 120 });
+      expect(mock.probeCounts).toEqual([1]);
+
+      mock.transitions[0].resolveReady();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(mock.animateMock).toHaveBeenCalledWith(
+        {
+          clipPath: ['circle(0px at 200px 176px)', `circle(${Math.ceil(Math.hypot(200, 624))}px at 200px 176px)`],
+        },
+        expect.objectContaining({ duration: 750, pseudoElement: '::view-transition-new(root)' }),
+      );
+
+      mock.transitions[0].resolveFinished();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(mock.getProbes()).toHaveLength(0);
+    } finally {
+      mock.restore();
+    }
+  });
+
+  it('keeps y unchanged for bottom-bar-only mobile viewports while covering full snapshot height', async () => {
+    const mock = setupMobileViewTransitionMock({ probeTransform: 'none', innerHeight: 756 });
+    try {
+      const store = useThemeStore();
+      store.toggleTheme({ clientX: 200, clientY: 120 });
+
+      mock.transitions[0].resolveReady();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(mock.animateMock).toHaveBeenCalledWith(
+        {
+          clipPath: ['circle(0px at 200px 120px)', `circle(${Math.ceil(Math.hypot(200, 680))}px at 200px 120px)`],
+        },
+        expect.objectContaining({ duration: 750, pseudoElement: '::view-transition-new(root)' }),
+      );
+
+      mock.transitions[0].resolveFinished();
+      await Promise.resolve();
+      await Promise.resolve();
+    } finally {
+      mock.restore();
+    }
+  });
+
+  it('parses matrix3d transforms and keeps at most one viewport origin probe on rapid consecutive clicks', async () => {
+    const mock = setupMobileViewTransitionMock({
+      probeTransform: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 56, 0, 1)',
+      syncCallback: true,
+    });
+    try {
+      const store = useThemeStore();
+      store.toggleTheme({ clientX: 100, clientY: 80 });
+      store.toggleTheme({ clientX: 200, clientY: 120 });
+
+      expect(mock.probeCounts).toEqual([1, 1]);
+      expect(mock.getProbes()).toHaveLength(1);
+
+      mock.transitions[0].resolveReady();
+      mock.transitions[1].resolveReady();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(mock.animateMock).toHaveBeenCalledTimes(1);
+      expect(mock.animateMock).toHaveBeenCalledWith(
+        {
+          clipPath: ['circle(0px at 200px 176px)', `circle(${Math.ceil(Math.hypot(200, 624))}px at 200px 176px)`],
+        },
+        expect.objectContaining({ duration: 750, pseudoElement: '::view-transition-new(root)' }),
+      );
+
+      mock.transitions[0].resolveFinished();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(mock.getProbes()).toHaveLength(1);
+
+      mock.transitions[1].resolveFinished();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(mock.getProbes()).toHaveLength(0);
+    } finally {
+      mock.restore();
+    }
+  });
 });

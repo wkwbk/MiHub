@@ -26,6 +26,7 @@ import {
   writePreference,
   writeRawPreference,
 } from '@/utils/local-preference.js';
+import { cleanupViewportOriginProbe, mountViewportOriginProbe } from '@/utils/view-transition.js';
 
 export type ThemeMode = 'light' | 'dark';
 export type ThemeTransitionOptions = { instant?: boolean; clientX?: number; clientY?: number } | Event;
@@ -296,6 +297,7 @@ export const useThemeStore = defineStore('theme', () => {
     mediaQueryBound = false;
     boundMediaQuery = null;
     boundMediaHandler = null;
+    cleanupViewportOriginProbe();
   });
 
   function applyAppearanceStyles(force = false): void {
@@ -461,27 +463,46 @@ export const useThemeStore = defineStore('theme', () => {
     const root = document.documentElement;
     const transitionId = ++activeTransitionId;
     const origin = resolveTransitionOrigin(options);
+    const probe = origin ? mountViewportOriginProbe() : (cleanupViewportOriginProbe(), null);
 
     root.classList.add('theme-switching', 'theme-view-transition-sweep');
 
     let nextEffectiveIsDark = theme.value === 'light';
-    const transition = document.startViewTransition(async () => {
-      applyFn();
-      nextEffectiveIsDark = theme.value === 'dark';
-      await nextTick();
-    });
+    let transition: ViewTransition;
+    try {
+      transition = document.startViewTransition(async () => {
+        applyFn();
+        nextEffectiveIsDark = theme.value === 'dark';
+        await nextTick();
+      });
+    } catch {
+      if (transitionId === activeTransitionId) {
+        probe?.cleanup();
+        root.classList.remove('theme-switching', 'theme-view-transition-sweep');
+      }
+      return;
+    }
 
     transition.ready
       .then(() => {
-        const vw = typeof window !== 'undefined' ? window.innerWidth : 0;
-        const vh = typeof window !== 'undefined' ? window.innerHeight : 0;
-        const endRadius = origin ? Math.hypot(Math.max(origin.x, vw - origin.x), Math.max(origin.y, vh - origin.y)) : 0;
+        if (transitionId !== activeTransitionId) return;
+
+        const mapped = origin
+          ? (probe?.resolve(root, origin) ?? {
+              ...origin,
+              width: typeof window !== 'undefined' ? window.innerWidth : 0,
+              height: typeof window !== 'undefined' ? window.innerHeight : 0,
+            })
+          : null;
+        const endRadius = mapped
+          ? Math.hypot(Math.max(mapped.x, mapped.width - mapped.x), Math.max(mapped.y, mapped.height - mapped.y))
+          : 0;
 
         const clipPathKeyframes =
-          origin && endRadius > 0
+          mapped && endRadius > 0
             ? [
-                `circle(0px at ${origin.x}px ${origin.y}px)`,
-                `circle(${Math.ceil(endRadius)}px at ${origin.x}px ${origin.y}px)`,
+                `circle(0px at ${mapped.x}px ${mapped.y}px)`,
+                `circle(${Math.ceil(endRadius)}px at ${mapped.x}px ${mapped.y}px)`,
               ]
             : nextEffectiveIsDark
               ? ['polygon(0% 0%, 0% 0%, -12% 100%, -12% 100%)', 'polygon(0% 0%, 112% 0%, 100% 100%, -12% 100%)']
@@ -504,6 +525,7 @@ export const useThemeStore = defineStore('theme', () => {
       .catch(() => {})
       .finally(() => {
         if (transitionId === activeTransitionId) {
+          probe?.cleanup();
           root.classList.remove('theme-switching', 'theme-view-transition-sweep');
         }
       });

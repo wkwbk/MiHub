@@ -63,6 +63,95 @@ describe('scrollToPaginationStart utility', () => {
     expect(scrollToSpy).toHaveBeenCalledWith({ top: 288, behavior: 'smooth' });
   });
 
+  it('scrolls window back below both primary nav bar and secondary workspace chrome bar', () => {
+    const navBar = document.createElement('header');
+    navBar.classList.add('app-nav-bar');
+    vi.spyOn(navBar, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 56,
+      height: 56,
+      width: 1200,
+      left: 0,
+      right: 1200,
+    });
+    document.body.appendChild(navBar);
+
+    const subBar = document.createElement('header');
+    subBar.classList.add('app-chrome-bar');
+    vi.spyOn(subBar, 'getBoundingClientRect').mockReturnValue({
+      top: 56,
+      bottom: 104,
+      height: 48,
+      width: 1200,
+      left: 0,
+      right: 1200,
+    });
+    document.body.appendChild(subBar);
+
+    const target = document.createElement('div');
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue({
+      top: -240,
+      bottom: 300,
+      height: 540,
+      width: 800,
+      left: 0,
+      right: 800,
+    });
+    document.body.appendChild(target);
+
+    Object.defineProperty(window, 'scrollY', { value: 600, configurable: true });
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    scrollToPaginationStart(target);
+
+    // topOffset = 104 + 16 = 120; nextTop = 600 + (-240) - 120 = 240
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 240, behavior: 'smooth' });
+  });
+
+  it('scrolls a scrollable ancestor container below its sticky workspace chrome bar', () => {
+    const scrollContainer = document.createElement('div');
+    scrollContainer.scrollTop = 500;
+    scrollContainer.getBoundingClientRect = () => ({
+      top: 48,
+      bottom: 700,
+      height: 652,
+      width: 1200,
+      left: 0,
+      right: 1200,
+    });
+    const scrollToSpy = vi.fn();
+    scrollContainer.scrollTo = scrollToSpy;
+
+    const subBar = document.createElement('header');
+    subBar.classList.add('app-chrome-bar');
+    subBar.getBoundingClientRect = () => ({
+      top: 48,
+      bottom: 96,
+      height: 48,
+      width: 1200,
+      left: 0,
+      right: 1200,
+    });
+    scrollContainer.appendChild(subBar);
+
+    const listStart = document.createElement('div');
+    listStart.getBoundingClientRect = () => ({
+      top: -120,
+      bottom: 600,
+      height: 720,
+      width: 800,
+      left: 0,
+      right: 800,
+    });
+    scrollContainer.appendChild(listStart);
+    document.body.appendChild(scrollContainer);
+
+    scrollToPaginationStart(listStart);
+
+    // topOffset = (96 - 48) + 12 = 60; relativeTop = -120 - 48 = -168; nextTop = 500 + (-168) - 60 = 272
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 272, behavior: 'smooth' });
+  });
+
   it('does not scroll window when target top is already visible below sticky header', () => {
     const header = document.createElement('header');
     header.className = 'app-nav-bar';

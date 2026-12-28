@@ -122,3 +122,11 @@ html.theme-view-transition-sweep::view-transition-old(root) {
 html.theme-view-transition-sweep::view-transition-new(root) {
   z-index: 2;
 }
+
+html.theme-view-transition-sweep::view-transition-group(mihub-vt-viewport-origin),
+html.theme-view-transition-sweep::view-transition-old(mihub-vt-viewport-origin),
+html.theme-view-transition-sweep::view-transition-new(mihub-vt-viewport-origin) {
+  animation: none;
+  opacity: 0;
+  pointer-events: none;
+}
