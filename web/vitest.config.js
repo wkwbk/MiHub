@@ -13,7 +13,12 @@ export default defineConfig({
     globals: true,
     pool: 'vmThreads',
     environment: 'happy-dom',
-    setupFiles: ['tests/setup/i18n-preload.js', 'tests/setup/async-components.js', 'tests/setup/reka-portal.js'],
+    setupFiles: [
+      'tests/setup/happy-dom-node-name.js',
+      'tests/setup/i18n-preload.js',
+      'tests/setup/async-components.js',
+      'tests/setup/reka-portal.js',
+    ],
     passWithNoTests: true,
     include: ['tests/**/*.{test,spec}.{js,ts}'],
     exclude: ['**/node_modules/**', '**/dist/**', '**/dev-dist/**', 'tests/e2e/**'],
