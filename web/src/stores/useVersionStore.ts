@@ -30,11 +30,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v1.8.1)
-  const localChangelog = `✨ **MiHub v1.8.1：依赖安全升级、移动端主题过渡与列表分页滚动体验修复**
-- **安全与运行依赖升级**：升级 Go 工具链至 \`1.27.5\` 及 \`golang.org/x/*\`、\`coder/websocket\`、\`modernc.org/sqlite\`、\`mygo\`；升级前端 \`dompurify\` 至 \`3.5.2\` 清零生产依赖安全漏洞，同步更新 \`vue\`、\`vue-router\`、\`pinia\`、\`@vueuse/core\`、\`reka-ui\`、\`vite\` 等核心依赖及文档站插件。
-- **分页滚动与移动端主题过渡修复**：对齐列表分页切换后的滚动偏移量与工作区顶栏高度，修复移动端主题切换动画的触发原点映射。
-- **组件与测试兼容性修复**：调整 \`Badge\` 的 \`leading-none\` 类顺序以适配新版 \`tailwind-merge\`，并补充 Vitest \`happy-dom\` 的 \`Node.prototype.nodeName\` 标准兼容垫片。`;
+  // 当前版本本地更新日志 (v2.0.0)
+  const localChangelog = `✨ **MiHub v2.0.0：单出口用户订阅架构重构、1:N 方案绑定简化、入站弹窗焕新与 SQLite 基线重置**
+- **单出口用户订阅架构**：废除旧版全局 \`myToken\`、方案直连 \`linkId\` 与多分享表 \`profile_shares\`，统一以「用户（User + UUID Token）」作为唯一身份鉴权与订阅交付出口，覆盖标准、临时与公开展示三类用户。
+- **1:N 方案模型与用户管理打磨**：将「用户 ↔ 订阅方案（Plan）」关系收敛为确定性的 \`1:N\` 单方案绑定，消除多方案算子与前缀冲突；将客户端模拟预览迁至用户维度（支持无真实入站时的自建占位预览），新增用户卡片右键快捷菜单、危险操作二次确认与独立的令牌安全管理弹窗。
+- **入站编辑器彻底重构与文档清理**：重构新建/编辑入站弹窗为统一的 12 列顶置标签响应式栅格、粘性四页签导航与独立 JSON 负载预览页，精简内核注册表冗余提示文案；移除未发布的过时 \`docs/\` 静态站点。
+- **⚠️ 重大升级提示（Breaking Change）**：本版本已将 SQLite 数据库迁移脚本重置为全新单出口基线 \`0001_init.sql\`，不支持直接复用 \`v1.x\` 旧版 \`mihub.db\` 原地升级。存量实例请先在旧版后台导出 **JSON 备份**，移走或重命名旧 \`mihub.db\` 启动新版本建立空库后，再导入 JSON 备份（系统将自动翻译迁移旧版成员、分享链接与公开订阅组）。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
