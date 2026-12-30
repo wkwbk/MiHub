@@ -1,5 +1,7 @@
 package protocol
 
+import "strings"
+
 // ClientSpec represents a single user inside a multi-client inbound.
 type ClientSpec struct {
 	ID            string           `json:"id"`
@@ -48,10 +50,29 @@ type UserInboundLink struct {
 	ShareLink      string   `json:"shareLink,omitempty"`
 }
 
+const (
+	UserKindStandard  = "standard"
+	UserKindTemporary = "temporary"
+	UserKindPublic    = "public"
+)
+
+// NormalizeUserKind canonicalizes user kind into standard, temporary, or public (defaulting to standard).
+func NormalizeUserKind(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case UserKindTemporary:
+		return UserKindTemporary
+	case UserKindPublic:
+		return UserKindPublic
+	default:
+		return UserKindStandard
+	}
+}
+
 // UserSpec represents a global user decoupled from specific inbounds across multiple hosts.
 type UserSpec struct {
 	ID            string            `json:"id"`
 	TelemetryKey  string            `json:"telemetryKey,omitempty"`
+	Kind          string            `json:"kind,omitempty"`
 	Email         string            `json:"email"`
 	Note          string            `json:"note,omitempty"`
 	UUID          string            `json:"uuid,omitempty"`
@@ -77,6 +98,7 @@ type UserSpec struct {
 
 // UpsertUserRequest is sent by MiHub Panel to Master Agent to create or update a global user.
 type UpsertUserRequest struct {
+	Kind         string `json:"kind,omitempty"`
 	Email        string `json:"email"`
 	Note         string `json:"note,omitempty"`
 	UUID         string `json:"uuid,omitempty"`
@@ -446,7 +468,6 @@ type ProfileAuthBinding struct {
 	ProfileID        string                  `json:"profileId"`
 	ProfileName      string                  `json:"profileName,omitempty"`
 	Enabled          bool                    `json:"enabled"`
-	ExpiresAtMs      int64                   `json:"expiresAtMs,omitempty"`
 	SelfHostedSource ProfileSelfHostedSource `json:"selfHostedSource"`
 	MemberIDs        []string                `json:"memberIds,omitempty"`
 	SubProfileIDs    []string                `json:"subProfileIds,omitempty"`

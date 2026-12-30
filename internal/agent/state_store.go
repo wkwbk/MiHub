@@ -112,8 +112,9 @@ func (s *MasterServer) loadStateFromDB(ctx context.Context) error {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return err
 		}
+		item.Kind = protocol.NormalizeUserKind(item.Kind)
 		nextState.Users[id] = &item
-		setDigest("agent_users", id, digestUserRow(boolToInt(item.Enable), item.Email, item.ExpiryTime, item.TotalGB, item.Up, item.Down, string(raw)))
+		setDigest("agent_users", id, digestUserRow(boolToInt(item.Enable), item.Email, item.ExpiryTime, item.TotalGB, item.Up, item.Down, item.Kind, string(raw)))
 		return nil
 	}); err != nil {
 		return err

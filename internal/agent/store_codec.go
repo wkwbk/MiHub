@@ -86,7 +86,10 @@ func encodeUserRow(u *protocol.UserSpec) (userFlushItem, error) {
 	if u == nil {
 		return userFlushItem{}, nil
 	}
-	raw, err := json.Marshal(u)
+	kind := protocol.NormalizeUserKind(u.Kind)
+	cp := *u
+	cp.Kind = kind
+	raw, err := json.Marshal(&cp)
 	if err != nil {
 		return userFlushItem{}, err
 	}
@@ -98,6 +101,7 @@ func encodeUserRow(u *protocol.UserSpec) (userFlushItem, error) {
 		totalBytes: u.TotalGB,
 		up:         u.Up,
 		down:       u.Down,
+		kind:       kind,
 		data:       string(raw),
 	}, nil
 }
@@ -109,9 +113,10 @@ func digestInboundRow(workerID, proto string, port, enabled int, tag string, up,
 	)
 }
 
-func digestUserRow(enabled int, email string, expiryTime, totalBytes, up, down int64, data string) string {
+func digestUserRow(enabled int, email string, expiryTime, totalBytes, up, down int64, kind, data string) string {
 	return digestString(
 		strconv.Itoa(enabled), email, strconv.FormatInt(expiryTime, 10),
-		strconv.FormatInt(totalBytes, 10), strconv.FormatInt(up, 10), strconv.FormatInt(down, 10), data,
+		strconv.FormatInt(totalBytes, 10), strconv.FormatInt(up, 10), strconv.FormatInt(down, 10),
+		kind, data,
 	)
 }

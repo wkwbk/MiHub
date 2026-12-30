@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 	"github.com/wkwbk/MiHub/internal/webui"
@@ -84,9 +85,14 @@ func shareGracePrefix(shareID string) string {
 	return repo.RuntimePrefixShareGrace + strings.TrimSpace(shareID) + ":"
 }
 
-func shareGraceCacheKey(shareID, token, clientIP, ua string) string {
+func shareGraceCacheKey(shareID, token, clientIP, ua, targetFormat, rawQuery string) string {
 	tokSum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(token))))
-	fpSum := sha256.Sum256([]byte(strings.TrimSpace(clientIP) + "|" + strings.TrimSpace(ua)))
+	fpSum := sha256.Sum256([]byte(
+		strings.TrimSpace(clientIP) + "|" +
+			strings.TrimSpace(ua) + "|" +
+			strings.TrimSpace(targetFormat) + "|" +
+			strings.TrimSpace(rawQuery),
+	))
 	return fmt.Sprintf("%s%s:%s:%s", repo.RuntimePrefixShareGrace, shareID, hex.EncodeToString(tokSum[:4]), hex.EncodeToString(fpSum[:8]))
 }
 
@@ -176,24 +182,25 @@ func shareDeniedNoticeNodeURL(reason string) string {
 	return virtualInfoNodeBase + url.PathEscape(msg)
 }
 
-func (rt *Router) writeShareDeniedResponse(
+func (rt *Router) writeUserSubDeniedResponse(
 	w http.ResponseWriter,
 	r *http.Request,
 	settingsMain map[string]any,
-	profile map[string]any,
-	share *repo.ProfileShare,
+	primaryPlan map[string]any,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
 	reason, targetFormat, subName, matchFilename, routeToken, ua string,
 ) {
 	rejectReason := "share_denied:" + strings.TrimSpace(reason)
 	if strings.TrimSpace(reason) == "" {
 		rejectReason = "share_denied"
 	}
-	if share == nil || share.FailAction != "notice_node" {
+	if sub == nil || sub.FailAction != "notice_node" {
 		setRequestRejectReason(w, rejectReason)
 		disguise, _ := settingsMain["disguise"].(map[string]any)
 		WriteDisguiseBlockedResponse(w, r, disguise)
 		rt.recordBlockedSubscriptionAccessAsync(
-			r, settingsMain, profile, share,
+			r, settingsMain, primaryPlan, user, sub,
 			routeToken, subName, targetFormat, ua, rejectReason,
 			resolveDisguiseHTTPStatus(r, disguise),
 		)
@@ -217,6 +224,19 @@ func (rt *Router) writeShareDeniedResponse(
 	for hk, hv := range rendered.Headers {
 		w.Header().Set(hk, hv)
 	}
+	if user != nil && (sub == nil || !sub.HideTrafficInfo) && (user.TotalGB > 0 || user.ExpiryTime > 0) {
+		info := map[string]int64{
+			"upload":   user.Up,
+			"download": user.Down,
+		}
+		if user.TotalGB > 0 {
+			info["total"] = user.TotalGB
+		}
+		if user.ExpiryTime > 0 {
+			info["expire"] = user.ExpiryTime / 1000
+		}
+		w.Header().Set("Subscription-Userinfo", subscription.FormatUserInfoHeader(info))
+	}
 	w.Header().Set("Content-Type", rendered.ContentType)
 	w.Header().Set("Content-Disposition", buildContentDisposition(subName, targetFormat, matchFilename))
 	w.Header().Set("Cache-Control", "no-store, no-cache")
@@ -226,44 +246,49 @@ func (rt *Router) writeShareDeniedResponse(
 		_, _ = w.Write([]byte(rendered.Content))
 	}
 	rt.recordBlockedSubscriptionAccessAsync(
-		r, settingsMain, profile, share,
+		r, settingsMain, primaryPlan, user, sub,
 		routeToken, subName, targetFormat, ua, rejectReason,
 		http.StatusOK,
 	)
 }
 
-func buildSharePortalInfo(share *repo.ProfileShare, nowMs int64, statusReason string) map[string]any {
-	if share == nil {
+func buildUserSubPortalInfo(user *protocol.UserSpec, sub *repo.UserSubscription, nowMs int64, statusReason string) map[string]any {
+	if sub == nil {
 		return nil
 	}
-	effMax := share.EffectiveMaxUses()
+	effMax := sub.EffectiveMaxUses()
+	isTemp := user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindTemporary
+	if !isTemp && effMax == 0 && sub.ExpireMode != "after_first_use" && !sub.HideTrafficInfo && sub.LockedTarget == "" && len(sub.AllowedClients) == 0 {
+		return nil
+	}
 	var remaining any = nil
 	if effMax > 0 {
-		rem := effMax - share.UsedCount
+		rem := effMax - sub.UsedCount
 		if rem < 0 {
 			rem = 0
 		}
 		remaining = rem
 	}
-	status := repo.ComputeProfileShareStatus(share, nowMs)
+	userEnabled := user == nil || user.Enable
+	status := repo.ComputeUserSubStatus(sub, userEnabled, nowMs)
 	if statusReason != "" {
 		status = statusReason
 	}
 	return map[string]any{
-		"isShare":           true,
-		"burnAfterRead":     share.BurnAfterRead,
+		"isShare":           isTemp || effMax > 0 || sub.ExpireMode == "after_first_use",
+		"burnAfterRead":     sub.BurnAfterRead,
 		"maxUses":           effMax,
-		"usedCount":         share.UsedCount,
+		"usedCount":         sub.UsedCount,
 		"remainingUses":     remaining,
-		"expireMode":        share.ExpireMode,
-		"expireDurationSec": share.ExpireDurationSec,
-		"pendingActivation": share.ExpireMode == "after_first_use" && share.FirstUsedAt == nil,
+		"expireMode":        sub.ExpireMode,
+		"expireDurationSec": sub.ExpireDurationSec,
+		"pendingActivation": sub.ExpireMode == "after_first_use" && sub.FirstUsedAt == nil,
 		"status":            status,
 		"statusReason":      statusReason,
-		"hideTrafficInfo":   share.HideTrafficInfo,
-		"lockedTarget":      share.LockedTarget,
-		"allowedClients":    append([]string(nil), share.AllowedClients...),
-		"graceSeconds":      share.GraceSeconds,
+		"hideTrafficInfo":   sub.HideTrafficInfo,
+		"lockedTarget":      sub.LockedTarget,
+		"allowedClients":    append([]string(nil), sub.AllowedClients...),
+		"graceSeconds":      sub.GraceSeconds,
 	}
 }
 

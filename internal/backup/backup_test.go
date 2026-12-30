@@ -173,8 +173,8 @@ func TestV3BackupRestoreAndDryRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMap after restore: %v", err)
 	}
-	if afterSettings["fileName"] != "RestoredSub" || afterSettings["myToken"] != "restored-tok" {
-		t.Fatalf("expected restored settings, got %#v", afterSettings)
+	if afterSettings["fileName"] != "RestoredSub" || afterSettings["myToken"] != nil {
+		t.Fatalf("expected restored settings with myToken stripped, got %#v", afterSettings)
 	}
 }
 
@@ -574,8 +574,8 @@ func TestV3ExportRestoreUnfilteredCredentialsAndSecrets(t *testing.T) {
 	}
 
 	restoredMain, _, _ := settings2.GetMap(ctx, repo.SettingsKeyMain)
-	if restoredMain["myToken"] != "sub-tok-full" || restoredMain["subPath"] != "custom-sub" || restoredMain["cronSecret"] != "cron-secret-1" {
-		t.Fatalf("expected main tokens restored, got %#v", restoredMain)
+	if restoredMain["myToken"] != nil || restoredMain["subPath"] != "custom-sub" || restoredMain["cronSecret"] != "cron-secret-1" {
+		t.Fatalf("expected main secrets restored and legacy myToken stripped, got %#v", restoredMain)
 	}
 	if tf, _ := restoredMain["twoFactor"].(map[string]any); tf["secret"] != "SOURCE-2FA-SECRET" {
 		t.Fatalf("expected twoFactor restored unfiltered, got %#v", tf)
@@ -833,33 +833,31 @@ func TestRestoreRunsAfterRestoreHookWithV3Settings(t *testing.T) {
 	}
 }
 
-func TestBackupExportAndRestoreProfileShortLinks(t *testing.T) {
+func TestBackupExportAndRestoreUserShortLinks(t *testing.T) {
 	ctx := context.Background()
-	svc, _, _, _, data, _, _ := setupBackupService(t)
+	svc, db1, _, _, data, _, _ := setupBackupService(t)
 
-	if err := data.PutProfile(ctx, map[string]any{
-		"id":      "prof-sl-1",
-		"name":    "ShortLink Profile",
-		"enabled": true,
-	}); err != nil {
-		t.Fatalf("PutProfile: %v", err)
+	if _, err := db1.Writer.ExecContext(ctx,
+		`INSERT INTO agent_users (id, kind, enabled, email, data) VALUES ('usr-sl-1', 'standard', 1, 'sl@example.com', '{"id":"usr-sl-1","email":"sl@example.com","kind":"standard","enable":true}')`,
+	); err != nil {
+		t.Fatalf("seed agent_users: %v", err)
 	}
-	if err := data.UpsertProfileShortLink(ctx, repo.ProfileShortLinkRecord{
-		ProfileID: "prof-sl-1",
+	if err := data.UpsertUserShortLink(ctx, repo.UserShortLinkRecord{
+		UserID:    "usr-sl-1",
 		Slug:      "vip-demo",
 		ShortURL:  "https://s.example.com/vip-demo",
-		TargetURL: "https://panel.example.com/sub/prof-sl-1",
+		TargetURL: "https://panel.example.com/sub/tok-sl-1",
 		APIURL:    "https://s.example.com",
 	}); err != nil {
-		t.Fatalf("UpsertProfileShortLink: %v", err)
+		t.Fatalf("UpsertUserShortLink: %v", err)
 	}
 
 	exported, err := svc.Export(ctx, backup.ExportOptions{Scope: "dataOnly"})
 	if err != nil {
 		t.Fatalf("Export: %v", err)
 	}
-	if len(exported.Data.ProfileShortLinks) != 1 || exported.Data.ProfileShortLinks[0].Slug != "vip-demo" {
-		t.Fatalf("expected 1 exported profile short link, got %+v", exported.Data.ProfileShortLinks)
+	if len(exported.Data.UserShortLinks) != 1 || exported.Data.UserShortLinks[0].Slug != "vip-demo" {
+		t.Fatalf("expected 1 exported user short link, got %+v", exported.Data.UserShortLinks)
 	}
 
 	rawBytes, err := json.Marshal(exported)
@@ -870,22 +868,27 @@ func TestBackupExportAndRestoreProfileShortLinks(t *testing.T) {
 	if err := json.Unmarshal(rawBytes, &exportedMap); err != nil {
 		t.Fatalf("Unmarshal exported: %v", err)
 	}
-	svc2, _, _, _, data2, _, _ := setupBackupService(t)
+	svc2, db2, _, _, data2, _, _ := setupBackupService(t)
+	if _, err := db2.Writer.ExecContext(ctx,
+		`INSERT INTO agent_users (id, kind, enabled, email, data) VALUES ('usr-sl-1', 'standard', 1, 'sl@example.com', '{"id":"usr-sl-1","email":"sl@example.com","kind":"standard","enable":true}')`,
+	); err != nil {
+		t.Fatalf("seed agent_users db2: %v", err)
+	}
 	if _, err := svc2.Restore(ctx, exportedMap, backup.RestoreOptions{Scope: "dataOnly"}); err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	restored, err := data2.ListAllProfileShortLinks(ctx)
+	restored, err := data2.ListAllUserShortLinks(ctx)
 	if err != nil {
-		t.Fatalf("ListAllProfileShortLinks: %v", err)
+		t.Fatalf("ListAllUserShortLinks: %v", err)
 	}
-	if len(restored) != 1 || restored[0].ProfileID != "prof-sl-1" || restored[0].Slug != "vip-demo" || restored[0].ShortURL != "https://s.example.com/vip-demo" {
-		t.Fatalf("unexpected restored profile short links: %+v", restored)
+	if len(restored) != 1 || restored[0].UserID != "usr-sl-1" || restored[0].Slug != "vip-demo" || restored[0].ShortURL != "https://s.example.com/vip-demo" {
+		t.Fatalf("unexpected restored user short links: %+v", restored)
 	}
 }
 
-func TestBackupRoundTripsProfileMembersAndClearsCaches(t *testing.T) {
+func TestBackupRoundTripsUserOutletsAndClearsCaches(t *testing.T) {
 	ctx := context.Background()
-	svc, _, _, _, data, _, _ := setupBackupService(t)
+	svc, db1, _, _, data, _, _ := setupBackupService(t)
 
 	if err := data.PutResource(ctx, map[string]any{
 		"id":      "manual-pure-1",
@@ -897,30 +900,27 @@ func TestBackupRoundTripsProfileMembersAndClearsCaches(t *testing.T) {
 	}
 	if err := data.PutProfile(ctx, map[string]any{
 		"id":      "prof-dm-1",
-		"name":    "DualMode Profile",
+		"name":    "DualMode Plan",
 		"enabled": true,
 	}); err != nil {
 		t.Fatalf("PutProfile: %v", err)
 	}
-	if _, err := data.CreateProfileShare(ctx, repo.ProfileShare{
-		ID:        "sh-member-1",
-		ProfileID: "prof-dm-1",
-		Token:     "tok-member-1",
-		ShareKind: repo.ShareKindMember,
-		MemberID:  "usr-alice",
-		Enabled:   true,
-	}); err != nil {
-		t.Fatalf("CreateProfileShare: %v", err)
+	if _, err := db1.Writer.ExecContext(ctx,
+		`INSERT INTO agent_users (id, kind, enabled, email, data) VALUES ('usr-alice', 'standard', 1, 'alice@example.com', '{"id":"usr-alice","email":"alice@example.com","kind":"standard","enable":true}')`,
+	); err != nil {
+		t.Fatalf("seed agent_users: %v", err)
 	}
-	if err := data.UpsertProfileMember(ctx, repo.ProfileMemberRecord{
-		ProfileID:      "prof-dm-1",
-		MemberID:       "usr-alice",
-		PrimaryShareID: "sh-member-1",
+	if _, err := data.UpsertUserSubscription(ctx, repo.UserSubscription{
+		UserID:         "usr-alice",
+		PlanID:         "prof-dm-1",
+		Token:          "tok-member-1",
+		NotifyOnAccess: true,
+		PortalMode:     "inherit",
 	}); err != nil {
-		t.Fatalf("UpsertProfileMember: %v", err)
+		t.Fatalf("UpsertUserSubscription: %v", err)
 	}
 
-	// Export must include profileMembers + member share fields.
+	// Export must include userSubscriptions with PlanID.
 	exported, err := svc.Export(ctx, backup.ExportOptions{Scope: "dataOnly"})
 	if err != nil {
 		t.Fatalf("Export: %v", err)
@@ -928,15 +928,17 @@ func TestBackupRoundTripsProfileMembersAndClearsCaches(t *testing.T) {
 	if len(exported.Data.Subscriptions) != 1 || exported.Data.Subscriptions[0]["id"] != "manual-pure-1" {
 		t.Fatalf("expected 1 exported subscription, got %+v", exported.Data.Subscriptions)
 	}
-	if len(exported.Data.ProfileMembers) != 1 || exported.Data.ProfileMembers[0].MemberID != "usr-alice" {
-		t.Fatalf("expected 1 exported profileMember, got %+v", exported.Data.ProfileMembers)
-	}
-	if len(exported.Data.ProfileShares) != 1 || exported.Data.ProfileShares[0].ShareKind != repo.ShareKindMember || exported.Data.ProfileShares[0].MemberID != "usr-alice" {
-		t.Fatalf("expected member shareKind/memberId in export, got %+v", exported.Data.ProfileShares)
+	if len(exported.Data.UserSubscriptions) != 1 || exported.Data.UserSubscriptions[0].Token != "tok-member-1" || exported.Data.UserSubscriptions[0].PlanID != "prof-dm-1" {
+		t.Fatalf("expected userSubscription with PlanID in export, got %+v", exported.Data.UserSubscriptions)
 	}
 
 	// Restore into a second service with stale caches and verify TopicBackupRestored fires even on dataOnly.
 	_, db2, settings2, cache2, data2, gb2, _ := setupBackupService(t)
+	if _, err := db2.Writer.ExecContext(ctx,
+		`INSERT INTO agent_users (id, kind, enabled, email, data) VALUES ('usr-alice', 'standard', 1, 'alice@example.com', '{"id":"usr-alice","email":"alice@example.com","kind":"standard","enable":true}')`,
+	); err != nil {
+		t.Fatalf("seed agent_users db2: %v", err)
+	}
 	cache2.RuntimeSet(repo.RuntimePrefixSubResp+"stale-key", "stale-body", 0)
 	cache2.RuntimeSet(repo.RuntimePrefixShareGrace+"stale-share", "stale-grace", 0)
 	bus2 := events.NewBus(nil, 2, 16)
@@ -967,13 +969,9 @@ func TestBackupRoundTripsProfileMembersAndClearsCaches(t *testing.T) {
 	if err != nil || len(nodes2) != 1 || nodes2[0]["id"] != "manual-pure-1" {
 		t.Fatalf("expected only pure manual node after restore, got %+v err=%v", nodes2, err)
 	}
-	members2, err := data2.ListAllProfileMembers(ctx)
-	if err != nil || len(members2) != 1 || members2[0].MemberID != "usr-alice" || members2[0].PrimaryShareID != "sh-member-1" {
-		t.Fatalf("expected restored profileMembers, got %+v err=%v", members2, err)
-	}
-	shares2, err := data2.ListAllProfileShares(ctx)
-	if err != nil || len(shares2) != 1 || shares2[0].ShareKind != repo.ShareKindMember || shares2[0].MemberID != "usr-alice" {
-		t.Fatalf("expected restored member share, got %+v err=%v", shares2, err)
+	subs2, err := data2.ListAllUserSubscriptions(ctx, 0)
+	if err != nil || len(subs2) != 1 || subs2[0].Token != "tok-member-1" || subs2[0].PlanID != "prof-dm-1" {
+		t.Fatalf("expected restored userSubscription with PlanID, got %+v err=%v", subs2, err)
 	}
 	if _, found := cache2.RuntimeGet(repo.RuntimePrefixSubResp + "stale-key"); found {
 		t.Fatalf("expected runtime sub_resp cache cleared on restore")
@@ -1060,5 +1058,156 @@ func TestPreRestoreSnapshotBoundedAndEncryptedWithKeyring(t *testing.T) {
 	}
 	if len(snap.Data.Subscriptions) != 1 || snap.Data.Subscriptions[0]["id"] != "sub-pre-restore" {
 		t.Fatalf("unexpected decrypted snapshot subscriptions: %+v", snap.Data.Subscriptions)
+	}
+}
+
+func TestLegacyBackupUpgradePathWithoutCompatAliases(t *testing.T) {
+	ctx := context.Background()
+	svc, _, settings, _, data, _, master := setupBackupService(t)
+
+	legacyBackup := map[string]any{
+		"version": 3,
+		"app":     "MiHub",
+		"type":    "mihub-backup",
+		"scope":   "full",
+		"data": map[string]any{
+			"subscriptions": []any{
+				map[string]any{
+					"id":      "mn-1",
+					"name":    "Node1",
+					"url":     "vless://11111111-1111-1111-1111-111111111111@hk.example.com:443#HK",
+					"enabled": true,
+				},
+			},
+			"profiles": []any{
+				map[string]any{
+					"id":                "p-std",
+					"name":              "StandardPlan",
+					"linkId":            "std-slug",
+					"enabled":           true,
+					"isPublic":          false,
+					"notifyOnAccess":    false,
+					"fetchMinInterval":  15,
+					"fetchLimitMode":    "strict",
+					"portalMode":        "redirect",
+					"portalRedirectUrl": "https://portal.example.com",
+					"portalNotice":      "Plan Notice",
+					"manualNodes":       []any{"mn-1"},
+				},
+				map[string]any{
+					"id":          "p-pub",
+					"name":        "PublicShowcase",
+					"linkId":      "free-nodes",
+					"description": "Free public nodes",
+					"tags":        []any{"Free"},
+					"enabled":     true,
+					"isPublic":    true,
+					"shortLink":   "https://s.example/free",
+					"manualNodes": []any{"mn-1"},
+				},
+			},
+			"profileMembers": []any{
+				map[string]any{"profileId": "p-std", "memberId": "u-alice", "primaryShareId": "sh-alice-1", "boundAt": 1000},
+				map[string]any{"profileId": "p-pub", "memberId": "u-alice", "primaryShareId": "sh-alice-2", "boundAt": 2000},
+			},
+			"profileShares": []any{
+				map[string]any{
+					"id": "sh-alice-1", "profileId": "p-std", "shareKind": "member", "memberId": "u-alice",
+					"token": "alice_primary", "enabled": true,
+				},
+				map[string]any{
+					"id": "sh-alice-2", "profileId": "p-pub", "shareKind": "member", "memberId": "u-alice",
+					"token": "alice_secondary", "enabled": true,
+				},
+				map[string]any{
+					"id": "sh-tmp-1", "profileId": "p-std", "shareKind": "temporary",
+					"remark": "GuestUser", "token": "guest_tok_1", "enabled": true,
+					"burnAfterRead": true, "maxUses": 1,
+				},
+			},
+			"profileShareIps": []any{
+				map[string]any{"shareId": "sh-alice-1", "ipKey": "1.1.1.1", "firstSeenAt": 100, "lastSeenAt": time.Now().UnixMilli(), "hitCount": 2},
+				map[string]any{"shareId": "sh-tmp-1", "ipKey": "2.2.2.2", "firstSeenAt": 300, "lastSeenAt": time.Now().UnixMilli(), "hitCount": 1},
+			},
+			"profileShortLinks": []any{
+				map[string]any{"profileId": "p-pub", "slug": "free", "shortUrl": "https://s.example/free", "targetUrl": "https://panel/sub/free-nodes", "apiUrl": "https://s.example"},
+			},
+			"ruleTemplates": []any{},
+			"settings": map[string]any{
+				"fileName":        "MiHub",
+				"myToken":         "legacy-default-tok",
+				"tokenAutoRotate": map[string]any{"enabled": true},
+				"profileToken":    "sub",
+			},
+			"agentMasterState": map[string]any{
+				"state": map[string]any{
+					"users": map[string]any{
+						"u-alice": map[string]any{"id": "u-alice", "email": "alice@example.com", "enable": true},
+					},
+				},
+			},
+		},
+	}
+
+	res, err := svc.Restore(ctx, legacyBackup, backup.RestoreOptions{Scope: "full"})
+	if err != nil || res["success"] != true {
+		t.Fatalf("legacy backup Restore failed: err=%v res=%+v", err, res)
+	}
+
+	// 1. Settings stripped legacy default subscription fields.
+	mainCfg, _, _ := settings.GetMap(ctx, repo.SettingsKeyMain)
+	if _, hasMy := mainCfg["myToken"]; hasMy {
+		t.Fatalf("expected myToken stripped from restored settings, got %+v", mainCfg)
+	}
+	if _, hasRot := mainCfg["tokenAutoRotate"]; hasRot {
+		t.Fatalf("expected tokenAutoRotate stripped from restored settings, got %+v", mainCfg)
+	}
+
+	// 2. Profiles stripped deprecated outlet fields.
+	stdPlan, found, _ := data.GetProfileByID(ctx, "p-std")
+	if !found || stdPlan["linkId"] != nil || stdPlan["portalMode"] != nil || stdPlan["notifyOnAccess"] != nil || stdPlan["fetchMinInterval"] != nil {
+		t.Fatalf("expected deprecated outlet fields stripped from plan, got %+v", stdPlan)
+	}
+
+	// 3. Secondary share token must NOT exist anywhere in user_subscriptions; only primary, temporary, and public exist.
+	if _, aliasFound, _ := data.GetUserSubscriptionByToken(ctx, "alice_secondary"); aliasFound {
+		t.Fatalf("did not expect unmigrated secondary share token to resolve in user_subscriptions")
+	}
+
+	// 4. Standard user u-alice preserved primary token + single bound plan + inherited p-std outlet settings + IP log.
+	aliceSub, okA, _ := data.GetUserSubscriptionByUserID(ctx, "u-alice")
+	if !okA || aliceSub.Token != "alice_primary" || aliceSub.PlanID != "p-std" || aliceSub.NotifyOnAccess ||
+		aliceSub.FetchMinInterval == nil || *aliceSub.FetchMinInterval != 15 ||
+		aliceSub.FetchLimitMode != "strict" || aliceSub.PortalMode != "redirect" ||
+		aliceSub.PortalRedirectURL != "https://portal.example.com" || aliceSub.PortalNotice != "Plan Notice" {
+		t.Fatalf("unexpected upgraded standard user subscription: ok=%v sub=%+v", okA, aliceSub)
+	}
+
+	// 5. Temporary share promoted to kind='temporary' user.
+	tmpUser, tmpFound := master.GetUserSnapshot("tmp-sh-tmp-1")
+	if !tmpFound || tmpUser.Kind != "temporary" || tmpUser.Email != "GuestUser" {
+		t.Fatalf("expected synthesized temporary user, got found=%v user=%+v", tmpFound, tmpUser)
+	}
+	tmpSub, okT, _ := data.GetUserSubscriptionByToken(ctx, "guest_tok_1")
+	if !okT || !tmpSub.BurnAfterRead || tmpSub.MaxUses != 1 {
+		t.Fatalf("unexpected upgraded temporary subscription: ok=%v sub=%+v", okT, tmpSub)
+	}
+	tmpIPs, _ := data.ListUserSubIPs(ctx, "tmp-sh-tmp-1", 24, time.Now().UnixMilli())
+	if len(tmpIPs) != 1 || tmpIPs[0].IPKey != "2.2.2.2" {
+		t.Fatalf("expected migrated IP for temporary user, got %+v", tmpIPs)
+	}
+
+	// 6. Public profile promoted to kind='public' user with token='free-nodes' and migrated short link.
+	pubUser, pubFound := master.GetUserSnapshot("pub-p-pub")
+	if !pubFound || pubUser.Kind != "public" || pubUser.Email != "PublicShowcase" {
+		t.Fatalf("expected synthesized public user, got found=%v user=%+v", pubFound, pubUser)
+	}
+	pubSub, okP, _ := data.GetUserSubscriptionByToken(ctx, "free-nodes")
+	if !okP || !pubSub.HideTrafficInfo || pubSub.ShortLink != "https://s.example/free" {
+		t.Fatalf("unexpected upgraded public subscription: ok=%v sub=%+v", okP, pubSub)
+	}
+	links, _ := data.ListAllUserShortLinks(ctx)
+	if len(links) != 1 || links[0].UserID != "pub-p-pub" || links[0].Slug != "free" {
+		t.Fatalf("expected migrated public user short link, got %+v", links)
 	}
 }

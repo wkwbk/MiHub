@@ -208,10 +208,10 @@ func TestAnalyticsRepoQueryEventsRetentionClearScopedAndBackup(t *testing.T) {
 		{
 			ID:           "qe-1",
 			TsMs:         now - 45*24*time.Hour.Milliseconds(), // older than 30d
+			UserID:       "usr-1",
+			UserName:     "VIP-Alice",
 			ProfileID:    "p1",
 			ProfileName:  "Alpha",
-			ShareID:      "sh-1",
-			ShareRemark:  "VIP-Alice",
 			AccessType:   "share",
 			Outcome:      "allowed",
 			HTTPStatus:   200,
@@ -268,10 +268,10 @@ func TestAnalyticsRepoQueryEventsRetentionClearScopedAndBackup(t *testing.T) {
 		t.Fatalf("expected source counts preserved, got %+v", partialPage.Items[0])
 	}
 
-	// ShareMode + RejectReason + Search
-	shPage, err := ar.QueryEvents(ctx, repo.AnalyticsQuery{Range: "all", NowMs: now}, repo.AnalyticsEventsQueryOptions{ShareMode: "shares", Search: "vip-alice", Page: 1, PageSize: 10})
+	// UserID + RejectReason + Search
+	shPage, err := ar.QueryEvents(ctx, repo.AnalyticsQuery{UserID: "usr-1", Range: "all", NowMs: now}, repo.AnalyticsEventsQueryOptions{Search: "vip-alice", Page: 1, PageSize: 10})
 	if err != nil || shPage.Total != 1 || shPage.Items[0].ID != "qe-1" {
-		t.Fatalf("expected qe-1 for shareMode+search, got %+v err=%v", shPage, err)
+		t.Fatalf("expected qe-1 for userId+search, got %+v err=%v", shPage, err)
 	}
 	blkPage, err := ar.QueryEvents(ctx, repo.AnalyticsQuery{Range: "all", Outcome: "blocked", NowMs: now}, repo.AnalyticsEventsQueryOptions{RejectReason: "rate_limited", Page: 1, PageSize: 10})
 	if err != nil || blkPage.Total != 1 || blkPage.Items[0].ID != "qe-2" {

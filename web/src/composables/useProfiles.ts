@@ -8,13 +8,6 @@ import type { StoreProfileConfig } from '@/queries/useAppDataQueries.js';
 import { useResourceTags } from '@/composables/useResourceTags.js';
 import { type RecordConflictState, useRecordConflict } from '@/composables/useRecordConflict.js';
 import { generateProfileId } from '@/core/utils/id.js';
-import {
-  ensureProfileLinkId,
-  generateProfileLinkId,
-  normalizeProfileIdentifier,
-  PROFILE_LINK_ID_MAX_LENGTH,
-  validateProfileLinkId,
-} from '@/core/domain/profile-link.js';
 import { normalizeOptionalListenOverride, parseOptionalInteger } from '@/core/domain/multi-socks.js';
 import { useListPagination } from '@/composables/useListPagination.js';
 import { getItemTags, matchesTagFilter, normalizeTagList } from '@/utils/tags.js';
@@ -25,17 +18,12 @@ export interface EditableProfile {
   id?: string;
   name?: string;
   description?: string;
-  linkId?: string;
-  shortLink?: string;
   enabled?: boolean;
-  isPublic?: boolean;
-  notifyOnAccess?: boolean;
-  downloadCount?: number;
   subscriptions?: StoreProfileConfig['subscriptions'];
   manualNodes?: string[];
   subProfiles?: string[];
   selfHostedSource?: ProfileSelfHostedSource | null;
-  memberCount?: number;
+  userCount?: number;
   selfHostedNodeCount?: number;
   tags?: string[];
   transformMode?: StoreProfileConfig['transformMode'] | null;
@@ -55,12 +43,6 @@ export interface EditableProfile {
     [key: string]: unknown;
   };
   operators?: StoreProfileConfig['operators'];
-  expiresAt?: string | null;
-  fetchMinInterval?: string | number;
-  fetchLimitMode?: '' | 'cache' | 'strict';
-  portalMode?: 'inherit' | 'portal' | 'redirect' | 'raw';
-  portalRedirectUrl?: string;
-  portalNotice?: string;
   multiSocksEnabled?: boolean | null;
   multiSocksLite?: boolean | null;
   multiSocksStartPort?: number | string | null;
@@ -85,7 +67,6 @@ export function useProfiles() {
 
   const isNewProfile = ref(false);
   const editingProfile = ref<EditableProfile | null>(null);
-  const openedShortLink = ref('');
   const showProfileModal = ref(false);
   const showDeleteProfilesModal = ref(false);
 
@@ -97,9 +78,6 @@ export function useProfiles() {
   } = useRecordConflict<StoreProfileConfig>({
     showModal: showProfileModal,
     syncFromServer: (record) => dataStore.syncProfileFromServer(record),
-    onReset: () => {
-      openedShortLink.value = '';
-    },
   });
 
   const searchQuery = ref('');
@@ -126,7 +104,7 @@ export function useProfiles() {
     if (!query) return tagMatched;
 
     return tagMatched.filter((profile) =>
-      [profile.name, profile.description, profile.linkId, ...getItemTags(profile)].some((value) =>
+      [profile.name, profile.description, ...getItemTags(profile)].some((value) =>
         String(value || '')
           .toLowerCase()
           .includes(query),
@@ -148,32 +126,14 @@ export function useProfiles() {
   const isSavingProfile = ref(false);
 
   const handleProfileToggle = async (updatedProfile: Partial<StoreProfileConfig> & { id: string }): Promise<void> => {
-    const existing = profiles.value.find((p) => p.id === updatedProfile.id);
-    const patch: Partial<StoreProfileConfig> = {};
-    if (
-      updatedProfile.enabled !== undefined &&
-      (!existing || Boolean(existing.enabled) !== Boolean(updatedProfile.enabled))
-    ) {
-      patch.enabled = Boolean(updatedProfile.enabled);
-    }
-    if (
-      updatedProfile.isPublic !== undefined &&
-      (!existing || Boolean(existing.isPublic) !== Boolean(updatedProfile.isPublic))
-    ) {
-      patch.isPublic = Boolean(updatedProfile.isPublic);
-    }
-    if (Object.keys(patch).length === 0) {
-      patch.enabled = Boolean(updatedProfile.enabled);
-      if (updatedProfile.isPublic !== undefined) {
-        patch.isPublic = Boolean(updatedProfile.isPublic);
-      }
-    }
+    const patch: Partial<StoreProfileConfig> = {
+      enabled: Boolean(updatedProfile.enabled),
+    };
     await dataStore.patchProfile(updatedProfile.id, patch);
   };
 
   const handleAddProfile = (): void => {
     clearProfileConflict();
-    openedShortLink.value = '';
     isNewProfile.value = true;
     editingProfile.value = {
       name: '',
@@ -181,14 +141,12 @@ export function useProfiles() {
       subscriptions: [],
       manualNodes: [],
       tags: [],
-      linkId: generateProfileLinkId(),
       transformMode: undefined,
       smartPreset: undefined,
       templateConfig: '',
       enableUdp: undefined,
       skipCertVerify: undefined,
       enableRelay: undefined,
-      expiresAt: '',
       operators: [],
     };
     showProfileModal.value = true;
@@ -197,7 +155,6 @@ export function useProfiles() {
   const cloneProfileForEdit = (profile: StoreProfileConfig): EditableProfile => {
     const cloned = JSON.parse(JSON.stringify(profile)) as EditableProfile;
     cloned.tags = getItemTags(cloned);
-    cloned.expiresAt = profile.expiresAt || '';
     if (!Array.isArray(cloned.operators)) {
       cloned.operators = [];
     }
@@ -209,7 +166,6 @@ export function useProfiles() {
     if (profile) {
       clearProfileConflict();
       isNewProfile.value = false;
-      openedShortLink.value = String(profile.shortLink || '').trim();
       editingProfile.value = cloneProfileForEdit(profile);
       showProfileModal.value = true;
     }
@@ -226,28 +182,10 @@ export function useProfiles() {
       return false;
     }
     const existingProfile = profileData.id ? profiles.value.find((p) => p.id === profileData.id) : null;
-    const rawLinkId = normalizeProfileIdentifier(profileData.linkId);
-    const linkIdCheck = validateProfileLinkId(rawLinkId, {
-      currentProfileId: profileData.id || '',
-      profiles: profiles.value,
-    });
-    if (!linkIdCheck.valid) {
-      let errorMsg = linkIdCheck.message || t('profiles.linkIdInvalidChars');
-      if (linkIdCheck.code === 'duplicate') errorMsg = t('profiles.linkIdExists', { id: linkIdCheck.linkId });
-      else if (linkIdCheck.code === 'too_long')
-        errorMsg = t('profiles.linkIdTooLong', { max: PROFILE_LINK_ID_MAX_LENGTH });
-      else if (linkIdCheck.code === 'invalid_chars') errorMsg = t('profiles.linkIdInvalidChars');
-      else if (linkIdCheck.code === 'reserved') errorMsg = t('profiles.linkIdReserved', { id: linkIdCheck.linkId });
-      showToast(errorMsg, 'error');
-      return false;
-    }
-
     const expectedConfigVersion = Math.max(1, Number(profileData.configVersion ?? existingProfile?.configVersion) || 1);
-    const effectiveLinkId = linkIdCheck.linkId || normalizeProfileIdentifier(existingProfile?.linkId);
 
-    const normalizedProfile = ensureProfileLinkId({
+    const normalizedProfile = {
       ...(profileData as Partial<StoreProfileConfig>),
-      linkId: effectiveLinkId,
       tags: normalizeTagList(profileData.tags),
       prefixSettings: profileData.prefixSettings as StoreProfileConfig['prefixSettings'],
       multiSocksStartPort:
@@ -260,17 +198,9 @@ export function useProfiles() {
         profileData.multiSocksListen === undefined
           ? undefined
           : normalizeOptionalListenOverride(profileData.multiSocksListen),
-    }) as StoreProfileConfig;
+    } as StoreProfileConfig;
 
     const editableFields: Partial<StoreProfileConfig> = { ...normalizedProfile };
-    if (!isNewProfile.value) {
-      const formShortLink = String(editableFields.shortLink || '').trim();
-      const latestStoreShortLink = String(existingProfile?.shortLink || '').trim();
-      // 未改动弹窗打开时的短链快照，则不随 PATCH 提交，防止并发生成的 shortLink 被覆盖回空字符串
-      if (formShortLink === openedShortLink.value || (existingProfile && formShortLink === latestStoreShortLink)) {
-        delete editableFields.shortLink;
-      }
-    }
 
     isSavingProfile.value = true;
     try {
@@ -279,7 +209,6 @@ export function useProfiles() {
         result = await dataStore.createProfile({
           ...editableFields,
           id: generateProfileId(),
-          isPublic: normalizedProfile.isPublic ?? false,
           subProfiles: normalizedProfile.subProfiles ?? [],
         });
       } else {
@@ -313,7 +242,6 @@ export function useProfiles() {
   const reloadProfileFromConflict = (): void => {
     const serverCurrent = consumeProfileConflictRecord();
     if (!serverCurrent) return;
-    openedShortLink.value = String(serverCurrent.shortLink || '').trim();
     editingProfile.value = cloneProfileForEdit(serverCurrent);
   };
 

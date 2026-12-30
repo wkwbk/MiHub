@@ -2,7 +2,7 @@
 import { computed, inject } from 'vue';
 import { routerKey } from 'vue-router';
 import type { ProfileConfig } from '@/core/types.js';
-import { Check, Copy, Eye, FileText, FlaskConical, Pencil, QrCode, Share2, Trash2, Users } from '@lucide/vue';
+import { Check, Eye, Pencil, Trash2, Users } from '@lucide/vue';
 import { getItemTags } from '@/utils/tags.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { useI18n } from '@/i18n/index.js';
@@ -15,9 +15,12 @@ import { openContextMenu } from '@/composables/useContextMenu.js';
 const { t } = useI18n();
 const router = inject(routerKey, null);
 
-function goToMembers() {
+function goToUsers() {
   if (router && typeof router.push === 'function') {
-    void router.push({ path: buildPanelPath('/subscriptions'), query: { tab: 'users' } });
+    void router.push({
+      path: buildPanelPath('/subscriptions'),
+      query: { tab: 'users', planId: props.profile.id },
+    });
   }
 }
 
@@ -41,12 +44,7 @@ const emit = defineEmits<{
   delete: [];
   change: [profile: ProfileConfig];
   edit: [];
-  'open-copy': [];
-  'manage-shares': [];
   preview: [];
-  simulate: [];
-  'view-logs': [];
-  qrcode: [];
   'filter-tag': [tag: string];
   'toggle-select': [];
 }>();
@@ -65,45 +63,19 @@ const manualNodeCount = computed(() =>
   Array.isArray(props.profile?.manualNodes) ? props.profile.manualNodes.length : 0,
 );
 const isEnabled = computed(() => props.profile?.enabled !== false);
-const isPublic = computed(() => props.profile?.isPublic === true);
-const shareCount = computed(() => Math.max(0, Number(props.profile?.shareCount || 0)));
-const memberCount = computed(() => Math.max(0, Number(props.profile?.memberCount || 0)));
+const userCount = computed(() => Math.max(0, Number(props.profile?.userCount ?? 0)));
 const selfHostedEnabled = computed(() => Boolean(props.profile?.selfHostedSource?.enabled));
 const selfHostedNodeCount = computed(() =>
   selfHostedEnabled.value ? Math.max(0, Number(props.profile?.selfHostedNodeCount || 0)) : 0,
-);
-const shareActionLabel = computed(() =>
-  shareCount.value > 0 ? `${t('profileShares.manageAction')} (${shareCount.value})` : t('profileShares.manageAction'),
 );
 
 function handleCardContextMenu(event: MouseEvent): void {
   if (props.isSelectionMode || props.isSorting) return;
   openContextMenu(event, [
     {
-      label: t('profiles.copySubscription'),
-      icon: Copy,
-      action: () => emit('open-copy'),
-    },
-    {
-      label: shareActionLabel.value,
-      icon: Share2,
-      action: () => emit('manage-shares'),
-    },
-    { type: 'separator' },
-    {
       label: t('actions.previewNodes'),
       icon: Eye,
       action: () => emit('preview'),
-    },
-    {
-      label: t('actions.showQrCode'),
-      icon: QrCode,
-      action: () => emit('qrcode'),
-    },
-    {
-      label: t('actions.viewLogs'),
-      icon: FileText,
-      action: () => emit('view-logs'),
     },
     {
       label: t('actions.edit'),
@@ -165,16 +137,6 @@ function handleCardContextMenu(event: MouseEvent): void {
               class="shrink-0 flex items-center gap-0.5 opacity-100 md:opacity-75 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity duration-200"
             >
               <button
-                :aria-label="t('profileShares.manageAction')"
-                :title="shareActionLabel"
-                class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
-                data-testid="profile-card-shares-btn"
-                type="button"
-                @click.stop="emit('manage-shares')"
-              >
-                <Share2 class="w-4 h-4" />
-              </button>
-              <button
                 :aria-label="t('actions.edit')"
                 :title="t('actions.edit')"
                 class="flex h-7 w-7 items-center justify-center rounded-md border border-transparent hover:border-line-strong hover:bg-hover text-fg-muted hover:text-fg transition-colors"
@@ -192,14 +154,6 @@ function handleCardContextMenu(event: MouseEvent): void {
                   <DropdownMenuItem data-testid="profile-menu-preview" @select="emit('preview')">
                     <Eye />
                     <span>{{ t('actions.previewNodes') }}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem data-testid="profile-menu-simulate" @select="emit('simulate')">
-                    <FlaskConical />
-                    <span>{{ t('actions.simulateClient') }}</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem data-testid="profile-menu-qrcode" @select="emit('qrcode')">
-                    <QrCode stroke-width="1.5" />
-                    <span>{{ t('actions.showQrCode') }}</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem data-testid="profile-menu-delete" variant="destructive" @select="emit('delete')">
@@ -219,31 +173,16 @@ function handleCardContextMenu(event: MouseEvent): void {
               <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle shrink-0"></span>
               {{ t('profiles.disabled') }}
             </span>
-            <span
-              v-else-if="isPublic"
-              class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
-            >
-              <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0"></span>
-              {{ t('profiles.public') }}
-            </span>
-            <span
-              v-else
-              class="inline-flex h-5 items-center gap-1.5 shrink-0 rounded-sm border border-line bg-transparent px-2 text-xs font-mono leading-none text-fg-muted"
-            >
-              <span class="h-1.5 w-1.5 rounded-full bg-fg-subtle shrink-0"></span>
-              {{ t('profiles.private') }}
-            </span>
 
             <button
-              v-if="memberCount > 0"
               class="inline-flex h-5 items-center gap-1 shrink-0 rounded-sm border border-indigo-500/35 bg-indigo-500/10 px-2 text-xs font-medium leading-none text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/15 transition-colors cursor-pointer"
               data-testid="profile-member-count-badge"
-              title="前往用户管理查看关联用户"
+              :title="t('profiles.viewBoundUsers')"
               type="button"
-              @click.stop="goToMembers"
+              @click.stop="goToUsers"
             >
               <Users class="h-3 w-3 shrink-0" />
-              <span>用户 {{ memberCount }}</span>
+              <span>{{ t('profiles.userCount', { count: userCount }) }}</span>
             </button>
 
             <div
@@ -293,14 +232,11 @@ function handleCardContextMenu(event: MouseEvent): void {
               {{ t('profileModal.subProfilesCountBadge', { count: subProfileCount }) }}
             </Badge>
           </div>
-          <span class="shrink-0 font-mono text-fg-muted">
-            {{ t('profiles.downloadCount', { count: profile.downloadCount || 0 }) }}
-          </span>
         </div>
 
         <div
           :class="{ 'pointer-events-none': isSelectionMode }"
-          class="grid grid-cols-2 divide-x divide-line-subtle border-t border-line-subtle"
+          class="border-t border-line-subtle"
           data-testid="profile-card-switches"
         >
           <label
@@ -315,39 +251,18 @@ function handleCardContextMenu(event: MouseEvent): void {
               @update:model-value="(val) => emit('change', { ...profile, enabled: Boolean(val) })"
             />
           </label>
-          <label
-            class="flex min-w-0 cursor-pointer select-none items-center justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover/40"
-          >
-            <span class="truncate text-xs font-medium text-fg-muted">{{ t('profiles.publicAccess') }}</span>
-            <Switch
-              :aria-label="t('profiles.publicAccess')"
-              :model-value="isPublic"
-              class="shrink-0"
-              data-testid="profile-public-switch"
-              @update:model-value="(val) => emit('change', { ...profile, isPublic: Boolean(val) })"
-            />
-          </label>
         </div>
       </div>
 
       <div :class="{ 'pointer-events-none': isSelectionMode }" class="bezel-card-tray flex-wrap">
-        <div class="flex items-center gap-2 sm:gap-4">
+        <div class="flex items-center gap-2">
           <button
             class="h-7 inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-card-inner px-3 text-xs font-medium text-fg transition-colors hover:bg-hover"
-            @click="emit('open-copy')"
+            data-testid="profile-card-preview-btn"
+            @click="emit('preview')"
           >
-            <Copy class="h-3.5 w-3.5 shrink-0" />
-            {{ t('profiles.copySubscription') }}
-          </button>
-        </div>
-        <div class="flex items-center gap-1.5 transition-opacity duration-200">
-          <button
-            :title="t('actions.viewLogs')"
-            class="h-7 inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-card-inner px-2.5 text-xs font-medium text-fg-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg"
-            @click.stop="emit('view-logs')"
-          >
-            <FileText class="h-3.5 w-3.5 shrink-0" />
-            {{ t('actions.viewLog') }}
+            <Eye class="h-3.5 w-3.5 shrink-0" />
+            {{ t('actions.previewNodes') }}
           </button>
         </div>
       </div>

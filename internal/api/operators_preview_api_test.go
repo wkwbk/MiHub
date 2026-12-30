@@ -189,12 +189,19 @@ func TestOperatorsPreviewAPIAndPrecedenceInExporters(t *testing.T) {
 	// 2. Save operators to profile and verify exporter precedence in Clash / Sing-Box / Surge.
 	if code, res := doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profileID, map[string]any{
 		"name":          "OpProfile",
-		"linkId":        "op-profile",
 		"enabled":       true,
 		"subscriptions": []string{subID},
 		"operators":     draftOps,
 	}); code != http.StatusOK {
 		t.Fatalf("update profile failed: %d %+v", code, res)
+	}
+	if code, uRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "OpUser",
+		"kind":   "standard",
+		"token":  "op-profile",
+		"planId": profileID,
+	}); code != http.StatusCreated {
+		t.Fatalf("create user failed: %d %+v", code, uRes)
 	}
 
 	fetchSub := func(target string) string {

@@ -304,7 +304,15 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 		if rawApply, exists := body["applyTransform"]; exists && !toBoolFlag(rawApply) {
 			searchParams["__skipTransform"] = "1"
 		}
-		pipeline := rt.collectAndBuildSubscription(r.Context(), profile, settingsMain, searchParams, false)
+		pipeline := rt.subSvc.collectAndBuildForPlan(
+			r.Context(),
+			profile,
+			false,
+			settingsMain,
+			searchParams,
+			false,
+			subscriptionRequestIdentity{PreviewPlaceholderSelfHosted: true},
+		)
 		realIRs := make([]*core.NodeIR, 0, len(pipeline.NodeIRs))
 		for _, ir := range pipeline.NodeIRs {
 			if subscription.IsRealProxyNodeIR(ir) {
@@ -313,12 +321,13 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 		}
 		nodes := buildPreviewNodesListFromIRs(realIRs)
 		writeJSON(w, http.StatusOK, map[string]any{
-			"success":       true,
-			"nodes":         nodes,
-			"totalCount":    len(nodes),
-			"stats":         buildPreviewStats(nodes),
-			"userInfo":      pipeline.AggregatedUserInfo,
-			"subscriptions": buildPreviewSubBreakdown(pipeline.SourceResults),
+			"success":                      true,
+			"nodes":                        nodes,
+			"totalCount":                   len(nodes),
+			"stats":                        buildPreviewStats(nodes),
+			"userInfo":                     pipeline.AggregatedUserInfo,
+			"subscriptions":                buildPreviewSubBreakdown(pipeline.SourceResults),
+			"selfHostedPreviewPlaceholder": pipeline.UsedPreviewPlaceholder,
 		})
 		return
 	}

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/geoip"
@@ -18,7 +19,8 @@ import (
 )
 
 func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
-	database, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "analytics-e2e.db"))
+	dir := t.TempDir()
+	database, err := db.Open(context.Background(), filepath.Join(dir, "analytics-e2e.db"))
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
@@ -28,6 +30,12 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 	cacheRepo := repo.NewCacheRepo(database)
 	dataRepo := repo.NewDataRepo(database)
 	analyticsRepo := repo.NewAnalyticsRepo(database)
+
+	master, err := agent.NewMasterServerWithDB(database, "analytics-worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServerWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = master.Close() })
 
 	const desktopToken = "analytics-e2e-token"
 	authSvc := auth.NewService(auth.ServiceOptions{
@@ -41,6 +49,7 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		Settings:  settingsRepo,
 		Cache:     cacheRepo,
 		Data:      dataRepo,
+		Master:    master,
 		Analytics: analyticsRepo,
 	})
 
@@ -84,11 +93,21 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	if err := dataRepo.PutProfile(ctx, map[string]any{
 		"id":      "prof-an-1",
-		"linkId":  "anlink",
 		"name":    "AnalyticsProf",
 		"enabled": true,
 	}); err != nil {
 		t.Fatalf("PutProfile: %v", err)
+	}
+	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/members", map[string]any{
+		"id":     "usr-an-1",
+		"email":  "AnalyticsUser",
+		"kind":   "standard",
+		"enable": true,
+		"token":  "anlink",
+		"planId": "prof-an-1",
+	})
+	if code != http.StatusCreated && code != http.StatusOK {
+		t.Fatalf("create analytics user failed: %d", code)
 	}
 
 	// 1. Proxy client pull (allowed)
@@ -211,7 +230,7 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 		t.Fatalf("expected 1 blocked crawler event, got %+v", evBlkPage)
 	}
 
-	// Verify DELETE /api/sub-access?profileId=prof-an-1 clears data and resets downloadCount
+	// Verify DELETE /api/sub-access?profileId=prof-an-1 clears data, and userId scoping works too
 	code, _ = h.doAdminJSON(t, http.MethodDelete, "/api/sub-access?profileId=prof-an-1", nil)
 	if code != http.StatusOK {
 		t.Fatalf("DELETE /api/sub-access failed: %d", code)
@@ -224,11 +243,16 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 	if emptyOv["totalVisits"].(float64) != 0 {
 		t.Fatalf("expected 0 visits after clear, got %+v", emptyOv)
 	}
-	profAfter, found, err := dataRepo.GetProfileByID(ctx, "prof-an-1")
-	if err != nil || !found {
-		t.Fatalf("GetProfileByID after clear: found=%v err=%v", found, err)
+	code, _ = h.doAdminJSON(t, http.MethodDelete, "/api/sub-access?userId=usr-an-1", nil)
+	if code != http.StatusOK {
+		t.Fatalf("DELETE /api/sub-access?userId failed: %d", code)
 	}
-	if dc, ok := repo.ToInt64(profAfter["downloadCount"]); !ok || dc != 0 {
-		t.Fatalf("expected downloadCount=0 after DELETE /api/sub-access, got %v", profAfter["downloadCount"])
+	code, userEmptyRes := h.doAdminJSON(t, http.MethodGet, "/api/sub-access/summary?userId=usr-an-1&range=24h", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET user summary after clear failed: %d", code)
+	}
+	userEmptyOv := userEmptyRes["data"].(map[string]any)["overview"].(map[string]any)
+	if userEmptyOv["totalVisits"].(float64) != 0 {
+		t.Fatalf("expected 0 user visits after clear, got %+v", userEmptyOv)
 	}
 }

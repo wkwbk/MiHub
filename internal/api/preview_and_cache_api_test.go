@@ -158,21 +158,32 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 		t.Fatalf("expected direct url with customHeaders+exclude to yield 1 node, got %d %+v", code, snDirect)
 	}
 
-	// 3. Create public profile and test gentle cooldown cached response + public preview MISS -> HIT + invalidation
+	// 3. Create route plan + public user and test gentle cooldown cached response + public preview MISS -> HIT + invalidation
 	code, pRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
-		"name":             "Pub4",
-		"linkId":           "pub4",
-		"isPublic":         true,
-		"enabled":          true,
-		"subscriptions":    []string{subID},
-		"manualNodes":      []string{manualID},
-		"fetchMinInterval": 10,
-		"fetchLimitMode":   "cache",
+		"name":          "Pub4",
+		"enabled":       true,
+		"subscriptions": []string{subID},
+		"manualNodes":   []string{manualID},
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create pub4: %d %+v", code, pRes)
 	}
 	profUUID, _ := pRes["data"].(map[string]any)["id"].(string)
+
+	code, pubURes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":            "Pub4 Showcase",
+		"kind":             "public",
+		"enable":           true,
+		"token":            "pub4",
+		"fetchMinInterval": 10,
+		"fetchLimitMode":   "cache",
+		"planId":           profUUID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create public user pub4: %d %+v", code, pubURes)
+	}
+	pubUserUUID := pubURes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+
 	_, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 		"profileToken":     "sub4",
 		"enablePublicPage": true,
@@ -239,16 +250,18 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 		t.Fatalf("expected preview cache invalidated to MISS after settings mutation, got %q", pr3.Header.Get("X-MiHub-Cache"))
 	}
 
-	// Public preview must NOT accept internal UUID
-	prevReqUUID, _ := http.NewRequest(http.MethodPost, base+"/api/public/preview", strings.NewReader(`{"profileId":"`+profUUID+`"}`))
-	prevReqUUID.Header.Set("Content-Type", "application/json")
-	prUUID, err := http.DefaultClient.Do(prevReqUUID)
-	if err != nil {
-		t.Fatalf("preview uuid: %v", err)
-	}
-	_ = prUUID.Body.Close()
-	if prUUID.StatusCode != http.StatusNotFound {
-		t.Fatalf("expected 404 for public preview with internal UUID %q, got %d", profUUID, prUUID.StatusCode)
+	// Public preview must NOT accept internal plan UUID or internal user UUID
+	for _, internalID := range []string{profUUID, pubUserUUID} {
+		prevReqUUID, _ := http.NewRequest(http.MethodPost, base+"/api/public/preview", strings.NewReader(`{"profileId":"`+internalID+`"}`))
+		prevReqUUID.Header.Set("Content-Type", "application/json")
+		prUUID, err := http.DefaultClient.Do(prevReqUUID)
+		if err != nil {
+			t.Fatalf("preview uuid: %v", err)
+		}
+		_ = prUUID.Body.Close()
+		if prUUID.StatusCode != http.StatusNotFound {
+			t.Fatalf("expected 404 for public preview with internal UUID %q, got %d", internalID, prUUID.StatusCode)
+		}
 	}
 }
 

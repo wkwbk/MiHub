@@ -73,7 +73,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
   it('defines 5 canonical main nav items in order with Self-Hosted before External Nodes and Logs Center tucked under Dashboard', () => {
     expect(MAIN_NAV_DEFINITIONS.map((item) => item.name)).toEqual([
       '仪表盘',
-      '用户管理',
+      '订阅管理',
       '自建节点',
       '外部节点',
       '设置',
@@ -87,7 +87,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     ]);
   });
 
-  it('renders 用户 / 订阅组 tabs in order and defaults to users', async () => {
+  it('renders 用户 / 方案 tabs in order and defaults to users', async () => {
     const router = await createTestRouter('/panel/subscriptions');
     const wrapper = mount(SubscriptionHubView, {
       global: {
@@ -97,7 +97,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     await flushPromises();
 
     const tabs = wrapper.findAll('[data-testid^="subscription-hub-tab-"]');
-    expect(tabs.map((tab) => tab.text().trim())).toEqual(['用户', '订阅组']);
+    expect(tabs.map((tab) => tab.text().trim())).toEqual(['用户', '方案']);
     expect(wrapper.get('[data-testid="subscription-hub-tab-users"]').attributes('data-state')).toBe('active');
     expect(wrapper.find('[data-testid="stub-members"]').exists()).toBe(true);
 

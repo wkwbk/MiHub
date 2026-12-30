@@ -69,23 +69,23 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 	}
 	profData := profRes["data"].(map[string]any)
 	profileID := profData["id"].(string)
-	linkID := profData["linkId"].(string)
 
 	expMs := time.Now().Add(48 * time.Hour).Truncate(time.Second).UnixMilli()
 	totalBytes := int64(10 * 1024 * 1024 * 1024)
-	code, addMemRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profileID+"/members", map[string]any{
+	code, addMemRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
 		"email":      "vip-alice@example.com",
 		"totalGB":    totalBytes,
 		"expiryTime": expMs,
+		"planId":     profileID,
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("add profile member failed: %d %+v", code, addMemRes)
+		t.Fatalf("add member failed: %d %+v", code, addMemRes)
 	}
 	memData := addMemRes["data"].(map[string]any)
-	memberID := memData["memberId"].(string)
-	memberToken := memData["primaryShare"].(map[string]any)["token"].(string)
+	memberID := memData["member"].(map[string]any)["id"].(string)
+	memberToken := memData["subscription"].(map[string]any)["token"].(string)
 
-	// Verify /api/data reports memberCount=1 and selfHostedNodeCount=1
+	// Verify /api/data reports userCount=1 and selfHostedNodeCount=1
 	code, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/data failed: %d", code)
@@ -97,35 +97,31 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 			enrichedProf = p
 		}
 	}
-	if enrichedProf == nil || enrichedProf["memberCount"] != float64(1) || enrichedProf["selfHostedNodeCount"] != float64(1) {
-		t.Fatalf("expected memberCount=1 & selfHostedNodeCount=1 in /api/data, got %+v", enrichedProf)
+	if enrichedProf == nil || enrichedProf["userCount"] != float64(1) || enrichedProf["selfHostedNodeCount"] != float64(1) {
+		t.Fatalf("expected userCount=1 & selfHostedNodeCount=1 in /api/data, got %+v", enrichedProf)
 	}
 
-	// 5. Verify temporary share & bare profile link skip auth-requiring self-hosted nodes (no hidden default identity),
+	// 5. Verify public user skips auth-requiring self-hosted nodes (no hidden default identity),
 	// while bound member credential rotation pushes new UUID to online Worker and invalidates member caches!
-	code, tempShareRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profileID+"/shares", map[string]any{
-		"remark":       "temp-anon-share",
-		"graceSeconds": 120,
-		"expireMode":   "never",
+	code, pubUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "public-anon-showcase",
+		"kind":   "public",
+		"planId": profileID,
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create temporary share failed: %d %+v", code, tempShareRes)
+		t.Fatalf("create public user failed: %d %+v", code, pubUserRes)
 	}
-	tempToken := tempShareRes["data"].(map[string]any)["token"].(string)
+	pubToken := pubUserRes["data"].(map[string]any)["subscription"].(map[string]any)["token"].(string)
 
 	memberBefore, ok := inst.Master().GetUserSnapshot(memberID)
 	if !ok || memberBefore.UUID == "" {
 		t.Fatalf("expected member snapshot")
 	}
 
-	// Bare link & temporary share must skip auth-requiring self-hosted inbound cleanly.
-	bareResp, bareBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+linkID+"?target=nodes", "198.51.100.40", "v2rayN/7.0", "", nil)
-	if bareResp.StatusCode != http.StatusOK || strings.Contains(bareBody, "jp.example.com:24443") {
-		t.Fatalf("expected bare link to skip auth self-hosted node, got status=%d body:\n%s", bareResp.StatusCode, bareBody)
-	}
-	tempResp, tempBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+tempToken+"?target=nodes", "198.51.100.41", "v2rayN/7.0", "", nil)
-	if tempResp.StatusCode != http.StatusOK || strings.Contains(tempBody, "jp.example.com:24443") {
-		t.Fatalf("expected temporary share to skip auth self-hosted node, got status=%d body:\n%s", tempResp.StatusCode, tempBody)
+	// Public user subscription must skip auth-requiring self-hosted inbound cleanly.
+	pubResp, pubBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+pubToken+"?target=nodes", "198.51.100.41", "v2rayN/7.0", "", nil)
+	if pubResp.StatusCode != http.StatusOK || strings.Contains(pubBody, "jp.example.com:24443") {
+		t.Fatalf("expected public user to skip auth self-hosted node, got status=%d body:\n%s", pubResp.StatusCode, pubBody)
 	}
 
 	// Populate member subscription cache before rotating UUID.
@@ -183,7 +179,7 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 		t.Fatalf("expected Subscription-Userinfo with live usage + total + expire sec, got %q", userInfo)
 	}
 
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profileID+"/members/"+memberID, map[string]any{"enable": false})
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+memberID, map[string]any{"enable": false})
 	if code != http.StatusOK {
 		t.Fatalf("disable member failed: %d", code)
 	}

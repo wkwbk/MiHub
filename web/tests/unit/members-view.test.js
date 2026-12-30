@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { buildPanelRoutes } from '@/router/index.js';
 import { useDataStore } from '@/stores/useDataStore.js';
+import { closeContextMenu, useContextMenuState } from '@/composables/useContextMenu.js';
 import MembersView from '@/views/MembersView.vue';
 import { mountWithPlugins } from '../helpers/mount.js';
 import { DIALOG_STUBS, TeleportStub } from '../helpers/stubs.js';
@@ -58,6 +59,7 @@ describe('MembersView', () => {
   });
 
   afterEach(() => {
+    closeContextMenu();
     vi.clearAllMocks();
   });
 
@@ -72,19 +74,33 @@ describe('MembersView', () => {
     await flushPromises();
 
     const emptyHeader = emptyWrapper.get('[data-testid="members-header-card"]');
-    expect(emptyHeader.text()).toContain('用户管理');
+    expect(emptyHeader.text()).toContain('用户');
     expect(emptyHeader.find('input[placeholder*="搜索用户标识"]').exists()).toBe(true);
     expect(emptyWrapper.find('[data-testid="members-empty-create-member-btn"]').exists()).toBe(true);
-    expect(emptyWrapper.text()).toContain('去创建订阅组');
+    expect(emptyWrapper.text()).toContain('去创建方案');
 
     await emptyWrapper.get('[data-testid="members-view-create-btn"]').trigger('click');
     await flushPromises();
+    expect(emptyWrapper.get('[data-testid="member-dialog-note-input"]').element.tagName).toBe('TEXTAREA');
     await emptyWrapper.get('[data-testid="member-dialog-email-input"]').setValue('alice@example.com');
+    await emptyWrapper.get('[data-testid="member-dialog-tab-policies"]').trigger('click');
+    await flushPromises();
+    await emptyWrapper.get('[data-testid="member-dialog-advanced-toggle"]').trigger('click');
+    await flushPromises();
+    await emptyWrapper.get('[data-testid="member-dialog-client-allow-clash"]').trigger('click');
     await emptyWrapper.get('[data-testid="member-dialog-submit-btn"]').trigger('click');
     await flushPromises();
     expect(apiPostMock).toHaveBeenCalledWith(
       '/api/members',
-      expect.objectContaining({ email: 'alice@example.com', profileIds: [] }),
+      expect.objectContaining({
+        email: 'alice@example.com',
+        planId: '',
+        notifyOnAccess: true,
+        fetchMinInterval: null,
+        fetchLimitMode: 'cache',
+        portalMode: 'inherit',
+        allowedClients: ['clash'],
+      }),
     );
     emptyWrapper.unmount();
 
@@ -93,24 +109,56 @@ describe('MembersView', () => {
       data: [
         {
           member: {
-            id: 'usr-alice',
-            email: 'alice@example.com',
+            id: 'usr-bob',
+            email: 'bob@example.com',
+            kind: 'standard',
             enable: true,
             up: 0,
             down: 0,
             totalGB: 0,
             expiryTime: 0,
           },
-          profiles: [{ profileId: 'prof-1', profileName: '主力订阅', shareToken: 'sh_alice_1', shareEnabled: true }],
+          subscription: { token: 'bob_tok_1', planId: '', status: 'active' },
+          plan: null,
+        },
+        {
+          member: {
+            id: 'usr-alice',
+            email: 'alice@example.com',
+            kind: 'temporary',
+            enable: true,
+            up: 0,
+            down: 0,
+            totalGB: 0,
+            expiryTime: 0,
+          },
+          subscription: {
+            token: 'sub_alice_1',
+            planId: 'prof-1',
+            burnAfterRead: true,
+            usedCount: 0,
+            maxUses: 1,
+            status: 'active',
+          },
+          plan: { planId: 'prof-1', planName: '主力方案', enabled: true },
         },
       ],
     });
     const { wrapper: withMembers, pinia: pinia2 } = mountWithPlugins(MembersView, { router, queryClient: true });
-    useDataStore(pinia2).overwriteProfiles([{ id: 'prof-1', name: '主力订阅', linkId: 'main', enabled: true }]);
+    useDataStore(pinia2).overwriteProfiles([{ id: 'prof-1', name: '主力方案', enabled: true }]);
     await flushPromises();
 
+    expect(withMembers.findAll('[data-testid="global-member-card"]')).toHaveLength(2);
+    expect(withMembers.find('[data-testid="member-simulate-btn"]').exists()).toBe(false);
+    expect(withMembers.find('[data-testid="member-view-logs-btn"]').exists()).toBe(false);
+    expect(withMembers.find('[data-testid="member-traffic-history-btn"]').exists()).toBe(true);
     expect(withMembers.find('[data-testid="member-copy-primary-link"]').exists()).toBe(true);
     expect(withMembers.find('[data-testid="member-qr-primary-link"]').exists()).toBe(true);
+    expect(withMembers.find('[data-testid="member-copy-profile-link"]').exists()).toBe(false);
+    await withMembers.get('[data-testid="members-kind-filter-temporary"]').trigger('click');
+    await flushPromises();
+    expect(withMembers.findAll('[data-testid="global-member-card"]')).toHaveLength(1);
+    expect(withMembers.text()).toContain('alice@example.com');
     withMembers.unmount();
   });
 
@@ -129,7 +177,7 @@ describe('MembersView', () => {
             totalGB: 0,
             expiryTime: 0,
           },
-          profiles: [],
+          plan: null,
         },
       ],
     });
@@ -155,5 +203,86 @@ describe('MembersView', () => {
     await flushPromises();
     expect(apiGetMock).toHaveBeenCalledTimes(1);
     second.wrapper.unmount();
+  });
+
+  it('opens a right-click context menu on user cards and adapts actions by user kind', async () => {
+    const router = await createMembersRouter();
+    apiGetMock.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          member: {
+            id: 'usr-std',
+            email: 'std@example.com',
+            kind: 'standard',
+            enable: true,
+            up: 0,
+            down: 0,
+            totalGB: 0,
+            expiryTime: 0,
+          },
+          subscription: { token: '11111111-1111-4111-8111-111111111111', planId: '', status: 'active' },
+          plan: null,
+        },
+        {
+          member: {
+            id: 'usr-pub',
+            email: 'pub-showcase',
+            kind: 'public',
+            enable: true,
+            up: 0,
+            down: 0,
+            totalGB: 0,
+            expiryTime: 0,
+          },
+          subscription: { token: '22222222-2222-4222-8222-222222222222', planId: '', status: 'active' },
+          plan: null,
+        },
+      ],
+    });
+
+    const { wrapper } = mountWithPlugins(MembersView, {
+      router,
+      queryClient: true,
+      stubs: { ...DIALOG_STUBS, Teleport: TeleportStub },
+    });
+    await flushPromises();
+
+    const cards = wrapper.findAll('[data-testid="global-member-card"]');
+    expect(cards).toHaveLength(2);
+
+    const state = useContextMenuState();
+    await cards[0].trigger('contextmenu', { clientX: 120, clientY: 160 });
+    expect(state.open).toBe(true);
+    const stdLabels = state.items.filter((i) => i.type !== 'separator').map((i) => i.label);
+    expect(stdLabels).toEqual([
+      '复制订阅',
+      '订阅二维码',
+      '令牌与安全',
+      '模拟客户端拉取',
+      '查看日志',
+      '流量明细',
+      '编辑用户',
+      '重置流量',
+      '踢下线',
+      '删除用户',
+    ]);
+    expect(state.items[state.items.length - 1].destructive).toBe(true);
+
+    closeContextMenu();
+    await cards[1].trigger('contextmenu', { clientX: 140, clientY: 180 });
+    expect(state.open).toBe(true);
+    const pubLabels = state.items.filter((i) => i.type !== 'separator').map((i) => i.label);
+    expect(pubLabels).toEqual([
+      '复制订阅',
+      '订阅二维码',
+      '令牌与安全',
+      '模拟客户端拉取',
+      '查看日志',
+      '编辑用户',
+      '删除用户',
+    ]);
+
+    wrapper.unmount();
   });
 });

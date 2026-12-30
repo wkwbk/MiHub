@@ -14,7 +14,6 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/netutil"
-	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 func registerLiveTestWorker(t *testing.T, base, wkID, name, region, publicHost string) func() {
@@ -85,7 +84,7 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 	}))
 	defer airportServer.Close()
 
-	inst, dataRepo := startTestMasterWithRepo(t)
+	inst, _ := startTestMasterWithRepo(t)
 	base := inst.BaseURL()
 
 	// Allow private fetch to local mock airport.
@@ -169,40 +168,31 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 	}
 	profData := profRes["data"].(map[string]any)
 	profID := profData["id"].(string)
-	profLinkID := profData["linkId"].(string)
 
-	// Create distribution member usr-vip with explicit TotalGB & ExpiryTime.
+	// Create distribution member usr-vip with explicit TotalGB & ExpiryTime bound to profID (graceSeconds=120).
 	memberExpMs := time.Now().Add(72 * time.Hour).Truncate(time.Second).UnixMilli()
 	memberTotalBytes := int64(5 * 1024 * 1024 * 1024)
 	memberUUID := "cccccccc-cccc-cccc-cccc-cccccccccccc"
 	code, memRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":      "member-vip@example.com",
-		"uuid":       memberUUID,
-		"enable":     true,
-		"totalGB":    memberTotalBytes,
-		"expiryTime": memberExpMs,
+		"email":        "member-vip@example.com",
+		"uuid":         memberUUID,
+		"enable":       true,
+		"totalGB":      memberTotalBytes,
+		"expiryTime":   memberExpMs,
+		"token":        "sh_member_vip_tok",
+		"displayName":  "VIP Member",
+		"graceSeconds": 120,
+		"planId":       profID,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create member user failed: %d %+v", code, memRes)
 	}
-	memberID := memRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	memData := memRes["data"].(map[string]any)
+	memberID := memData["member"].(map[string]any)["id"].(string)
+	memberToken := memData["subscription"].(map[string]any)["token"].(string)
 
-	// Attach member share with graceSeconds=120.
-	memberShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
-		ProfileID:    profID,
-		Token:        "sh_member_vip_tok",
-		ShareKind:    repo.ShareKindMember,
-		MemberID:     memberID,
-		Remark:       "VIP Member",
-		Enabled:      true,
-		GraceSeconds: 120,
-	})
-	if err != nil {
-		t.Fatalf("CreateProfileShare member: %v", err)
-	}
-
-	// 1. Bare link pull (profile linkId) & temporary share & global myToken:
-	// NEVER inject hidden default credentials; skip auth-requiring self-hosted VLESS while preserving airport + manual (and clientless WG if present),
+	// 1. Public user pull (strictly anonymous):
+	// NEVER inject credentials; skip auth-requiring self-hosted VLESS while preserving airport + manual (and clientless WG if present),
 	// and aggregate external airport UserInfo!
 	code, wgIbRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/inbounds", map[string]any{
 		"workerId": "wk-jp-live", "core": "xray", "protocol": "wireguard",
@@ -212,81 +202,71 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 		t.Fatalf("create WG inbound failed: %d %+v", code, wgIbRes)
 	}
 
-	bareResp, bareBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+profLinkID+"?target=nodes", "198.51.100.10", "v2rayN/7.0", "", nil)
-	if bareResp.StatusCode != http.StatusOK {
-		t.Fatalf("bare profile sub expected 200, got %d", bareResp.StatusCode)
+	code, pubUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":           "Public HybridShowcase",
+		"kind":            "public",
+		"enable":          true,
+		"token":           "sh_public_tok",
+		"hideTrafficInfo": false,
+		"planId":          profID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create public user failed: %d %+v", code, pubUserRes)
 	}
-	if !strings.Contains(bareBody, "airport.example.com:443") ||
-		!strings.Contains(bareBody, "sg-manual.example.com:443") ||
-		!strings.Contains(bareBody, "jp-live.example.com:51820") ||
-		!strings.Contains(bareBody, "wireguard://") {
-		t.Fatalf("bare sub missing airport/manual/wireguard nodes:\n%s", bareBody)
+	pubResp, pubBody := doShareHTTP(t, http.MethodGet, base+"/sub/sh_public_tok?target=nodes", "198.51.100.10", "v2rayN/7.0", "", nil)
+	if pubResp.StatusCode != http.StatusOK {
+		t.Fatalf("public user sub expected 200, got %d", pubResp.StatusCode)
 	}
-	if strings.Contains(bareBody, "jp-live.example.com:24443") || strings.Contains(bareBody, memberUUID) {
-		t.Fatalf("bare sub MUST skip auth-requiring self-hosted VLESS node:\n%s", bareBody)
+	if !strings.Contains(pubBody, "airport.example.com:443") ||
+		!strings.Contains(pubBody, "sg-manual.example.com:443") ||
+		!strings.Contains(pubBody, "jp-live.example.com:51820") ||
+		!strings.Contains(pubBody, "wireguard://") {
+		t.Fatalf("public user sub missing airport/manual/wireguard nodes:\n%s", pubBody)
 	}
-	if strings.Contains(bareBody, "jp-offline.example.com") {
-		t.Fatalf("bare sub should skip offline worker:\n%s", bareBody)
+	if strings.Contains(pubBody, "jp-live.example.com:24443") || strings.Contains(pubBody, memberUUID) {
+		t.Fatalf("public user sub MUST skip auth-requiring self-hosted VLESS node:\n%s", pubBody)
 	}
-	if !strings.Contains(bareResp.Header.Get("Subscription-Userinfo"), "total=999999999999") {
-		t.Fatalf("bare sub should aggregate airport UserInfo, got %q", bareResp.Header.Get("Subscription-Userinfo"))
+	if strings.Contains(pubBody, "jp-offline.example.com") {
+		t.Fatalf("public user sub should skip offline worker:\n%s", pubBody)
+	}
+	if !strings.Contains(pubResp.Header.Get("Subscription-Userinfo"), "total=999999999999") {
+		t.Fatalf("public user sub should aggregate airport UserInfo, got %q", pubResp.Header.Get("Subscription-Userinfo"))
 	}
 
-	// Temporary share (no MemberID) behaves identically for self-hosted auth-skipping.
-	tempShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
-		ProfileID: profID,
-		Token:     "sh_temp_anon_tok",
-		ShareKind: repo.ShareKindTemporary,
-		Remark:    "Temp Anon",
-		Enabled:   true,
+	// Temporary user (promoted first-class user) gets its own self-hosted VLESS credential + airport + manual.
+	tempUUID := "f0f0f0f0-1111-2222-3333-444444444444"
+	code, tempUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "TempUser",
+		"kind":   "temporary",
+		"uuid":   tempUUID,
+		"enable": true,
+		"token":  "sh_temp_tok",
+		"planId": profID,
 	})
-	if err != nil {
-		t.Fatalf("CreateProfileShare temp: %v", err)
+	if code != http.StatusCreated {
+		t.Fatalf("create temporary user failed: %d %+v", code, tempUserRes)
 	}
-	tempResp, tempBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+tempShare.Token+"?target=nodes", "198.51.100.11", "v2rayN/7.0", "", nil)
+	tempResp, tempBody := doShareHTTP(t, http.MethodGet, base+"/sub/sh_temp_tok?target=nodes", "198.51.100.11", "v2rayN/7.0", "", nil)
 	if tempResp.StatusCode != http.StatusOK ||
 		!strings.Contains(tempBody, "airport.example.com:443") ||
 		!strings.Contains(tempBody, "jp-live.example.com:51820") ||
-		strings.Contains(tempBody, "jp-live.example.com:24443") {
-		t.Fatalf("temp share unexpected output:\n%s", tempBody)
-	}
-
-	// Global myToken link only outputs airports + manual nodes, never any user's self-hosted creds.
-	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/settings", map[string]any{"myToken": "myglobal99"})
-	if code != http.StatusOK {
-		t.Fatalf("set mytoken failed: %d", code)
-	}
-	globalResp, globalBody := doShareHTTP(t, http.MethodGet, base+"/sub/myglobal99?target=nodes", "198.51.100.12", "v2rayN/7.0", "", nil)
-	if globalResp.StatusCode != http.StatusOK ||
-		!strings.Contains(globalBody, "airport.example.com:443") ||
-		!strings.Contains(globalBody, "sg-manual.example.com:443") ||
-		strings.Contains(globalBody, "jp-live.example.com:24443") ||
-		strings.Contains(globalBody, memberUUID) {
-		t.Fatalf("global myToken link unexpected output:\n%s", globalBody)
+		!strings.Contains(tempBody, tempUUID+"@jp-live.example.com:24443") {
+		t.Fatalf("temporary user unexpected output:\n%s", tempBody)
 	}
 
 	// 1b. Unlimited & non-expiring bound user (totalGB=0, expiryTime=0):
 	// gets auth self-hosted UUID node + aggregates external airport UserInfo on hybrid profile,
-	// and outputs own upload/download on a pure self-hosted profile.
+	// and outputs own upload/download on a pure self-hosted profile (?plan=<pureProfID>).
 	unlimitedUUID := "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
 	code, unlimRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
 		"email": "unlimited-user@example.com", "uuid": unlimitedUUID, "enable": true, "totalGB": 0, "expiryTime": 0,
+		"token": "sh_unlimited_tok", "planId": profID,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create unlimited user failed: %d %+v", code, unlimRes)
 	}
 	unlimitedID := unlimRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
-	unlimitedShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
-		ProfileID: profID,
-		Token:     "sh_unlimited_tok",
-		ShareKind: repo.ShareKindMember,
-		MemberID:  unlimitedID,
-		Enabled:   true,
-	})
-	if err != nil {
-		t.Fatalf("CreateProfileShare unlimited: %v", err)
-	}
-	unlimResp, unlimBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+unlimitedShare.Token+"?target=nodes", "198.51.100.13", "v2rayN/7.0", "", nil)
+	unlimResp, unlimBody := doShareHTTP(t, http.MethodGet, base+"/sub/sh_unlimited_tok?target=nodes", "198.51.100.13", "v2rayN/7.0", "", nil)
 	if unlimResp.StatusCode != http.StatusOK || !strings.Contains(unlimBody, unlimitedUUID+"@jp-live.example.com:24443") {
 		t.Fatalf("unlimited user missing auth self-hosted node:\n%s", unlimBody)
 	}
@@ -294,7 +274,7 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 		t.Fatalf("unlimited user on hybrid profile should aggregate airport UserInfo, got %q", unlimResp.Header.Get("Subscription-Userinfo"))
 	}
 
-	// Pure self-hosted profile with same unlimited user emits own upload/download when no airport UserInfo exists.
+	// Pure self-hosted profile bound to same unlimited user emits own upload/download.
 	code, pureProfRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name": "Pure SelfHosted Unlimited", "enabled": true,
 		"selfHostedSource": map[string]any{"enabled": true, "mode": "all", "skipOfflineWorkers": true},
@@ -303,13 +283,13 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 		t.Fatalf("create pure profile failed: %d %+v", code, pureProfRes)
 	}
 	pureProfID := pureProfRes["data"].(map[string]any)["id"].(string)
-	pureShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
-		ProfileID: pureProfID, Token: "sh_pure_unlim", ShareKind: repo.ShareKindMember, MemberID: unlimitedID, Enabled: true,
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+unlimitedID, map[string]any{
+		"planId": pureProfID,
 	})
-	if err != nil {
-		t.Fatalf("CreateProfileShare pure: %v", err)
+	if code != http.StatusOK {
+		t.Fatalf("bind pureProfID failed: %d", code)
 	}
-	pureResp, pureBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+pureShare.Token+"?target=nodes", "198.51.100.14", "v2rayN/7.0", "", nil)
+	pureResp, pureBody := doShareHTTP(t, http.MethodGet, base+"/sub/sh_unlimited_tok?target=nodes", "198.51.100.14", "v2rayN/7.0", "", nil)
 	if pureResp.StatusCode != http.StatusOK || !strings.Contains(pureBody, unlimitedUUID+"@jp-live.example.com:24443") {
 		t.Fatalf("unlimited user pure profile missing self-hosted node:\n%s", pureBody)
 	}
@@ -319,7 +299,7 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 	}
 
 	// 2. Member pull #1: uses member UUID + airport + manual; UserInfo strictly isolated to member (NO airport total/expire).
-	memResp1, memBody1 := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberShare.Token+"?target=nodes", "198.51.100.20", "v2rayN/7.0", "", nil)
+	memResp1, memBody1 := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.20", "v2rayN/7.0", "", nil)
 	if memResp1.StatusCode != http.StatusOK {
 		t.Fatalf("member sub #1 expected 200, got %d", memResp1.StatusCode)
 	}
@@ -337,7 +317,7 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 	}
 
 	// 3. Member pull #2 within graceSeconds=120 while active -> hits share_grace cache.
-	memResp2, _ := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberShare.Token+"?target=nodes", "198.51.100.20", "v2rayN/7.0", "", nil)
+	memResp2, _ := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.20", "v2rayN/7.0", "", nil)
 	if memResp2.Header.Get("X-MiHub-Share-Grace") != "HIT" {
 		t.Fatalf("expected active member pull #2 to hit share_grace cache, got header=%q", memResp2.Header.Get("X-MiHub-Share-Grace"))
 	}
@@ -347,7 +327,7 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 	if code != http.StatusOK {
 		t.Fatalf("disable member failed: %d", code)
 	}
-	memResp3, memBody3 := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberShare.Token+"?target=nodes", "198.51.100.20", "v2rayN/7.0", "", nil)
+	memResp3, memBody3 := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.20", "v2rayN/7.0", "", nil)
 	if memResp3.Header.Get("X-MiHub-Share-Grace") == "HIT" {
 		t.Fatalf("disabled member MUST bypass share_grace cache!")
 	}
@@ -366,7 +346,7 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 	if code != http.StatusOK {
 		t.Fatalf("re-enable member failed: %d", code)
 	}
-	portalResp, portalHTML := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberShare.Token, "198.51.100.21", "Mozilla/5.0", "", map[string]string{
+	portalResp, portalHTML := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken, "198.51.100.21", "Mozilla/5.0", "", map[string]string{
 		"Accept": "text/html",
 	})
 	if portalResp.StatusCode != http.StatusOK || !strings.Contains(portalHTML, "__MIHUB_PORTAL_DATA__") {
@@ -378,7 +358,7 @@ func TestDualModeSubscriptionUserInfoIsolationAndGraceCacheBypass(t *testing.T) 
 }
 
 func TestSubProfileIdentityInheritanceAndPreviewSimulateAPIs(t *testing.T) {
-	inst, dataRepo := startTestMasterWithRepo(t)
+	inst, _ := startTestMasterWithRepo(t)
 	base := inst.BaseURL()
 
 	closeWK := registerLiveTestWorker(t, base, "wk-sg-child", "SG-Child", "SG", "sg-child.example.com")
@@ -420,21 +400,17 @@ func TestSubProfileIdentityInheritanceAndPreviewSimulateAPIs(t *testing.T) {
 	memberUUID := "dddddddd-dddd-dddd-dddd-dddddddddddd"
 	code, memRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
 		"email": "nested-member@example.com", "uuid": memberUUID, "enable": true,
+		"token": "sh_parent_nested", "planId": parentID,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create member failed: %d %+v", code, memRes)
 	}
-	memberID := memRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
-
-	parentShare, err := dataRepo.CreateProfileShare(context.Background(), repo.ProfileShare{
-		ProfileID: parentID, Token: "sh_parent_nested", ShareKind: repo.ShareKindMember, MemberID: memberID, Enabled: true,
-	})
-	if err != nil {
-		t.Fatalf("CreateProfileShare parent: %v", err)
-	}
+	memData := memRes["data"].(map[string]any)
+	memberID := memData["member"].(map[string]any)["id"].(string)
+	parentToken := memData["subscription"].(map[string]any)["token"].(string)
 
 	// 1. Nested subProfile MUST inherit parent member's UUID.
-	resp, body := doShareHTTP(t, http.MethodGet, base+"/sub/"+parentShare.Token+"?target=nodes", "198.51.100.30", "v2rayN/7.0", "", nil)
+	resp, body := doShareHTTP(t, http.MethodGet, base+"/sub/"+parentToken+"?target=nodes", "198.51.100.30", "v2rayN/7.0", "", nil)
 	if resp.StatusCode != http.StatusOK || !strings.Contains(body, memberUUID+"@sg-child.example.com:25443") {
 		t.Fatalf("expected nested subProfile to inherit member UUID %s, got status=%d body:\n%s", memberUUID, resp.StatusCode, body)
 	}
@@ -454,32 +430,32 @@ func TestSubProfileIdentityInheritanceAndPreviewSimulateAPIs(t *testing.T) {
 		t.Fatalf("unexpected preview summary: %+v", summary)
 	}
 
-	// 3. POST /api/tools/subscription-simulate with explicit memberId vs anonymous bare link (no memberId).
+	// 3. POST /api/tools/subscription-simulate with explicit userId vs anonymous bare link (no userId).
 	code, simMemRes := doAdminJSON(t, base, http.MethodPost, "/api/tools/subscription-simulate", map[string]any{
-		"profileId": parentID,
-		"memberId":  memberID,
-		"target":    "nodes",
+		"planId": parentID,
+		"userId": memberID,
+		"target": "nodes",
 	})
 	if code != http.StatusOK {
-		t.Fatalf("simulate with memberId failed: %d %+v", code, simMemRes)
+		t.Fatalf("simulate with userId failed: %d %+v", code, simMemRes)
 	}
 	if !strings.Contains(simMemRes["preview"].(string), memberUUID) {
-		t.Fatalf("simulate with memberId should contain member UUID, got %+v", simMemRes["preview"])
+		t.Fatalf("simulate with userId should contain member UUID, got %+v", simMemRes["preview"])
 	}
 	resolvedID := simMemRes["resolvedIdentity"].(map[string]any)
-	if resolvedID["memberId"] != memberID || resolvedID["isMemberShare"] != true || resolvedID["anonymous"] != false {
+	if resolvedID["userId"] != memberID || resolvedID["anonymous"] != false {
 		t.Fatalf("unexpected resolvedIdentity: %+v", resolvedID)
 	}
 
 	code, simAnonRes := doAdminJSON(t, base, http.MethodPost, "/api/tools/subscription-simulate", map[string]any{
-		"profileId": parentID,
-		"target":    "nodes",
+		"planId": parentID,
+		"target": "nodes",
 	})
 	if code != http.StatusOK {
 		t.Fatalf("simulate anonymous bare link failed: %d %+v", code, simAnonRes)
 	}
 	if strings.Contains(simAnonRes["preview"].(string), memberUUID) || strings.Contains(simAnonRes["preview"].(string), "sg-child.example.com:25443") {
-		t.Fatalf("simulate without memberId must skip auth self-hosted nodes, got %+v", simAnonRes["preview"])
+		t.Fatalf("simulate without userId must skip auth self-hosted nodes, got %+v", simAnonRes["preview"])
 	}
 	anonIdentity := simAnonRes["resolvedIdentity"].(map[string]any)
 	if anonIdentity["anonymous"] != true || simAnonRes["skippedAuthSelfHostedCount"] != float64(1) || simAnonRes["selfHostedSkippedReason"] != "no_user_selected" {

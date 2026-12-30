@@ -9,14 +9,14 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
 type subscriptionSimulateRequest struct {
-	ProfileID       string            `json:"profileId,omitempty"`
-	ShareID         string            `json:"shareId,omitempty"`
-	MemberID        string            `json:"memberId,omitempty"`
+	UserID          string            `json:"userId,omitempty"`
+	PlanID          string            `json:"planId,omitempty"`
 	UserAgent       string            `json:"userAgent,omitempty"`
 	Target          string            `json:"target,omitempty"`
 	Accept          string            `json:"accept,omitempty"`
@@ -52,55 +52,6 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		settingsMain = map[string]any{}
 	}
 
-	var share *repo.ProfileShare
-	if sid := strings.TrimSpace(req.ShareID); sid != "" {
-		sh, ok, sErr := rt.data.GetProfileShareByID(r.Context(), sid)
-		if sErr != nil {
-			writeError(w, http.StatusInternalServerError, "failed to load share")
-			return
-		}
-		if !ok || sh == nil {
-			sh, ok, sErr = rt.data.GetProfileShareByToken(r.Context(), sid)
-			if sErr != nil {
-				writeError(w, http.StatusInternalServerError, "failed to load share")
-				return
-			}
-		}
-		if !ok || sh == nil {
-			writeError(w, http.StatusNotFound, "share not found")
-			return
-		}
-		share = sh
-	}
-
-	var profile map[string]any
-	if pid := strings.TrimSpace(req.ProfileID); pid != "" {
-		p, ok, pErr := rt.data.GetProfileByID(r.Context(), pid)
-		if pErr != nil {
-			writeError(w, http.StatusInternalServerError, "failed to load profile")
-			return
-		}
-		if !ok || p == nil {
-			p, ok, pErr = rt.data.GetProfileByLinkID(r.Context(), pid)
-			if pErr != nil {
-				writeError(w, http.StatusInternalServerError, "failed to load profile")
-				return
-			}
-		}
-		if !ok || p == nil {
-			writeError(w, http.StatusNotFound, "profile not found")
-			return
-		}
-		profile = p
-	} else if share != nil {
-		p, ok, pErr := rt.data.GetProfileByID(r.Context(), share.ProfileID)
-		if pErr != nil || !ok || p == nil {
-			writeError(w, http.StatusNotFound, "parent profile not found")
-			return
-		}
-		profile = p
-	}
-
 	searchParams := make(map[string]string, len(req.QueryParams)+1)
 	for k, v := range req.QueryParams {
 		cleanKey := strings.TrimSpace(k)
@@ -112,11 +63,62 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		searchParams["target"] = explicitTarget
 	}
 
+	var (
+		user        *protocol.UserSpec
+		sub         *repo.UserSubscription
+		primaryPlan map[string]any
+	)
+
+	uid := strings.TrimSpace(req.UserID)
+	planIDReq := strings.TrimSpace(req.PlanID)
+
+	if uid != "" {
+		loadedSub, ok, sErr := rt.data.GetUserSubscriptionByUserID(r.Context(), uid)
+		if sErr != nil {
+			writeError(w, http.StatusInternalServerError, "failed to load user subscription")
+			return
+		}
+		if !ok || loadedSub == nil {
+			loadedSub, ok, sErr = rt.data.GetUserSubscriptionByToken(r.Context(), uid)
+			if sErr != nil {
+				writeError(w, http.StatusInternalServerError, "failed to load user subscription")
+				return
+			}
+		}
+		if !ok || loadedSub == nil {
+			writeError(w, http.StatusNotFound, "user subscription not found")
+			return
+		}
+		sub = loadedSub
+		if rt.master != nil {
+			if snap, uFound := rt.master.GetUserSnapshot(sub.UserID); uFound {
+				userCopy := snap
+				user = &userCopy
+			}
+		}
+		if pid := strings.TrimSpace(sub.PlanID); pid != "" {
+			if p, pFound, _ := rt.data.GetProfileByID(r.Context(), pid); pFound && p != nil && recordEnabledDefaultTrue(p) {
+				primaryPlan = p
+			}
+		}
+	} else if planIDReq != "" {
+		p, ok, pErr := rt.data.GetProfileByID(r.Context(), planIDReq)
+		if pErr != nil {
+			writeError(w, http.StatusInternalServerError, "failed to load plan")
+			return
+		}
+		if !ok || p == nil {
+			writeError(w, http.StatusNotFound, "plan not found")
+			return
+		}
+		primaryPlan = p
+	}
+
 	ua := strings.TrimSpace(req.UserAgent)
 	isPortalCandidate := subscription.ShouldRouteToBrowserPortal(strings.TrimSpace(req.Accept), ua, searchParams)
-	targetFormat := resolveQueryTargetFormat(ua, profile, searchParams)
-	if share != nil && share.LockedTarget != "" {
-		if lt := normalizeShareLockedTarget(share.LockedTarget, ua, searchParams); lt != "" {
+	targetFormat := resolveQueryTargetFormat(ua, primaryPlan, searchParams)
+	if sub != nil && sub.LockedTarget != "" {
+		if lt := normalizeShareLockedTarget(sub.LockedTarget, ua, searchParams); lt != "" {
 			targetFormat = lt
 		}
 	}
@@ -124,115 +126,96 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 	isMetaCore := subscription.IsMetaCore(ua, searchParams)
 	sbVer := subscription.ParseSingboxClientVersion(ua, searchParams)
 
-	subName := resolveSubscriptionDisplayName(settingsMain, profile, share)
+	subName := resolveSubscriptionDisplayName(settingsMain, primaryPlan, user, sub)
 
 	var sharePolicy map[string]any
 	nowMs := time.Now().UnixMilli()
-	if share != nil {
-		status := repo.ComputeProfileShareStatus(share, nowMs)
+	if sub != nil {
+		userEnabled := user == nil || user.Enable
+		status := repo.ComputeUserSubStatus(sub, userEnabled, nowMs)
 		allowed := true
 		reason := ""
-		if !share.Enabled {
+		if !userEnabled {
 			allowed = false
 			reason = "disabled"
-		} else if share.ExpiresAt != nil && nowMs >= *share.ExpiresAt {
+		} else if sub.ExpiresAt != nil && nowMs >= *sub.ExpiresAt {
 			allowed = false
 			reason = "expired"
-		} else if effMax := share.EffectiveMaxUses(); effMax > 0 && share.UsedCount >= effMax {
+		} else if effMax := sub.EffectiveMaxUses(); effMax > 0 && sub.UsedCount >= effMax {
 			allowed = false
-			if share.BurnAfterRead {
+			if sub.BurnAfterRead {
 				reason = "burned"
 			} else {
 				reason = "exhausted"
 			}
-		} else if share.ClientPolicy == "proxy_only" && !subscription.IsKnownProxyClientAgent(ua) {
+		} else if sub.ClientPolicy == "proxy_only" && !subscription.IsKnownProxyClientAgent(ua) {
 			allowed = false
-			reason = "share_proxy_only"
-		} else if len(share.AllowedClients) > 0 && !isPortalCandidate && !matchesAllowedShareClient(ua, share.AllowedClients) {
+			reason = "user_sub_proxy_only"
+		} else if len(sub.AllowedClients) > 0 && !isPortalCandidate && !matchesAllowedShareClient(ua, sub.AllowedClients) {
 			allowed = false
-			reason = "share_client_not_allowed"
+			reason = "user_sub_client_not_allowed"
 		}
 		var remainingUses any
-		if effMax := share.EffectiveMaxUses(); effMax > 0 {
-			rem := effMax - share.UsedCount
+		if effMax := sub.EffectiveMaxUses(); effMax > 0 {
+			rem := effMax - sub.UsedCount
 			if rem < 0 {
 				rem = 0
 			}
 			remainingUses = rem
 		}
 		sharePolicy = map[string]any{
-			"isShare":        true,
+			"isUserSub":      true,
 			"status":         status,
 			"allowed":        allowed,
 			"reason":         reason,
-			"lockedTarget":   share.LockedTarget,
-			"allowedClients": append([]string(nil), share.AllowedClients...),
-			"clientPolicy":   share.ClientPolicy,
+			"lockedTarget":   sub.LockedTarget,
+			"allowedClients": append([]string(nil), sub.AllowedClients...),
+			"clientPolicy":   sub.ClientPolicy,
 			"remainingUses":  remainingUses,
 		}
 	}
 
 	effectiveSettings := settingsMain
-	if share != nil && share.HideTrafficInfo {
+	if sub != nil && sub.HideTrafficInfo {
 		effectiveSettings = cloneMap(settingsMain)
 		effectiveSettings["enableTrafficNode"] = false
 	}
 
-	identity := resolveRequestIdentity(share)
-	if explicitMid := strings.TrimSpace(req.MemberID); explicitMid != "" {
-		identity = subscriptionRequestIdentity{
-			MemberID:      explicitMid,
-			IsMemberShare: true,
-			FromShare:     share != nil,
-			ShareKind:     repo.ShareKindMember,
-		}
-	}
+	identity := resolveRequestIdentity(user)
+	identity.UserSub = sub
 	displayName := ""
-	if identity.MemberID != "" && rt.master != nil {
-		if u, ok := rt.master.GetUserSnapshot(identity.MemberID); ok {
-			displayName = strings.TrimSpace(u.Email)
-			if displayName == "" {
-				displayName = u.ID
-			}
-		} else {
-			displayName = identity.MemberID
+	if user != nil {
+		displayName = strings.TrimSpace(user.Email)
+		if displayName == "" {
+			displayName = user.ID
 		}
+	} else if identity.UserID != "" {
+		displayName = identity.UserID
 	}
 
-	pipeline := rt.collectAndBuildSubscriptionWithIdentity(r.Context(), profile, effectiveSettings, searchParams, false, identity)
+	pipeline := rt.subSvc.collectAndBuildForPlan(r.Context(), primaryPlan, false, effectiveSettings, searchParams, false, identity)
 
-	userInfoHdr := applyShareExpiryToUserInfo(&pipeline, share, nowMs)
+	userInfoHdr := applyUserSubExpiryToUserInfo(&pipeline, user, sub, nowMs)
 
-	plan := subscription.ResolveEffectiveTransformPlan(profile, settingsMain, searchParams, ua)
-	multiSocks := resolveMultiSocksOptions(profile, settingsMain, searchParams)
+	plan := subscription.ResolveEffectiveTransformPlan(primaryPlan, settingsMain, searchParams, ua)
+	multiSocks := resolveMultiSocksOptions(primaryPlan, settingsMain, searchParams)
 	if multiSocks != nil && multiSocks.Enabled && multiSocks.ExplicitByQuery &&
 		(targetFormat == "base64" || targetFormat == "nodes" || targetFormat == "v2rayn") {
 		targetFormat = "clash"
 	}
 
-	headerHours, intervalSec, explicitZero := resolveEffectiveInterval(profile, settingsMain)
+	headerHours, intervalSec, explicitZero := resolveEffectiveInterval(primaryPlan, settingsMain)
 
 	origin := resolvePublicOrRequestOrigin(r, rt.publicURL)
 	simSubURL := ""
 	if origin != "" {
 		subPathSeg := normalizeSubPathSegment(settingsMain["profileToken"], "sub")
-		if share != nil {
-			simSubURL = origin + "/" + subPathSeg + "/" + share.Token
-		} else if profile != nil {
-			linkID := trimmedStr(profile, "linkId")
-			if linkID == "" {
-				linkID = trimmedStr(profile, "id")
-			}
-			simSubURL = origin + "/" + subPathSeg + "/" + linkID
-		} else {
-			myTok := trimmedStr(settingsMain, "myToken")
-			if myTok != "" {
-				simSubURL = origin + "/" + subPathSeg + "/" + myTok
-			}
+		if sub != nil && sub.Token != "" {
+			simSubURL = origin + "/" + subPathSeg + "/" + sub.Token
 		}
 	}
 
-	rendered, tplHeaders := rt.renderPreparedSubscriptionOutput(r, profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, intervalSec, simSubURL, userInfoHdr)
+	rendered, tplHeaders := rt.renderPreparedSubscriptionOutput(r, primaryPlan, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, intervalSec, simSubURL, userInfoHdr)
 
 	headers := make(map[string]string)
 	for hk, hv := range rendered.Headers {
@@ -278,7 +261,7 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 	preview, truncated := truncateUTF8Bytes(rendered.Content, maxBytes)
 
 	selfHostedSkippedReason := ""
-	if pipeline.SkippedAuthSelfHosted > 0 && identity.MemberID == "" {
+	if pipeline.SkippedAuthSelfHosted > 0 && identity.UserID == "" {
 		selfHostedSkippedReason = "no_user_selected"
 	}
 
@@ -290,11 +273,10 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		"singboxVersion":    sbVer,
 		"isPortalCandidate": isPortalCandidate,
 		"resolvedIdentity": map[string]any{
-			"memberId":      identity.MemberID,
-			"displayName":   displayName,
-			"anonymous":     identity.MemberID == "",
-			"isMemberShare": identity.IsMemberShare,
-			"shareKind":     identity.ShareKind,
+			"userId":      identity.UserID,
+			"displayName": displayName,
+			"anonymous":   identity.UserID == "",
+			"userKind":    identity.UserKind,
 		},
 		"skippedAuthSelfHostedCount": pipeline.SkippedAuthSelfHosted,
 		"selfHostedSkippedReason":    selfHostedSkippedReason,

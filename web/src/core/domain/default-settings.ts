@@ -42,15 +42,9 @@ export const DEFAULT_NODE_PROBE_CONFIG: Readonly<NodeProbeConfig> = Object.freez
 
 export const DEFAULT_SHARED_SETTINGS = {
   fileName: 'MiHub',
-  myToken: '',
   profileToken: 'sub',
   panelBasePath: '',
   publicUrl: '',
-  tokenAutoRotate: {
-    enabled: false,
-    intervalDays: 2,
-    lastRotatedAt: null as string | null,
-  },
   defaultLocale: 'zh-CN',
   cronSecret: '',
   github: {

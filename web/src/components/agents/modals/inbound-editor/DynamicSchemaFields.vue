@@ -1,19 +1,29 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
+import { useI18n } from '@/i18n/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import type { FieldSchema } from '../../types.js';
+import InboundFormField from './InboundFormField.vue';
 
-const props = defineProps<{
-  fields: FieldSchema[];
-  values: Record<string, unknown>;
-}>();
+const props = withDefaults(
+  defineProps<{
+    fields: FieldSchema[];
+    values: Record<string, unknown>;
+    bare?: boolean;
+  }>(),
+  {
+    bare: false,
+  },
+);
 
 const emit = defineEmits<{
   'update-value': [key: string, value: unknown];
 }>();
 
+const { t } = useI18n();
 const EMPTY_SELECT_SENTINEL = '__empty__';
 
 function toSelectOptionValue(val: unknown): string {
@@ -30,6 +40,48 @@ function isFieldVisible(field: FieldSchema): boolean {
 }
 
 const visibleFields = computed(() => props.fields.filter(isFieldVisible));
+
+function isFullRowField(field: FieldSchema): boolean {
+  return field.type === 'textarea' || field.type === 'json' || field.type === 'switch';
+}
+
+const fieldSpanMap = computed<Record<string, string>>(() => {
+  const list = visibleFields.value;
+  const out: Record<string, string> = {};
+  if (props.bare) {
+    for (const field of list) {
+      out[field.key] = isFullRowField(field) ? 'sm:col-span-12' : 'sm:col-span-6';
+    }
+    return out;
+  }
+
+  let run: FieldSchema[] = [];
+  const flushRun = () => {
+    if (run.length === 0) return;
+    if (run.length % 2 === 1) {
+      for (let i = 0; i < run.length - 1; i += 1) {
+        out[run[i].key] = 'sm:col-span-6';
+      }
+      out[run[run.length - 1].key] = 'sm:col-span-12';
+    } else {
+      for (const item of run) {
+        out[item.key] = 'sm:col-span-6';
+      }
+    }
+    run = [];
+  };
+
+  for (const field of list) {
+    if (isFullRowField(field)) {
+      flushRun();
+      out[field.key] = 'sm:col-span-12';
+    } else {
+      run.push(field);
+    }
+  }
+  flushRun();
+  return out;
+});
 
 function stringVal(key: string): string {
   const v = props.values[key];
@@ -68,19 +120,45 @@ function jsonInvalid(field: FieldSchema): boolean {
 </script>
 
 <template>
-  <div class="space-y-3" data-testid="dynamic-schema-fields">
-    <div
-      v-for="field in visibleFields"
-      :key="field.key"
-      class="grid grid-cols-1 sm:grid-cols-[140px_1fr] items-start gap-x-4 gap-y-1.5"
-    >
-      <span class="text-fg-muted sm:text-right sm:pt-1.5">
-        {{ field.label }}
-        <span v-if="field.required" class="text-status-danger ml-0.5">*</span>
-      </span>
+  <div
+    :class="bare ? 'contents' : 'grid grid-cols-1 sm:grid-cols-12 gap-x-3.5 gap-y-3'"
+    data-testid="dynamic-schema-fields"
+  >
+    <template v-for="field in visibleFields" :key="field.key">
+      <!-- Switch Card -->
+      <div v-if="field.type === 'switch'" :class="fieldSpanMap[field.key] || 'sm:col-span-12'" class="min-w-0">
+        <label class="setting-switch-card cursor-pointer select-none">
+          <div class="min-w-0">
+            <div class="text-xs font-medium text-fg">
+              {{ field.label }}
+              <span v-if="field.required" class="ml-0.5 text-status-danger">*</span>
+            </div>
+            <p v-if="field.help" class="mt-0.5 text-[11px] leading-relaxed text-fg-muted">
+              {{ field.help }}
+            </p>
+          </div>
+          <Switch
+            :aria-label="field.label"
+            :model-value="boolVal(field.key, Boolean(field.default))"
+            class="shrink-0"
+            @update:model-value="(val) => emit('update-value', field.key, Boolean(val))"
+          />
+        </label>
+      </div>
 
-      <div class="space-y-1 min-w-0">
-        <!-- Select -->
+      <!-- Standard Top-Label Field -->
+      <InboundFormField
+        v-else
+        :class="fieldSpanMap[field.key] || 'sm:col-span-6'"
+        :error="
+          field.type === 'json' && jsonInvalid(field)
+            ? t('agents.modals.inboundEditor.jsonInvalidObjectHint')
+            : undefined
+        "
+        :help="field.help"
+        :label="field.label"
+        :required="field.required"
+      >
         <Select
           v-if="field.type === 'select'"
           :model-value="selectModelValue(field)"
@@ -100,17 +178,6 @@ function jsonInvalid(field: FieldSchema): boolean {
           </SelectContent>
         </Select>
 
-        <!-- Switch -->
-        <div v-else-if="field.type === 'switch'" class="flex items-center gap-2 pt-1">
-          <Switch
-            :aria-label="field.label"
-            :model-value="boolVal(field.key, Boolean(field.default))"
-            @update:model-value="(val) => emit('update-value', field.key, Boolean(val))"
-          />
-          <span v-if="field.help" class="text-[11px] text-fg-muted">{{ field.help }}</span>
-        </div>
-
-        <!-- Textarea / JSON -->
         <Textarea
           v-else-if="field.type === 'textarea' || field.type === 'json'"
           :class="[
@@ -125,36 +192,28 @@ function jsonInvalid(field: FieldSchema): boolean {
           @update:model-value="(val) => emit('update-value', field.key, String(val ?? ''))"
         />
 
-        <!-- Number -->
-        <input
+        <Input
           v-else-if="field.type === 'number'"
           :data-schema-field="field.key"
+          :model-value="stringVal(field.key)"
           :placeholder="field.placeholder"
-          :value="stringVal(field.key)"
-          class="w-full sm:w-40 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg focus:border-line-strong focus:outline-none"
+          class="font-mono"
+          size="sm"
           type="number"
-          @input="(e) => emit('update-value', field.key, Number((e.target as HTMLInputElement).value) || 0)"
+          @update:model-value="(val) => emit('update-value', field.key, Number(val) || 0)"
         />
 
-        <!-- Text / Password -->
-        <input
+        <Input
           v-else
           :class="field.monospace ? 'font-mono' : ''"
           :data-schema-field="field.key"
+          :model-value="stringVal(field.key)"
           :placeholder="field.placeholder"
-          :type="field.type === 'password' ? 'text' : 'text'"
-          :value="stringVal(field.key)"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-          @input="(e) => emit('update-value', field.key, (e.target as HTMLInputElement).value)"
+          size="sm"
+          type="text"
+          @update:model-value="(val) => emit('update-value', field.key, String(val ?? ''))"
         />
-
-        <p v-if="field.type === 'json' && jsonInvalid(field)" class="text-[11px] text-status-danger">
-          JSON 格式无效（需为合法 JSON 对象，例如 {"xmux":{}}）
-        </p>
-        <p v-else-if="field.help && field.type !== 'switch'" class="text-[11px] text-fg-muted leading-relaxed">
-          {{ field.help }}
-        </p>
-      </div>
-    </div>
+      </InboundFormField>
+    </template>
   </div>
 </template>

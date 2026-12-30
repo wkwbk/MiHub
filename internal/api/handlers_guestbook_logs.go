@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -259,38 +258,6 @@ func (rt *Router) handleGuestbookManage(w http.ResponseWriter, r *http.Request) 
 	default:
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 	}
-}
-
-// =========================================================================
-// Access Logs: GET/DELETE /api/logs (admin auth)
-// =========================================================================
-
-func (rt *Router) resetScopedDownloadCounts(ctx context.Context, profileID, profileName string) error {
-	if rt == nil || rt.data == nil {
-		return nil
-	}
-	pid := strings.TrimSpace(profileID)
-	if pid != "" {
-		return rt.data.ResetProfileDownloadCounts(ctx, pid)
-	}
-	pname := strings.TrimSpace(profileName)
-	if pname != "" {
-		profs, err := rt.data.ListProfiles(ctx)
-		if err != nil {
-			return err
-		}
-		for _, p := range profs {
-			if trimmedStr(p, "name") == pname {
-				if id := trimmedStr(p, "id"); id != "" {
-					if rErr := rt.data.ResetProfileDownloadCounts(ctx, id); rErr != nil {
-						return rErr
-					}
-				}
-			}
-		}
-		return nil
-	}
-	return rt.data.ResetProfileDownloadCounts(ctx, "")
 }
 
 // =========================================================================

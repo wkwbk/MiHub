@@ -1,21 +1,16 @@
 <script lang="ts" setup>
-import type { TokenAutoRotateConfig } from '@/core/types.js';
-import { Globe, Info, RefreshCw, RotateCw, Settings, SlidersHorizontal } from '@lucide/vue';
+import { Globe, Info, Settings, SlidersHorizontal } from '@lucide/vue';
 import SettingCard from '@/components/settings/SettingCard.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
-import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
-import { computed, inject, reactive, ref, watch } from 'vue';
-import { getActivePinia } from 'pinia';
+import { computed, reactive, ref, watch } from 'vue';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { useDataStore } from '@/stores/useDataStore.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
-import { rotateMyToken } from '@/lib/api/settings.js';
 import { useI18n } from '@/i18n/index.js';
 import {
   getPathRootSegment,
@@ -24,9 +19,7 @@ import {
   normalizeSubPath,
 } from '@/core/domain/reserved-paths.js';
 import { getPanelDashboardPath, normalizePanelBasePath } from '@/utils/panel-path.js';
-import { SETTINGS_SERVER_SYNC_KEY } from '@/constants/settings-sync.js';
 import type { DisguiseConfig } from '@/composables/useSettingsLogic.js';
-import { extractErrorMessage } from '@/utils/error-handler.js';
 
 const props = defineProps<{
   settings: AppSettingsConfig;
@@ -41,7 +34,6 @@ const emit = defineEmits<{
 
 const { showToast } = useToastStore();
 const { t } = useI18n();
-const syncPersistedSettings = inject(SETTINGS_SERVER_SYNC_KEY, null);
 
 const hasInvalidTokenChars = (value: string) => /[\s/?#]/.test(value);
 
@@ -57,93 +49,6 @@ const patchDisguiseConfig = (patch: Partial<DisguiseConfig>): void => {
     ...props.disguiseConfig,
     ...patch,
   });
-};
-
-const tokenAutoRotate = computed<TokenAutoRotateConfig>(() => {
-  const current = props.settings?.tokenAutoRotate;
-  return {
-    enabled: current?.enabled ?? false,
-    intervalDays: current?.intervalDays ?? 2,
-    lastRotatedAt: current?.lastRotatedAt ?? null,
-  };
-});
-
-const patchTokenAutoRotate = (patch: Partial<TokenAutoRotateConfig>): void => {
-  patchSettings({
-    tokenAutoRotate: {
-      ...tokenAutoRotate.value,
-      ...patch,
-    },
-  });
-};
-
-const generateUuidToken = () => {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  globalThis.crypto?.getRandomValues?.(bytes);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-};
-
-const handleGenerateToken = (field: 'myToken' | 'profileToken') => {
-  patchSettings({ [field]: generateUuidToken() });
-  showToast(t('settings.tokenGenerated'), 'success');
-};
-
-const isRotatingNow = ref(false);
-const formattedLastRotated = computed(() => {
-  const raw = tokenAutoRotate.value.lastRotatedAt;
-  if (!raw) return '';
-  const ts = Date.parse(raw);
-  return Number.isFinite(ts) ? new Date(ts).toLocaleString() : raw;
-});
-
-const handleRotateTokenNow = async () => {
-  if (isRotatingNow.value) return;
-  isRotatingNow.value = true;
-  try {
-    const res = await rotateMyToken();
-    if (res?.success && res.data?.myToken) {
-      const nextLastRotatedAt = res.data.rotatedAt || new Date().toISOString();
-      if (syncPersistedSettings) {
-        syncPersistedSettings({
-          myToken: res.data.myToken,
-          tokenAutoRotate: {
-            lastRotatedAt: nextLastRotatedAt,
-          },
-          ...(typeof res.data.configVersion === 'number' ? { configVersion: res.data.configVersion } : {}),
-        });
-      } else {
-        const nextTokenAutoRotate: TokenAutoRotateConfig = {
-          ...tokenAutoRotate.value,
-          lastRotatedAt: nextLastRotatedAt,
-        };
-        const rotatedPatch: Partial<AppSettingsConfig> = {
-          myToken: res.data.myToken,
-          tokenAutoRotate: nextTokenAutoRotate,
-          ...(typeof res.data.configVersion === 'number' ? { configVersion: res.data.configVersion } : {}),
-        };
-        patchSettings(rotatedPatch);
-        if (getActivePinia()) {
-          useDataStore().applySettingsSnapshot(rotatedPatch);
-        }
-      }
-      showToast(
-        res.data.notifyQueued ? t('settings.rotateTokenNowSuccessNotified') : t('settings.rotateTokenNowSuccess'),
-        'success',
-      );
-    } else {
-      showToast(t('settings.rotateTokenNowFailed'), 'error');
-    }
-  } catch (err) {
-    showToast(extractErrorMessage(err, t('settings.rotateTokenNowFailed')), 'error');
-  } finally {
-    isRotatingNow.value = false;
-  }
 };
 
 const effectivePanelBaseForCheck = computed(() => normalizePanelBasePath(props.settings.panelBasePath));
@@ -177,13 +82,6 @@ const panelBasePathError = computed(() => {
 const panelPreviewBase = computed(() => effectivePanelBaseForCheck.value);
 const panelPreviewDashboard = computed(() => getPanelDashboardPath(panelPreviewBase.value));
 
-const myTokenError = computed(() => {
-  const value = props.settings.myToken;
-  if (!value) return '';
-
-  return hasInvalidTokenChars(value) ? t('settings.reservedTokenChars') : '';
-});
-
 const profileTokenError = computed(() => {
   const value = props.settings.profileToken;
   if (!value) return '';
@@ -215,16 +113,6 @@ watch(
     if (sanitized !== val) {
       patchSettings({ panelBasePath: sanitized });
       showToast(t('settings.reservedPathCharsToast'), 'warning');
-    }
-  },
-);
-
-watch(
-  () => props.settings.myToken,
-  (val) => {
-    if (!val) return;
-    if (hasInvalidTokenChars(val)) {
-      showToast(t('settings.reservedTokenChars'), 'error');
     }
   },
 );
@@ -502,7 +390,7 @@ function handleAccessLogRetentionDaysBlur(): void {
       </template>
       <div class="bezel-sections">
         <div>
-          <div class="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <div class="flex min-h-5 items-center mb-1.5">
                 <Label for="setting-profileToken">{{ t('settings.profileToken') }}</Label>
@@ -533,116 +421,7 @@ function handleAccessLogRetentionDaysBlur(): void {
                 @update:model-value="patchSettings({ fileName: String($event ?? '') })"
               />
             </div>
-            <div class="md:col-span-2 2xl:col-span-1">
-              <div class="flex min-h-5 items-center justify-between gap-2 mb-1.5">
-                <div class="flex items-center gap-1 min-w-0">
-                  <Label class="whitespace-nowrap" for="setting-mytoken">
-                    {{ t('settings.customToken') }}
-                  </Label>
-                  <SettingHelpTip
-                    :content="t('settings.subscriptionTokenRotationHint')"
-                    test-id="subscription-token-hint-trigger"
-                  />
-                </div>
-                <button
-                  class="inline-flex items-center gap-1 shrink-0 text-xs font-medium text-fg-muted hover:text-fg transition-colors"
-                  data-testid="generate-mytoken-btn"
-                  type="button"
-                  @click="handleGenerateToken('myToken')"
-                >
-                  <RefreshCw class="h-3 w-3" />
-                  <span>{{ t('settings.generateRandomToken') }}</span>
-                </button>
-              </div>
-              <Input
-                id="setting-mytoken"
-                :aria-invalid="Boolean(myTokenError) || undefined"
-                :class="[
-                  'rounded-md font-mono transition-shadow duration-300',
-                  highlightedFocusId === 'setting-mytoken' && 'ring-1 ring-line-strong rounded-md',
-                  myTokenError && 'border-red-500 focus:border-red-500',
-                ]"
-                :model-value="settings.myToken"
-                :placeholder="t('settings.customTokenPlaceholder')"
-                @update:model-value="patchSettings({ myToken: String($event ?? '') })"
-              />
-              <p v-if="myTokenError" class="mt-1 text-xs text-status-danger">
-                {{ myTokenError }}
-              </p>
-            </div>
           </div>
-        </div>
-
-        <!-- 默认订阅 Token 自动轮换 -->
-        <div class="space-y-3">
-          <div class="flex items-center justify-between gap-4">
-            <div class="flex items-center gap-1.5 flex-1 min-w-0">
-              <p class="text-sm font-medium text-fg">{{ t('settings.tokenAutoRotateTitle') }}</p>
-              <SettingHelpTip :content="t('settings.tokenAutoRotateDesc')" />
-            </div>
-
-            <Switch
-              :model-value="Boolean(tokenAutoRotate.enabled)"
-              class="shrink-0"
-              data-testid="token-auto-rotate-switch"
-              @update:model-value="patchTokenAutoRotate({ enabled: Boolean($event) })"
-            />
-          </div>
-
-          <Transition name="setting-reveal">
-            <div v-if="tokenAutoRotate.enabled" class="pl-4 border-l-2 border-line space-y-3">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <label class="text-xs font-medium text-fg" for="setting-token-rotate-interval">
-                    {{ t('settings.tokenAutoRotateIntervalShort') }}
-                  </label>
-                </div>
-                <div
-                  class="flex items-center h-8 w-full sm:w-40 rounded-md border border-line bg-inset px-2.5 hover:border-line-strong focus-within:border-line-strong transition-colors shrink-0"
-                >
-                  <input
-                    id="setting-token-rotate-interval"
-                    :aria-label="t('settings.tokenAutoRotateIntervalLabel')"
-                    :value="tokenAutoRotate.intervalDays"
-                    class="w-full rounded-none bg-transparent text-right text-xs font-mono tabular-nums text-fg outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    inputmode="numeric"
-                    min="1"
-                    type="number"
-                    @input="
-                      patchTokenAutoRotate({
-                        intervalDays: Number.parseInt(($event.target as HTMLInputElement).value, 10) || 1,
-                      })
-                    "
-                  />
-                  <span class="text-xs text-fg-subtle select-none pl-2 ml-2 border-l border-line whitespace-nowrap">
-                    {{ t('settings.daysUnit') }}
-                  </span>
-                </div>
-              </div>
-
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <p class="text-xs font-medium text-fg">{{ t('settings.tokenLastRotatedLabel') }}</p>
-                  <SettingHelpTip :content="t('settings.rotateTokenNowDesc')" />
-                  <span class="text-xs font-mono tabular-nums text-fg-subtle truncate">
-                    {{ formattedLastRotated || t('settings.tokenNeverRotated') }}
-                  </span>
-                </div>
-                <Button
-                  :disabled="isRotatingNow"
-                  class="w-full sm:w-40 shrink-0"
-                  data-testid="rotate-mytoken-now-btn"
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                  @click="handleRotateTokenNow"
-                >
-                  <RotateCw :class="{ 'animate-spin': isRotatingNow }" class="h-3.5 w-3.5" />
-                  <span>{{ isRotatingNow ? t('settings.rotatingTokenNow') : t('settings.rotateTokenNowBtn') }}</span>
-                </Button>
-              </div>
-            </div>
-          </Transition>
         </div>
       </div>
     </SettingCard>

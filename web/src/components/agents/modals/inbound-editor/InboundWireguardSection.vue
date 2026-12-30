@@ -1,8 +1,11 @@
 <script lang="ts" setup>
 import { Plus, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { splitCommaList } from '../../constants.js';
+import InboundFormField from './InboundFormField.vue';
 import type { InboundEditorFormState } from './useInboundEditorForm.js';
 
 defineProps<{
@@ -19,18 +22,11 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-    <span class="text-fg-muted sm:text-right">SecretKey</span>
-    <div class="flex gap-1.5">
-      <input
-        v-model="form.wgSecretKey"
-        :placeholder="t('agents.modals.inboundEditor.wgSecretKeyPlaceholder')"
-        class="flex-1 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-        type="text"
-      />
+  <InboundFormField class="sm:col-span-6" label="SecretKey">
+    <template #label-extra>
       <button
         :disabled="generatingWgKeys"
-        class="inline-flex h-8 px-2.5 items-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:bg-hover hover:text-fg"
+        class="font-medium text-fg-muted hover:text-fg underline-offset-2 hover:underline disabled:opacity-50 transition-colors"
         type="button"
         @click="emit('generate-keys')"
       >
@@ -40,81 +36,75 @@ const { t } = useI18n();
             : t('agents.modals.inboundEditor.wgGenerateKeys')
         }}
       </button>
-    </div>
-  </div>
-  <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-    <span class="text-fg-muted sm:text-right">PublicKey</span>
-    <input
-      v-model="form.wgPublicKey"
-      :placeholder="t('agents.modals.inboundEditor.wgPublicKeyPlaceholder')"
-      class="w-full h-8 px-3 rounded-md border border-line bg-inset/60 text-xs font-mono text-fg-muted"
-      readonly
+    </template>
+    <Input
+      v-model="form.wgSecretKey"
+      :placeholder="t('agents.modals.inboundEditor.wgSecretKeyPlaceholder')"
+      class="font-mono"
+      size="sm"
       type="text"
     />
-  </label>
-  <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-    <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.wgSubnetMtuLabel') }}</span>
-    <div class="flex flex-wrap gap-2">
-      <input
-        v-model="form.wgSubnetIp"
-        class="w-32 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-        placeholder="10.0.0.0"
-        type="text"
-      />
-      <input
-        v-model.number="form.wgSubnetCidr"
-        class="w-16 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-        max="32"
-        min="1"
-        type="number"
-      />
-      <input
-        v-model.number="form.wgMtu"
-        class="w-24 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-        max="9000"
-        min="500"
-        placeholder="MTU"
-        type="number"
-      />
-    </div>
-  </div>
-  <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-    <span class="text-fg-muted sm:text-right">DNS / noKernelTun</span>
-    <div class="flex flex-wrap items-center gap-3">
-      <input
-        v-model="form.wgDns"
-        class="flex-1 min-w-45 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-        placeholder="1.1.1.1, 1.0.0.1"
-        type="text"
-      />
-      <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
-        <Switch v-model="form.wgNoKernelTun" />
-        <span>noKernelTun</span>
-      </label>
-    </div>
-  </label>
+  </InboundFormField>
 
-  <div class="border-t border-line-subtle pt-3 space-y-2.5">
+  <InboundFormField class="sm:col-span-6" label="PublicKey">
+    <Input
+      v-model="form.wgPublicKey"
+      :placeholder="t('agents.modals.inboundEditor.wgPublicKeyPlaceholder')"
+      class="bg-inset/60 font-mono text-fg-muted"
+      readonly
+      size="sm"
+      type="text"
+    />
+  </InboundFormField>
+
+  <InboundFormField :label="t('agents.modals.inboundEditor.wgSubnetMtuLabel')" class="sm:col-span-5">
+    <Input v-model="form.wgSubnetIp" class="font-mono" placeholder="10.0.0.0" size="sm" type="text" />
+  </InboundFormField>
+
+  <InboundFormField class="sm:col-span-3" label="CIDR">
+    <Input v-model.number="form.wgSubnetCidr" class="font-mono" max="32" min="1" size="sm" type="number" />
+  </InboundFormField>
+
+  <InboundFormField class="sm:col-span-4" label="MTU">
+    <Input
+      v-model.number="form.wgMtu"
+      class="font-mono"
+      max="9000"
+      min="500"
+      placeholder="1420"
+      size="sm"
+      type="number"
+    />
+  </InboundFormField>
+
+  <InboundFormField class="sm:col-span-12" label="DNS">
+    <Input v-model="form.wgDns" class="font-mono" placeholder="1.1.1.1, 1.0.0.1" size="sm" type="text" />
+  </InboundFormField>
+
+  <div class="sm:col-span-12">
+    <label class="setting-switch-card cursor-pointer select-none">
+      <span class="text-xs font-medium text-fg">noKernelTun</span>
+      <Switch v-model="form.wgNoKernelTun" />
+    </label>
+  </div>
+
+  <div class="sm:col-span-12 rounded-md border border-line bg-inset/40 p-3 space-y-2.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.wgPeersHeader') }}</span>
-      <button
-        class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line text-xs text-fg hover:bg-hover"
-        type="button"
-        @click="emit('add-peer')"
-      >
+      <span class="font-medium text-xs text-fg">{{ t('agents.modals.inboundEditor.wgPeersHeader') }}</span>
+      <Button size="xs" type="button" variant="secondary" @click="emit('add-peer')">
         <Plus class="h-3.5 w-3.5" />
         {{ t('agents.modals.inboundEditor.wgAddPeer') }}
-      </button>
+      </Button>
     </div>
     <div
       v-if="form.wgPeers.length > 0"
-      class="rounded-md border border-line divide-y divide-line-subtle overflow-hidden bg-inset/20"
+      class="rounded-md border border-line divide-y divide-line-subtle overflow-hidden bg-card/40"
     >
-      <div v-for="(peer, idx) in form.wgPeers" :key="idx" class="p-2.5 space-y-1.5">
+      <div v-for="(peer, idx) in form.wgPeers" :key="idx" class="p-2.5 space-y-2">
         <div class="flex items-center justify-between">
-          <span class="text-[11px] text-fg-muted">Peer #{{ idx + 1 }}</span>
+          <span class="text-[11px] font-medium text-fg-muted">Peer #{{ idx + 1 }}</span>
           <button
-            class="p-1 text-status-danger hover:bg-status-danger-bg rounded-sm"
+            class="p-1 text-status-danger hover:bg-status-danger-bg rounded-sm transition-colors"
             type="button"
             @click="form.wgPeers.splice(idx, 1)"
           >
@@ -122,24 +112,21 @@ const { t } = useI18n();
           </button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <input
-            v-model="peer.publicKey"
-            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-            placeholder="Peer PublicKey"
-            type="text"
-          />
-          <input
+          <Input v-model="peer.publicKey" class="font-mono" placeholder="Peer PublicKey" size="sm" type="text" />
+          <Input
+            :model-value="(peer.allowedIPs || []).join(',')"
             :placeholder="t('agents.modals.inboundEditor.wgAllowedIpsPlaceholder')"
-            :value="(peer.allowedIPs || []).join(',')"
-            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            class="font-mono"
+            size="sm"
             type="text"
-            @input="peer.allowedIPs = splitCommaList(($event.target as HTMLInputElement).value)"
+            @update:model-value="(val) => (peer.allowedIPs = splitCommaList(String(val ?? '')))"
           />
-          <input
+          <Input
             v-model.number="peer.keepAlive"
-            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            class="font-mono"
             min="0"
             placeholder="KeepAlive (s)"
+            size="sm"
             type="number"
           />
         </div>

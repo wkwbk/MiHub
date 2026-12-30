@@ -11,7 +11,6 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
-	"github.com/wkwbk/MiHub/internal/repo"
 )
 
 type recordedWorkerSession struct {
@@ -155,11 +154,12 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 	}
 	p2ID := p2Res["data"].(map[string]any)["id"].(string)
 
-	// 1. POST /api/profiles/{p1ID}/members -> creates member + primaryShare(member).
-	code, addRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+p1ID+"/members", map[string]any{
+	// 1. POST /api/members with planIds=[p1ID] -> creates user + 1:1 user_subscription + user_plans.
+	code, addRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
 		"email":   "charlie@example.com",
 		"totalGB": int64(2000),
 		"enable":  true,
+		"planId":  p1ID,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("add member failed: %d %+v", code, addRes)
@@ -169,10 +169,10 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 	memberID := memberObj["id"].(string)
 	memberUUID := memberObj["uuid"].(string)
 	memberTKey := memberObj["telemetryKey"].(string)
-	shareObj := addData["primaryShare"].(map[string]any)
-	shareToken := shareObj["token"].(string)
-	if shareObj["shareKind"] != repo.ShareKindMember || shareObj["memberId"] != memberID {
-		t.Fatalf("unexpected primaryShare: %+v", shareObj)
+	subObj := addData["subscription"].(map[string]any)
+	shareToken := subObj["token"].(string)
+	if subObj["userId"] != memberID || shareToken == "" {
+		t.Fatalf("unexpected subscription: %+v", subObj)
 	}
 
 	// 2. Add tag "JP" to wk-jp-1 -> MUST automatically push config containing charlie's UUID & TelemetryKey!
@@ -187,31 +187,27 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 		return ok && strings.Contains(push.XrayConfig, memberUUID) && strings.Contains(push.XrayConfig, memberTKey)
 	}, "worker config push containing charlie after tagging wk-jp-1 with JP")
 
-	// 3. Verify GET /api/profiles/{p1ID}/members & /api/data memberCount.
-	code, listRes := doAdminJSON(t, base, http.MethodGet, "/api/profiles/"+p1ID+"/members", nil)
-	if code != http.StatusOK || len(listRes["data"].([]any)) != 1 {
-		t.Fatalf("unexpected profile members list: %d %+v", code, listRes)
-	}
+	// 3. Verify GET /api/data reports userCount=1 for P1 and 0 for P2.
 	code, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/data failed: %d", code)
 	}
 	for _, rawP := range dataRes["profiles"].([]any) {
 		p := rawP.(map[string]any)
-		if p["id"] == p1ID && p["memberCount"] != float64(1) {
-			t.Fatalf("expected p1 memberCount=1, got %+v", p["memberCount"])
+		if p["id"] == p1ID && p["userCount"] != float64(1) {
+			t.Fatalf("expected p1 userCount=1, got %+v", p["userCount"])
 		}
-		if p["id"] == p2ID && p["memberCount"] != float64(0) {
-			t.Fatalf("expected p2 memberCount=0, got %+v", p["memberCount"])
+		if p["id"] == p2ID && p["userCount"] != float64(0) {
+			t.Fatalf("expected p2 userCount=0, got %+v", p["userCount"])
 		}
 	}
 
-	// 4. Mount SAME member onto P2 (N:M reuse) + verify GET /api/members shows 2 profiles.
-	code, reuseRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+p2ID+"/members", map[string]any{
-		"memberId": memberID,
+	// 4. Switch member onto P2 (1:N single plan) + verify GET /api/members shows bound plan p2ID, then switch back to p1ID.
+	code, reuseRes := doAdminJSON(t, base, http.MethodPatch, "/api/members/"+memberID, map[string]any{
+		"planId": p2ID,
 	})
-	if code != http.StatusCreated {
-		t.Fatalf("reuse member on P2 failed: %d %+v", code, reuseRes)
+	if code != http.StatusOK {
+		t.Fatalf("switch member onto P2 failed: %d %+v", code, reuseRes)
 	}
 	code, globalList := doAdminJSON(t, base, http.MethodGet, "/api/members", nil)
 	if code != http.StatusOK {
@@ -222,13 +218,19 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 		item := raw.(map[string]any)
 		if item["member"].(map[string]any)["id"] == memberID {
 			foundGlobal = true
-			if len(item["profiles"].([]any)) != 2 {
-				t.Fatalf("expected member bound to 2 profiles, got %+v", item["profiles"])
+			if boundPlan, _ := item["plan"].(map[string]any); boundPlan == nil || boundPlan["planId"] != p2ID {
+				t.Fatalf("expected member bound to p2ID, got %+v", item["plan"])
 			}
 		}
 	}
 	if !foundGlobal {
 		t.Fatalf("member not found in GET /api/members")
+	}
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+memberID, map[string]any{
+		"planId": p1ID,
+	})
+	if code != http.StatusOK {
+		t.Fatalf("restore member onto P1 failed: %d", code)
 	}
 
 	// 5. Over-quota telemetry -> auto-disables member, pushes kick_user(TelemetryKey), removes UUID from Xray config, and blocks subscription!
@@ -282,10 +284,10 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 		return ok && !strings.Contains(push.XrayConfig, memberUUID)
 	}, "config push removing deleted member (no orphan credentials)")
 
-	// 8. POST /api/members supports 0-profile creation, and PATCH /api/members/{id} syncs N:M profileIds cleanly.
+	// 8. POST /api/members supports unbound creation, and PATCH /api/members/{id} binds single planId cleanly.
 	code, emptyUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":      "standalone-user@example.com",
-		"profileIds": []string{},
+		"email":  "standalone-user@example.com",
+		"planId": "",
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("POST /api/members with 0 profiles failed: %d %+v", code, emptyUserRes)
@@ -293,46 +295,46 @@ func TestPhase3MemberAPIsWorkerTagAutoPushAndKickLifecycle(t *testing.T) {
 	emptyItem := emptyUserRes["data"].(map[string]any)
 	emptyID := emptyItem["member"].(map[string]any)["id"].(string)
 	emptyUUID := emptyItem["member"].(map[string]any)["uuid"].(string)
-	if projs, _ := emptyItem["profiles"].([]any); len(projs) != 0 {
-		t.Fatalf("expected 0 profile bindings initially, got %+v", projs)
+	if emptyItem["plan"] != nil {
+		t.Fatalf("expected nil bound plan initially, got %+v", emptyItem["plan"])
 	}
 
-	// Bind both p1ID and p2ID via PATCH /api/members/{id} -> generates member shares and pushes credential to wk-jp-1!
+	// Bind p2ID via PATCH /api/members/{id} -> pushes credential to wk-jp-1!
 	code, boundRes := doAdminJSON(t, base, http.MethodPatch, "/api/members/"+emptyID, map[string]any{
-		"profileIds": []string{p1ID, p2ID},
+		"planId": p2ID,
 	})
 	if code != http.StatusOK {
-		t.Fatalf("PATCH /api/members profileIds bind failed: %d %+v", code, boundRes)
+		t.Fatalf("PATCH /api/members planId bind failed: %d %+v", code, boundRes)
 	}
 	code, listAfterBind := doAdminJSON(t, base, http.MethodGet, "/api/members", nil)
 	if code != http.StatusOK {
 		t.Fatalf("GET /api/members after bind failed: %d", code)
 	}
-	var syncedProfiles []any
+	var syncedPlan map[string]any
 	for _, raw := range listAfterBind["data"].([]any) {
 		item := raw.(map[string]any)
 		if item["member"].(map[string]any)["id"] == emptyID {
-			syncedProfiles, _ = item["profiles"].([]any)
+			syncedPlan, _ = item["plan"].(map[string]any)
 		}
 	}
-	if len(syncedProfiles) != 2 {
-		t.Fatalf("expected 2 bound profiles after PATCH, got %+v", syncedProfiles)
+	if syncedPlan == nil || syncedPlan["planId"] != p2ID {
+		t.Fatalf("expected bound plan p2ID after PATCH, got %+v", syncedPlan)
 	}
 	waitUntil(t, 3*time.Second, func() bool {
 		push, ok := wkRec.latestPush()
 		return ok && strings.Contains(push.XrayConfig, emptyUUID)
 	}, "worker config push after binding user via PATCH /api/members")
 
-	// POST /api/members with multiple initial profileIds -> creates N:M bindings in one call.
-	code, multiUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":      "multi-bind@example.com",
-		"profileIds": []string{p1ID, p2ID},
+	// POST /api/members with initial planId creates 1:N binding in one call.
+	code, singleUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "single-bind@example.com",
+		"planId": p2ID,
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("POST /api/members with profileIds failed: %d %+v", code, multiUserRes)
+		t.Fatalf("POST /api/members with planId failed: %d %+v", code, singleUserRes)
 	}
-	if projs, _ := multiUserRes["data"].(map[string]any)["profiles"].([]any); len(projs) != 2 {
-		t.Fatalf("expected 2 initial profile bindings from POST /api/members, got %+v", multiUserRes["data"])
+	if boundPlan, _ := singleUserRes["data"].(map[string]any)["plan"].(map[string]any); boundPlan == nil || boundPlan["planId"] != p2ID {
+		t.Fatalf("expected initial planId binding from POST /api/members, got %+v", singleUserRes["data"])
 	}
 }
 
@@ -372,8 +374,8 @@ func TestPhase3NestedSubProfileMutationBumpsParentMemberWorker(t *testing.T) {
 	}
 	parentID := parentRes["data"].(map[string]any)["id"].(string)
 
-	code, memRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+parentID+"/members", map[string]any{
-		"email": "dave@example.com", "enable": true,
+	code, memRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email": "dave@example.com", "enable": true, "planId": parentID,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("add dave failed: %d %+v", code, memRes)
@@ -407,7 +409,7 @@ func TestProfileEnrichedPayloadAndMemberKickDisablePreservesFields(t *testing.T)
 		t.Fatalf("create inbound failed: %d %+v", code, ibRes)
 	}
 
-	// POST /api/profiles must return enriched shareCount, memberCount, selfHostedNodeCount immediately.
+	// POST /api/profiles must return enriched userCount and selfHostedNodeCount immediately.
 	code, profCreate := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":             "Enriched Plan",
 		"enabled":          true,
@@ -418,14 +420,14 @@ func TestProfileEnrichedPayloadAndMemberKickDisablePreservesFields(t *testing.T)
 	}
 	createdData := profCreate["data"].(map[string]any)
 	profileID := createdData["id"].(string)
-	if createdData["shareCount"] != float64(0) || createdData["memberCount"] != float64(0) || createdData["selfHostedNodeCount"] != float64(1) {
+	if createdData["userCount"] != float64(0) || createdData["selfHostedNodeCount"] != float64(1) {
 		t.Fatalf("expected enriched counts on POST /api/profiles, got %+v", createdData)
 	}
 
-	// Add member with full metadata + quota fields.
+	// Add member with full metadata + quota fields bound to profileID.
 	expMs := time.Now().Add(72 * time.Hour).Truncate(time.Second).UnixMilli()
 	totalBytes := int64(20 << 30)
-	code, memCreate := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profileID+"/members", map[string]any{
+	code, memCreate := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
 		"email":        "keep-fields@example.com",
 		"note":         "DoNotWipe",
 		"flow":         "xtls-rprx-vision",
@@ -433,13 +435,14 @@ func TestProfileEnrichedPayloadAndMemberKickDisablePreservesFields(t *testing.T)
 		"totalGB":      totalBytes,
 		"resetDay":     12,
 		"maxOnlineIps": 4,
+		"planId":       profileID,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("add member failed: %d %+v", code, memCreate)
 	}
-	memberID := memCreate["data"].(map[string]any)["memberId"].(string)
+	memberID := memCreate["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
 
-	// PATCH /api/profiles/{id} must also preserve enriched shareCount=1, memberCount=1, selfHostedNodeCount=1.
+	// PATCH /api/profiles/{id} must also preserve enriched userCount=1 and selfHostedNodeCount=1.
 	code, profPatch := doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profileID, map[string]any{
 		"name": "Enriched Plan Updated",
 	})
@@ -447,8 +450,8 @@ func TestProfileEnrichedPayloadAndMemberKickDisablePreservesFields(t *testing.T)
 		t.Fatalf("PATCH /api/profiles failed: %d %+v", code, profPatch)
 	}
 	patchedData := profPatch["data"].(map[string]any)
-	if patchedData["shareCount"] != float64(1) || patchedData["memberCount"] != float64(1) || patchedData["selfHostedNodeCount"] != float64(1) {
-		t.Fatalf("expected shareCount=1, memberCount=1, selfHostedNodeCount=1 on PATCH /api/profiles, got %+v", patchedData)
+	if patchedData["userCount"] != float64(1) || patchedData["selfHostedNodeCount"] != float64(1) {
+		t.Fatalf("expected userCount=1, selfHostedNodeCount=1 on PATCH /api/profiles, got %+v", patchedData)
 	}
 
 	// POST /api/members/{id}/kick with disable:true must disable without wiping note/flow/quota/expiry/maxOnlineIps.

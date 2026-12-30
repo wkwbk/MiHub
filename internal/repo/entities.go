@@ -2,9 +2,7 @@ package repo
 
 import (
 	"cmp"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"github.com/wkwbk/MiHub/internal/core"
@@ -32,7 +30,6 @@ var (
 	}
 	forbiddenHeaderPrefixes = []string{"proxy-", "sec-", "cf-"}
 	headerNamePattern       = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
-	profileLinkIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 	// ReservedPathRoots defines the top-level path segments reserved for panel, API, static assets, and subscription routes.
 	ReservedPathRoots = []string{"api", "cron", "panel", "sub", "assets", "icons", "_desktop", "@vite"}
@@ -44,9 +41,6 @@ var (
 		}
 		return m
 	}()
-	extraReservedProfileAliases = map[string]struct{}{
-		"sub": {}, "profile": {}, "profiles": {}, "token": {}, "default": {}, "all": {},
-	}
 )
 
 // BuildSubscriptionNodeCacheKey returns the SQLite cache key for a single subscription's parsed nodes.
@@ -502,21 +496,6 @@ type ProfileResourceRef struct {
 	SortOrder int
 }
 
-// HydrateProfile parses stored profile JSON and overlays SSOT structured columns (download_count, short_link).
-func HydrateProfile(id, rawJSON string, cfgVer sql.NullInt64, downloadCount int64, shortLink string) (map[string]any, error) {
-	item, err := HydrateEntity(id, rawJSON, cfgVer)
-	if err != nil {
-		return nil, err
-	}
-	item["downloadCount"] = downloadCount
-	if shortLink != "" {
-		item["shortLink"] = shortLink
-	} else if cur, ok := item["shortLink"].(string); ok && cur != "" {
-		item["shortLink"] = ""
-	}
-	return item, nil
-}
-
 func extractBoolInt(v any, defaultVal int) int {
 	switch val := v.(type) {
 	case bool:
@@ -576,13 +555,10 @@ func extractNodeColumns(item map[string]any) (name, protocol string, enabled int
 	return
 }
 
-func extractProfileColumns(item map[string]any) (name string, enabled, isPublic int, sortIndex float64, downloadCount int64, shortLink string) {
+func extractProfileColumns(item map[string]any) (name string, enabled int, sortIndex float64) {
 	name, _ = item["name"].(string)
 	enabled = extractBoolInt(item["enabled"], 1)
-	isPublic = extractBoolInt(item["isPublic"], 0)
 	sortIndex, _ = ToFloat64(item["sortIndex"])
-	downloadCount, _ = ToInt64(item["downloadCount"])
-	shortLink, _ = item["shortLink"].(string)
 	return
 }
 
@@ -727,73 +703,4 @@ func MaxSortIndex(items []map[string]any) float64 {
 		}
 	}
 	return maxVal
-}
-
-// GenerateProfileLinkID generates a random p_<12 hex> identifier.
-func GenerateProfileLinkID() string {
-	var b [6]byte
-	_, _ = rand.Read(b[:])
-	return "p_" + hex.EncodeToString(b[:])
-}
-
-// EnsureProfileLinkID guarantees profile["linkId"] is non-empty and distinct from profile["id"].
-func EnsureProfileLinkID(profile map[string]any) (map[string]any, bool) {
-	if profile == nil {
-		return nil, false
-	}
-	existing, _ := profile["linkId"].(string)
-	trimmed := strings.TrimSpace(existing)
-	if trimmed != "" {
-		if profile["linkId"] != trimmed {
-			profile["linkId"] = trimmed
-			return profile, true
-		}
-		return profile, false
-	}
-	id, _ := profile["id"].(string)
-	next := GenerateProfileLinkID()
-	for id != "" && strings.EqualFold(next, strings.TrimSpace(id)) {
-		next = GenerateProfileLinkID()
-	}
-	profile["linkId"] = next
-	return profile, true
-}
-
-// ProfileLinkID returns the canonical public subscription identifier (linkId) for a profile.
-func ProfileLinkID(p map[string]any) string {
-	if p == nil {
-		return ""
-	}
-	if s, _ := p["linkId"].(string); strings.TrimSpace(s) != "" {
-		return strings.TrimSpace(s)
-	}
-	return ""
-}
-
-// ValidateProfileLinkID checks length, allowed chars, reserved aliases, and uniqueness against peers.
-func ValidateProfileLinkID(linkID string, currentID string, allProfiles []map[string]any) (string, string) {
-	trimmed := strings.TrimSpace(linkID)
-	if trimmed == "" {
-		return "", ""
-	}
-	if len(trimmed) > 64 {
-		return "too_long", "订阅链接标识过长（最多 64 个字符）"
-	}
-	if !profileLinkIDPattern.MatchString(trimmed) {
-		return "invalid_chars", "订阅链接标识仅支持字母、数字、连字符(-)和下划线(_)"
-	}
-	lower := strings.ToLower(trimmed)
-	if _, bad := extraReservedProfileAliases[lower]; bad || IsReservedPathRoot(trimmed) {
-		return "reserved", fmt.Sprintf("%q 是系统保留路径，不能作为订阅链接标识", trimmed)
-	}
-	for _, peer := range allProfiles {
-		peerID, _ := peer["id"].(string)
-		if strings.TrimSpace(peerID) == strings.TrimSpace(currentID) {
-			continue
-		}
-		if peerLink := ProfileLinkID(peer); peerLink != "" && strings.EqualFold(peerLink, trimmed) {
-			return "duplicate", fmt.Sprintf("订阅链接标识 %q 已被其他订阅组占用", trimmed)
-		}
-	}
-	return "", ""
 }

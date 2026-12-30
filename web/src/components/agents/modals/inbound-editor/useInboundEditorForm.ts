@@ -211,6 +211,7 @@ export function useInboundEditorForm(props: InboundEditorProps, callbacks: Inbou
       tabs.push({ id: 'network', label: t('agents.modals.inboundEditor.tabNetwork') });
     }
     tabs.push({ id: 'advanced', label: t('agents.modals.inboundEditor.tabAdvanced') });
+    tabs.push({ id: 'preview', label: t('agents.modals.inboundEditor.tabPreview') });
     return tabs;
   });
 

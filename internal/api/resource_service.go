@@ -178,8 +178,6 @@ type resourceServiceDeps struct {
 	cache            *repo.CacheRepo
 	settings         *repo.SettingsRepo
 	master           *agent.MasterServer
-	syncProfileUpd   func(ctx context.Context, oldProfile, newProfile map[string]any) *shortLinkSyncSummary
-	syncProfilesDel  func(ctx context.Context, deletedProfiles []map[string]any, trackedLinks []repo.ProfileShortLinkRecord) *shortLinkSyncSummary
 	syncAuthBindings func(ctx context.Context) ([]string, error)
 }
 
@@ -195,20 +193,6 @@ func (s *resourceService) syncBindings(ctx context.Context) {
 	if s != nil && s.deps.syncAuthBindings != nil {
 		_, _ = s.deps.syncAuthBindings(ctx)
 	}
-}
-
-func (s *resourceService) syncProfileUpdated(ctx context.Context, oldProfile, newProfile map[string]any) *shortLinkSyncSummary {
-	if s != nil && s.deps.syncProfileUpd != nil {
-		return s.deps.syncProfileUpd(ctx, oldProfile, newProfile)
-	}
-	return nil
-}
-
-func (s *resourceService) syncProfilesDeleted(ctx context.Context, deletedProfiles []map[string]any, trackedLinks []repo.ProfileShortLinkRecord) *shortLinkSyncSummary {
-	if s != nil && s.deps.syncProfilesDel != nil {
-		return s.deps.syncProfilesDel(ctx, deletedProfiles, trackedLinks)
-	}
-	return nil
 }
 
 func (s *resourceService) listPeersByKind(ctx context.Context, cfg resourceConfig) ([]map[string]any, error) {
@@ -754,16 +738,6 @@ func extProfileOpts() profileMutationOpts {
 	}
 }
 
-func rotateProfileLinkID(next, current map[string]any) {
-	prevLink := strings.ToLower(trimmedStr(current, "linkId"))
-	internalID := strings.ToLower(trimmedStr(current, "id"))
-	newLink := repo.GenerateProfileLinkID()
-	for strings.ToLower(newLink) == prevLink || strings.ToLower(newLink) == internalID {
-		newLink = repo.GenerateProfileLinkID()
-	}
-	next["linkId"] = newLink
-}
-
 func (s *resourceService) validateExtProfileRefs(ctx context.Context, subIDs, nodeIDs []string) *serviceError {
 	if len(subIDs) == 0 && len(nodeIDs) == 0 {
 		return nil
@@ -829,32 +803,24 @@ func (s *resourceService) createProfile(ctx context.Context, body map[string]any
 		if b, ok := body["enabled"].(bool); ok {
 			enabled = b
 		}
-		notifyOnAccess := true
-		if b, ok := body["notifyOnAccess"].(bool); ok {
-			notifyOnAccess = b
-		}
 		target := trimmedStr(body, "target")
 		if target == "" {
 			target = "clash"
 		}
 		next = map[string]any{
-			"id":             id,
-			"name":           trimmedStr(body, "name"),
-			"description":    strVal(body, "description"),
-			"tags":           repo.NormalizeTagArray(body["tags"]),
-			"enabled":        enabled,
-			"isPublic":       toBoolFlag(body["isPublic"]),
-			"notifyOnAccess": notifyOnAccess,
-			"linkId":         trimmedStr(body, "linkId"),
-			"subscriptions":  subIDs,
-			"manualNodes":    mnIDs,
-			"subProfiles":    []any{},
-			"target":         target,
-			"sortIndex":      computeNewSortIndex(allProfiles, body, opts.sortMode),
-			"downloadCount":  int64(0),
-			"configVersion":  int64(1),
-			"createdAt":      now,
-			"updatedAt":      now,
+			"id":            id,
+			"name":          trimmedStr(body, "name"),
+			"description":   strVal(body, "description"),
+			"tags":          repo.NormalizeTagArray(body["tags"]),
+			"enabled":       enabled,
+			"subscriptions": subIDs,
+			"manualNodes":   mnIDs,
+			"subProfiles":   []any{},
+			"target":        target,
+			"sortIndex":     computeNewSortIndex(allProfiles, body, opts.sortMode),
+			"configVersion": int64(1),
+			"createdAt":     now,
+			"updatedAt":     now,
 		}
 		if rawSH, has := body["selfHostedSource"]; has && rawSH != nil {
 			sh, present, parseErr := protocol.ParseProfileSelfHostedSource(rawSH)
@@ -868,7 +834,6 @@ func (s *resourceService) createProfile(ctx context.Context, body map[string]any
 	} else {
 		base := map[string]any{
 			"id":            id,
-			"downloadCount": int64(0),
 			"configVersion": int64(1),
 			"createdAt":     now,
 			"updatedAt":     now,
@@ -881,25 +846,6 @@ func (s *resourceService) createProfile(ctx context.Context, body map[string]any
 		next["id"] = id
 	}
 
-	next, _ = repo.EnsureProfileLinkID(next)
-	if code, msg := repo.ValidateProfileLinkID(strVal(next, "linkId"), id, allProfiles); code != "" {
-		errCode := code
-		if opts.invalidCustomIDCode != "" {
-			errCode = opts.invalidCustomIDCode
-		}
-		return nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: msg}
-	}
-	if linkID := strings.TrimSpace(strVal(next, "linkId")); linkID != "" {
-		if exists, sErr := s.deps.data.ShareTokenExists(ctx, linkID, ""); sErr != nil {
-			return nil, internalServiceError(sErr)
-		} else if exists {
-			errCode := "duplicate"
-			if opts.invalidCustomIDCode != "" {
-				errCode = opts.invalidCustomIDCode
-			}
-			return nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: "该订阅链接标识已被分享链接占用"}
-		}
-	}
 	if err := s.deps.data.PutProfile(ctx, next); err != nil {
 		return nil, internalServiceError(err)
 	}
@@ -940,12 +886,6 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 		}
 		if b, ok := body["enabled"].(bool); ok {
 			next["enabled"] = b
-		}
-		if b, ok := body["isPublic"].(bool); ok {
-			next["isPublic"] = b
-		}
-		if b, ok := body["notifyOnAccess"].(bool); ok {
-			next["notifyOnAccess"] = b
 		}
 		if _, has := body["target"]; has {
 			if t := trimmedStr(body, "target"); t != "" {
@@ -998,46 +938,13 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 	realID := trimmedStr(current, "id")
 	next["id"] = realID
 
-	shouldRotate := false
-	if opts.extDTOInputs {
-		shouldRotate = toBoolFlag(body["rotateLinkId"])
-	} else if rotate, ok := body["rotateLinkId"].(bool); ok && rotate {
-		shouldRotate = true
-	}
-	if shouldRotate {
-		rotateProfileLinkID(next, current)
-	} else if opts.extDTOInputs {
-		if lid := trimmedStr(body, "linkId"); lid != "" {
-			next["linkId"] = lid
-		}
-	}
-	next, _ = repo.EnsureProfileLinkID(next)
-
 	if trimmedStr(next, "name") == "" {
 		return nil, nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
 	}
 
-	allProfiles, err := s.deps.data.ListProfiles(ctx)
+	_, err = s.deps.data.ListProfiles(ctx)
 	if err != nil {
 		return nil, nil, internalServiceError(err)
-	}
-	if code, msg := repo.ValidateProfileLinkID(strVal(next, "linkId"), realID, allProfiles); code != "" {
-		errCode := code
-		if opts.invalidCustomIDCode != "" {
-			errCode = opts.invalidCustomIDCode
-		}
-		return nil, nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: msg}
-	}
-	if linkID := strings.TrimSpace(strVal(next, "linkId")); linkID != "" {
-		if exists, sErr := s.deps.data.ShareTokenExists(ctx, linkID, ""); sErr != nil {
-			return nil, nil, internalServiceError(sErr)
-		} else if exists {
-			errCode := "duplicate"
-			if opts.invalidCustomIDCode != "" {
-				errCode = opts.invalidCustomIDCode
-			}
-			return nil, nil, &serviceError{status: http.StatusBadRequest, code: errCode, message: "该订阅链接标识已被分享链接占用"}
-		}
 	}
 
 	next["updatedAt"] = nowISO()
@@ -1070,8 +977,7 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 
 	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
-	syncSummary := s.syncProfileUpdated(ctx, current, saved)
-	return saved, syncSummary, nil
+	return saved, nil, nil
 }
 
 func appendProfileDeleteTokens(tokens []string, p map[string]any) []string {
@@ -1080,9 +986,6 @@ func appendProfileDeleteTokens(tokens []string, p map[string]any) []string {
 	}
 	if pid := trimmedStr(p, "id"); pid != "" {
 		tokens = append(tokens, pid)
-	}
-	if lid := trimmedStr(p, "linkId"); lid != "" {
-		tokens = append(tokens, lid)
 	}
 	return tokens
 }
@@ -1096,7 +999,6 @@ func (s *resourceService) deleteProfile(ctx context.Context, id string, opts pro
 		return "", nil, nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 	}
 	realID := strVal(current, "id")
-	trackedLinks, _ := s.deps.data.ListProfileShortLinksByProfileIDs(ctx, []string{realID})
 	tokens := appendProfileDeleteTokens(nil, current)
 	updatedProfiles, err := s.deps.data.DeleteProfilesAndPruneSubRefs(ctx, []map[string]any{current}, tokens)
 	if err != nil && !opts.ignorePruneErr {
@@ -1104,8 +1006,7 @@ func (s *resourceService) deleteProfile(ctx context.Context, id string, opts pro
 	}
 	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
-	syncSummary := s.syncProfilesDeleted(ctx, []map[string]any{current}, trackedLinks)
-	return realID, updatedProfiles, syncSummary, nil
+	return realID, updatedProfiles, nil, nil
 }
 
 func (s *resourceService) batchDeleteProfiles(ctx context.Context, targetAll bool, idSet map[string]struct{}) ([]string, []map[string]any, *shortLinkSyncSummary, *serviceError) {
@@ -1114,8 +1015,8 @@ func (s *resourceService) batchDeleteProfiles(ctx context.Context, targetAll boo
 		return nil, nil, nil, internalServiceError(err)
 	}
 	toDelete := make([]map[string]any, 0)
-	deletedIDs := make([]string, 0)
 	pruneTokens := make([]string, 0)
+	deletedIDs := make([]string, 0)
 	for _, p := range all {
 		pid := trimmedStr(p, "id")
 		_, selected := idSet[pid]
@@ -1125,15 +1026,13 @@ func (s *resourceService) batchDeleteProfiles(ctx context.Context, targetAll boo
 			pruneTokens = appendProfileDeleteTokens(pruneTokens, p)
 		}
 	}
-	trackedLinks, _ := s.deps.data.ListProfileShortLinksByProfileIDs(ctx, deletedIDs)
 	updatedProfiles, err := s.deps.data.DeleteProfilesAndPruneSubRefs(ctx, toDelete, pruneTokens)
 	if err != nil {
 		return nil, nil, nil, internalServiceError(err)
 	}
 	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
-	syncSummary := s.syncProfilesDeleted(ctx, toDelete, trackedLinks)
-	return deletedIDs, updatedProfiles, syncSummary, nil
+	return deletedIDs, updatedProfiles, nil, nil
 }
 
 // =========================================================================

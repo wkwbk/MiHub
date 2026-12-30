@@ -166,8 +166,8 @@ describe('Single-item delete confirmation', () => {
 
     const cancelPromise = handleDeleteProfile('prof-1');
     expect(useConfirmState().value).toMatchObject({
-      title: '确认删除订阅组',
-      message: '确定要删除订阅组「HK Profile」吗？此操作不可恢复。',
+      title: '确认删除方案',
+      message: '确定要删除方案「HK Profile」吗？此操作不可恢复。',
       confirmText: '删除',
       variant: 'danger',
     });

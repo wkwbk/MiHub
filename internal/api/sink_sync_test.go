@@ -142,74 +142,85 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 		t.Fatalf("save sink settings failed: %d %+v", code, resp)
 	}
 
-	// Create two profiles: "vip" and "vip2" (prefix-similar to verify no false match).
-	code, p1Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/profiles", map[string]any{
-		"name":   "VIP Profile",
-		"linkId": "vip",
-	})
+	// Create two route plans + two users ("vip" and "vip2", prefix-similar to verify no false match).
+	code, p1Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/profiles", map[string]any{"name": "VIP Profile"})
 	if code != http.StatusCreated {
 		t.Fatalf("create profile 1 failed: %d %+v", code, p1Resp)
 	}
-	p1Data := p1Resp["data"].(map[string]any)
-	p1ID := p1Data["id"].(string)
+	p1ID := p1Resp["data"].(map[string]any)["id"].(string)
 
-	code, p2Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/profiles", map[string]any{
-		"name":   "VIP2 Profile",
-		"linkId": "vip2",
-	})
+	code, p2Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/profiles", map[string]any{"name": "VIP2 Profile"})
 	if code != http.StatusCreated {
 		t.Fatalf("create profile 2 failed: %d %+v", code, p2Resp)
 	}
 	p2ID := p2Resp["data"].(map[string]any)["id"].(string)
 
-	// 1. Create universal short link saved to profile 1.
+	code, u1Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/members", map[string]any{
+		"email":  "VIP User",
+		"kind":   "standard",
+		"token":  "vip01",
+		"planId": p1ID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create user 1 failed: %d %+v", code, u1Resp)
+	}
+	u1ID := u1Resp["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+
+	code, u2Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/members", map[string]any{
+		"email":  "VIP2 User",
+		"kind":   "standard",
+		"token":  "vip02",
+		"planId": p2ID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create user 2 failed: %d %+v", code, u2Resp)
+	}
+	u2ID := u2Resp["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+
+	// 1. Create universal short link saved to user 1.
 	code, sl1 := doAdminJSON(t, baseURL, http.MethodPost, "/api/shortlink/create", map[string]any{
-		"url":           "https://mihub.example.com/sub/vip",
-		"slug":          "vip-univ",
-		"profileId":     p1ID,
-		"saveToProfile": true,
+		"url":        "https://mihub.example.com/sub/vip01",
+		"slug":       "vip-univ",
+		"userId":     u1ID,
+		"saveToUser": true,
 	})
 	if code != http.StatusOK || sl1["success"] != true {
 		t.Fatalf("create sl1 failed: %d %+v", code, sl1)
 	}
 
-	// 2. Create Clash format short link for profile 1 (saveToProfile=false, still tracked!).
+	// 2. Create Clash format short link for user 1 (saveToUser=false, still tracked!).
 	code, sl2 := doAdminJSON(t, baseURL, http.MethodPost, "/api/shortlink/create", map[string]any{
-		"url":           "https://mihub.example.com/sub/vip?clash",
-		"slug":          "vip-clash",
-		"profileId":     p1ID,
-		"saveToProfile": false,
+		"url":        "https://mihub.example.com/sub/vip01?clash",
+		"slug":       "vip-clash",
+		"userId":     u1ID,
+		"saveToUser": false,
 	})
 	if code != http.StatusOK || sl2["success"] != true {
 		t.Fatalf("create sl2 failed: %d %+v", code, sl2)
 	}
 
-	// 3. Seed a legacy untracked Sink link pointing to profile 1 (with expiration & masked password)
-	// and an unrelated Sink link pointing to profile 2 ("vip2").
+	// 3. Seed a legacy untracked Sink link pointing to user 1 (with expiration & masked password)
+	// and an unrelated Sink link pointing to user 2 ("vip02").
 	sink.mu.Lock()
 	sink.links["vip-legacy"] = mockSinkRecord{
 		Slug:       "vip-legacy",
-		URL:        "https://mihub.example.com/sub/vip/surge.conf?singbox=1",
+		URL:        "https://mihub.example.com/sub/vip01/surge.conf?singbox=1",
 		Expiration: 1893456000,
 		Password:   "***masked***",
 	}
 	sink.links["vip2-keep"] = mockSinkRecord{
 		Slug:    "vip2-keep",
-		URL:     "https://mihub.example.com/sub/vip2",
-		Comment: "mihub:profile:" + p2ID,
+		URL:     "https://mihub.example.com/sub/vip02",
+		Comment: "mihub:user:" + u2ID,
 	}
 	sink.mu.Unlock()
 
-	// === Test A: Update linkId from "vip" -> "vip-new" ===
-	code, patchResp := doAdminJSON(t, baseURL, http.MethodPatch, "/api/profiles/"+p1ID, map[string]any{
-		"linkId": "vip-new",
+	// === Test A: Update user 1 token from "vip01" -> "vip-new" ===
+	code, patchResp := doAdminJSON(t, baseURL, http.MethodPatch, "/api/members/"+u1ID, map[string]any{
+		"token": "vip-new",
 	})
 	if code != http.StatusOK || patchResp["success"] != true {
-		t.Fatalf("patch profile linkId failed: %d %+v", code, patchResp)
-	}
-	syncMap, _ := patchResp["shortLinkSync"].(map[string]any)
-	if syncMap == nil || int(syncMap["updated"].(float64)) != 3 {
-		t.Fatalf("expected 3 updated short links, got %+v", syncMap)
+		t.Fatalf("patch user token failed: %d %+v", code, patchResp)
 	}
 
 	sink.mu.Lock()
@@ -230,66 +241,49 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 			t.Fatalf("edit payload must not echo masked password: %+v", p)
 		}
 	}
-	if got := sink.links["vip2-keep"].URL; got != "https://mihub.example.com/sub/vip2" {
+	if got := sink.links["vip2-keep"].URL; got != "https://mihub.example.com/sub/vip02" {
 		t.Fatalf("vip2-keep should not be modified: %q", got)
 	}
 	sink.mu.Unlock()
 
-	p1LinkID := "vip-new"
+	u1Tok := "vip-new"
 
-	// === Test B: Rotate linkId -> updates Sink short links to new random p_ linkId ===
-	code, rotResp := doAdminJSON(t, baseURL, http.MethodPatch, "/api/profiles/"+p1ID, map[string]any{
-		"rotateLinkId": true,
-	})
+	// === Test B: Rotate user 1 token -> updates Sink short links to new random token ===
+	code, rotResp := doAdminJSON(t, baseURL, http.MethodPost, "/api/members/"+u1ID+"/rotate-token", nil)
 	if code != http.StatusOK || rotResp["success"] != true {
-		t.Fatalf("rotateLinkId failed: %d %+v", code, rotResp)
+		t.Fatalf("rotate-token failed: %d %+v", code, rotResp)
 	}
-	rotatedLinkID := rotResp["data"].(map[string]any)["linkId"].(string)
-	if !strings.HasPrefix(rotatedLinkID, "p_") || rotatedLinkID == p1LinkID {
-		t.Fatalf("expected rotated p_ linkId distinct from %q, got %q", p1LinkID, rotatedLinkID)
+	rotatedTok := rotResp["data"].(map[string]any)["subscription"].(map[string]any)["token"].(string)
+	if rotatedTok == "" || rotatedTok == u1Tok {
+		t.Fatalf("expected rotated token distinct from %q, got %q", u1Tok, rotatedTok)
 	}
-	p1LinkID = rotatedLinkID
+	u1Tok = rotatedTok
 	sink.mu.Lock()
-	if got := sink.links["vip-univ"].URL; got != "https://mihub.example.com/sub/"+p1LinkID {
-		t.Fatalf("expected rotated linkId %q on vip-univ, got %q", p1LinkID, got)
+	if got := sink.links["vip-univ"].URL; got != "https://mihub.example.com/sub/"+u1Tok {
+		t.Fatalf("expected rotated token %q on vip-univ, got %q", u1Tok, got)
 	}
 	sink.mu.Unlock()
 
-	// === Test C: Update global profileToken ("sub" -> "feed") & myToken ===
-	sink.mu.Lock()
-	sink.links["global-sl"] = mockSinkRecord{
-		Slug: "global-sl",
-		URL:  "https://mihub.example.com/sub/global-tok?clash",
-	}
-	sink.mu.Unlock()
-
+	// === Test C: Update global profileToken ("sub" -> "feed") ===
 	code, setResp := doAdminJSON(t, baseURL, http.MethodPost, "/api/settings", map[string]any{
 		"profileToken": "feed",
-		"myToken":      "global-tok-2",
 	})
 	if code != http.StatusOK || setResp["success"] != true {
 		t.Fatalf("update settings failed: %d %+v", code, setResp)
 	}
 	sink.mu.Lock()
-	if got := sink.links["vip-univ"].URL; got != "https://mihub.example.com/feed/"+p1LinkID {
+	if got := sink.links["vip-univ"].URL; got != "https://mihub.example.com/feed/"+u1Tok {
 		t.Fatalf("expected profileToken updated on vip-univ, got %q", got)
 	}
-	if got := sink.links["vip2-keep"].URL; got != "https://mihub.example.com/feed/vip2" {
+	if got := sink.links["vip2-keep"].URL; got != "https://mihub.example.com/feed/vip02" {
 		t.Fatalf("expected profileToken updated on vip2-keep, got %q", got)
-	}
-	if got := sink.links["global-sl"].URL; got != "https://mihub.example.com/feed/global-tok-2?clash" {
-		t.Fatalf("expected global-sl updated, got %q", got)
 	}
 	sink.mu.Unlock()
 
-	// === Test D: Delete profile 1 -> deletes all 3 short links, keeps profile 2 & global ===
-	code, delResp := doAdminJSON(t, baseURL, http.MethodDelete, "/api/profiles/"+p1ID, nil)
+	// === Test D: Delete user 1 -> deletes all 3 short links, keeps user 2 ===
+	code, delResp := doAdminJSON(t, baseURL, http.MethodDelete, "/api/members/"+u1ID, nil)
 	if code != http.StatusOK || delResp["success"] != true {
-		t.Fatalf("delete profile 1 failed: %d %+v", code, delResp)
-	}
-	delSync, _ := delResp["shortLinkSync"].(map[string]any)
-	if delSync == nil || int(delSync["deleted"].(float64)) != 3 {
-		t.Fatalf("expected 3 deleted short links, got %+v", delSync)
+		t.Fatalf("delete user 1 failed: %d %+v", code, delResp)
 	}
 	sink.mu.Lock()
 	for _, gone := range []string{"vip-univ", "vip-clash", "vip-legacy"} {
@@ -300,27 +294,24 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	if _, exists := sink.links["vip2-keep"]; !exists {
 		t.Fatalf("vip2-keep must remain in Sink")
 	}
-	if _, exists := sink.links["global-sl"]; !exists {
-		t.Fatalf("global-sl must remain in Sink")
-	}
 	sink.mu.Unlock()
 
-	// === Test E: Batch delete with Sink failure does not block local deletion ===
+	// === Test E: Delete user 2 with Sink failure does not block local deletion ===
 	sink.mu.Lock()
 	sink.failDelete = true
 	sink.mu.Unlock()
 
-	code, batchDelResp := doAdminJSON(t, baseURL, http.MethodPost, "/api/profiles/batch-delete", map[string]any{
-		"ids": []string{p2ID},
-	})
-	if code != http.StatusOK || batchDelResp["success"] != true {
-		t.Fatalf("batch delete should succeed even if Sink fails: %d %+v", code, batchDelResp)
+	code, del2Resp := doAdminJSON(t, baseURL, http.MethodDelete, "/api/members/"+u2ID, nil)
+	if code != http.StatusOK || del2Resp["success"] != true {
+		t.Fatalf("delete user 2 should succeed even if Sink fails: %d %+v", code, del2Resp)
 	}
-	batchSync, _ := batchDelResp["shortLinkSync"].(map[string]any)
-	if batchSync == nil || int(batchSync["failed"].(float64)) != 1 {
-		t.Fatalf("expected failed=1 in batch shortLinkSync, got %+v", batchSync)
+	code, getU2Resp := doAdminJSON(t, baseURL, http.MethodGet, "/api/members", nil)
+	if code != http.StatusOK {
+		t.Fatalf("list members after delete failed: %d %+v", code, getU2Resp)
 	}
-	if errs, _ := batchSync["errors"].([]any); len(errs) == 0 || !strings.Contains(errs[0].(string), "sink delete failure") {
-		t.Fatalf("expected sink error detail, got %+v", batchSync["errors"])
+	for _, raw := range getU2Resp["data"].([]any) {
+		if raw.(map[string]any)["member"].(map[string]any)["id"] == u2ID {
+			t.Fatalf("expected u2 deleted locally despite Sink failure")
+		}
 	}
 }

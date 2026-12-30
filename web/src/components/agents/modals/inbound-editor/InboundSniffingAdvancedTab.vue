@@ -1,10 +1,9 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
-import { Button } from '@/components/ui/button/index.js';
-import { DialogSection } from '@/components/ui/dialog/index.js';
-import { ScrollArea } from '@/components/ui/scroll-area/index.js';
 import DatePicker from '@/components/ui/DatePicker.vue';
+import { DialogSection } from '@/components/ui/dialog/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
@@ -12,6 +11,7 @@ import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { SNIFFING_DEST_OPTIONS, TRAFFIC_RESET_OPTIONS } from '../../constants.js';
 import type { CoreProtocolCapability } from '../../types.js';
 import InboundSockoptSection from '../InboundSockoptSection.vue';
+import InboundFormField from './InboundFormField.vue';
 import InboundProtocolTab from './InboundProtocolTab.vue';
 import { DEFAULT_RELAY_SENTINEL, type InboundEditorFormState } from './useInboundEditorForm.js';
 
@@ -19,14 +19,11 @@ const props = defineProps<{
   cap: CoreProtocolCapability;
   form: InboundEditorFormState;
   relayTargetOptions: Array<{ value: string; label: string }>;
-  showJsonPreview: boolean;
-  previewPayloadJson: string;
   generatingVlessEnc?: boolean;
 }>();
 
 const emit = defineEmits<{
   'toggle-sniff-dest': [dest: string];
-  'update:show-json-preview': [value: boolean];
   'generate-vless-enc-keys': [];
 }>();
 
@@ -46,71 +43,79 @@ const expiryPresets = computed(() => [
 
 <template>
   <div class="bezel-section-raw bezel-sections">
-    <!-- Quota, Expiry & Share Override -->
-    <DialogSection :title="t('agents.modals.inboundEditor.quotaShareSectionTitle')" body-class="space-y-3">
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.totalTrafficResetLabel') }}</span>
-        <div class="flex flex-wrap items-center gap-2">
-          <input
-            v-model.number="form.totalGBInput"
-            class="w-28 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
-            min="0"
-            step="1"
-            type="number"
-          />
-          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.totalGbUnit') }}</span>
-          <div class="w-full sm:w-40">
-            <Select v-model="form.trafficReset">
-              <SelectTrigger size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem v-for="opt in TRAFFIC_RESET_OPTIONS" :key="opt.value" :value="opt.value">
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+    <!-- Section 1: Quota, Expiry & Share Override -->
+    <DialogSection :title="t('agents.modals.inboundEditor.quotaShareSectionTitle')">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-x-3.5 gap-y-3">
+        <InboundFormField
+          :help="t('agents.modals.inboundEditor.totalGbUnit')"
+          :label="t('agents.modals.inboundEditor.totalTrafficLimitLabel')"
+          class="sm:col-span-4"
+        >
+          <div class="relative flex items-center">
+            <Input
+              v-model.number="form.totalGBInput"
+              class="pr-10 font-mono"
+              min="0"
+              size="sm"
+              step="1"
+              type="number"
+            />
+            <span class="pointer-events-none absolute right-2.5 font-mono text-[11px] text-fg-muted">
+              {{ t('agents.modals.inboundEditor.unitGb') }}
+            </span>
           </div>
-        </div>
-      </div>
+        </InboundFormField>
 
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.expiryLabel') }}</span>
-        <DatePicker
-          v-model="form.expiryLocal"
-          :aria-label="t('agents.modals.inboundEditor.expiryLabel')"
-          :presets="expiryPresets"
-          show-time
-          size="sm"
-        />
-      </div>
+        <InboundFormField :label="t('agents.modals.inboundEditor.trafficResetCycleLabel')" class="sm:col-span-4">
+          <Select v-model="form.trafficReset">
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="opt in TRAFFIC_RESET_OPTIONS" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </InboundFormField>
 
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.shareOverrideLabel') }}</span>
-        <div class="flex flex-col sm:flex-row gap-2">
-          <input
+        <InboundFormField :label="t('agents.modals.inboundEditor.expiryLabel')" class="sm:col-span-4">
+          <DatePicker
+            v-model="form.expiryLocal"
+            :aria-label="t('agents.modals.inboundEditor.expiryLabel')"
+            :presets="expiryPresets"
+            show-time
+            size="sm"
+          />
+        </InboundFormField>
+
+        <InboundFormField :label="t('agents.modals.inboundEditor.shareHostLabel')" class="sm:col-span-8">
+          <Input
             v-model="form.shareHost"
             :placeholder="t('agents.modals.inboundEditor.shareHostPlaceholder')"
-            class="w-full sm:flex-1 sm:min-w-0 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+            size="sm"
             type="text"
           />
-          <input
+        </InboundFormField>
+
+        <InboundFormField :label="t('agents.modals.inboundEditor.sharePortLabel')" class="sm:col-span-4">
+          <Input
             v-model.number="form.sharePort"
             :placeholder="t('agents.modals.inboundEditor.sharePortPlaceholder')"
-            class="w-full sm:w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
+            class="font-mono"
             max="65535"
             min="0"
+            size="sm"
             type="number"
           />
-        </div>
+        </InboundFormField>
       </div>
     </DialogSection>
 
-    <!-- Protocol Advanced Options (e.g. VLESS decryption/encryption/testseed/fallbacks, Trojan fallbacks) -->
+    <!-- Section 2: Protocol Advanced Options (VLESS Encryption / Testseed / Fallbacks, Trojan Fallbacks) -->
     <DialogSection
       v-if="hasProtocolAdvanced"
       :title="`${cap.label} · ${t('agents.modals.inboundEditor.protocolAdvancedSectionTitle')}`"
-      body-class="space-y-3"
     >
       <InboundProtocolTab
         :cap="cap"
@@ -121,138 +126,126 @@ const expiryPresets = computed(() => [
       />
     </DialogSection>
 
-    <!-- Sniffing (only rendered if core + protocol supports sniffing) -->
+    <!-- Section 3: Sniffing (with Master Switch in Section Header; auto-collapses when off) -->
     <DialogSection
       v-if="cap.canSniffing"
+      :flush="!form.sniffingEnabled"
+      :header-class="!form.sniffingEnabled ? 'border-b-0' : ''"
       :title="t('agents.modals.inboundEditor.sniffingSectionTitle')"
-      body-class="space-y-3"
-    >
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.enableSniffingLabel') }}</span>
-        <Switch v-model="form.sniffingEnabled" :aria-label="t('agents.modals.inboundEditor.enableSniffingAria')" />
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">destOverride</span>
-        <div class="flex flex-wrap gap-2">
-          <button
-            v-for="dest in SNIFFING_DEST_OPTIONS"
-            :key="dest"
-            :class="
-              form.sniffDestOverride.includes(dest)
-                ? 'border-accent bg-accent/15 text-fg font-medium'
-                : 'border-line bg-inset text-fg-muted'
-            "
-            class="h-7 inline-flex items-center justify-center px-2.5 rounded-md border text-[11px] font-mono transition-colors"
-            type="button"
-            @click="emit('toggle-sniff-dest', dest)"
-          >
-            {{ dest }}
-          </button>
-        </div>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.sniffingModeLabel') }}</span>
-        <div class="flex flex-wrap items-center gap-4">
-          <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
-            <Switch v-model="form.sniffMetadataOnly" />
-            <span>metadataOnly</span>
-          </label>
-          <label class="inline-flex items-center gap-2 text-fg-muted cursor-pointer">
-            <Switch v-model="form.sniffRouteOnly" />
-            <span>routeOnly</span>
-          </label>
-        </div>
-      </div>
-      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.excludedDomainsLabel') }}</span>
-        <input
-          v-model="form.sniffDomainsExcluded"
-          :placeholder="t('agents.modals.inboundEditor.excludedDomainsPlaceholder')"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-          type="text"
-        />
-      </label>
-    </DialogSection>
-
-    <!-- Sockopt (only rendered if core + protocol supports sockopt) -->
-    <InboundSockoptSection v-if="cap.canSockopt" v-model="form.sockopt" />
-
-    <!-- Multi-machine Relay -->
-    <div class="space-y-3">
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <div class="flex items-center gap-1 sm:justify-end">
-          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.relayTargetLabel') }}</span>
-          <SettingHelpTip :content="t('agents.modals.inboundEditor.relayDefaultDesc')" />
-        </div>
-        <Select
-          :model-value="form.relayTargetWorkerId || DEFAULT_RELAY_SENTINEL"
-          @update:model-value="
-            (val) => {
-              form.relayTargetWorkerId = val === DEFAULT_RELAY_SENTINEL ? '' : String(val ?? '');
-            }
-          "
-        >
-          <SelectTrigger size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem
-              v-for="opt in relayTargetOptions"
-              :key="opt.value || DEFAULT_RELAY_SENTINEL"
-              :value="opt.value || DEFAULT_RELAY_SENTINEL"
-            >
-              {{ opt.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div
-        v-if="form.relayTargetWorkerId"
-        class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-x-4 gap-y-1.5"
-      >
-        <span class="text-fg-muted sm:text-right pt-0.5">{{ t('agents.modals.inboundEditor.relayDescLabel') }}</span>
-        <p class="text-[11px] text-sky-600 dark:text-sky-400 leading-relaxed">
-          {{ t('agents.modals.inboundEditor.relayActiveDesc') }}
-        </p>
-      </div>
-    </div>
-
-    <!-- Tier 0 Raw Stream JSON Override Escape Hatch (e.g. finalmask or newly released core fields) -->
-    <DialogSection>
-      <template #title>
-        <span class="text-xs font-semibold text-fg">
-          {{ t('agents.modals.inboundEditor.rawStreamPatchTitle') }}
-        </span>
-        <SettingHelpTip :content="t('agents.modals.inboundEditor.rawStreamPatchHint')" />
-      </template>
-      <Textarea
-        v-model="form.rawStreamPatchText"
-        :placeholder="t('agents.modals.inboundEditor.rawStreamPatchPlaceholder')"
-        class="py-1.5 text-xs font-mono"
-        rows="3"
-      />
-    </DialogSection>
-
-    <!-- JSON Payload Preview -->
-    <DialogSection
-      :header-class="!showJsonPreview ? 'border-b-0' : ''"
-      :title="t('agents.modals.inboundEditor.payloadJsonPreviewTitle')"
-      flush
     >
       <template #actions>
-        <Button size="xs" type="button" variant="ghost" @click="emit('update:show-json-preview', !showJsonPreview)">
-          {{
-            showJsonPreview
-              ? t('agents.modals.inboundEditor.collapseJson')
-              : t('agents.modals.inboundEditor.expandJson')
-          }}
-        </Button>
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none text-xs">
+          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.enabledLabel') }}</span>
+          <Switch v-model="form.sniffingEnabled" :aria-label="t('agents.modals.inboundEditor.enableSniffingAria')" />
+        </label>
       </template>
-      <ScrollArea v-if="showJsonPreview" class="max-h-60" horizontal>
-        <pre class="px-3.5 py-3 sm:px-4 text-[11px] font-mono text-fg-muted leading-relaxed whitespace-pre">{{
-          previewPayloadJson
-        }}</pre>
-      </ScrollArea>
+
+      <div v-if="form.sniffingEnabled" class="grid grid-cols-1 sm:grid-cols-12 gap-x-3.5 gap-y-3">
+        <InboundFormField :label="t('agents.modals.inboundEditor.sniffTargetsLabel')" class="sm:col-span-6">
+          <div class="grid grid-cols-4 gap-1.5">
+            <button
+              v-for="dest in SNIFFING_DEST_OPTIONS"
+              :key="dest"
+              :class="
+                form.sniffDestOverride.includes(dest)
+                  ? 'border-accent bg-accent/15 text-fg font-medium'
+                  : 'border-line bg-inset text-fg-muted hover:border-line-strong hover:text-fg'
+              "
+              class="h-8 w-full inline-flex items-center justify-center px-2 rounded-md border text-[11px] font-mono transition-colors"
+              type="button"
+              @click="emit('toggle-sniff-dest', dest)"
+            >
+              {{ dest }}
+            </button>
+          </div>
+        </InboundFormField>
+
+        <InboundFormField :label="t('agents.modals.inboundEditor.excludedDomainsLabel')" class="sm:col-span-6">
+          <Input
+            v-model="form.sniffDomainsExcluded"
+            :placeholder="t('agents.modals.inboundEditor.excludedDomainsPlaceholder')"
+            class="font-mono"
+            size="sm"
+            type="text"
+          />
+        </InboundFormField>
+
+        <div class="sm:col-span-6">
+          <label class="setting-switch-card h-full cursor-pointer select-none">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-mono text-xs font-medium text-fg">metadataOnly</span>
+              <SettingHelpTip :content="t('agents.modals.inboundEditor.sniffMetadataOnlyDesc')" />
+            </div>
+            <Switch v-model="form.sniffMetadataOnly" class="shrink-0" />
+          </label>
+        </div>
+
+        <div class="sm:col-span-6">
+          <label class="setting-switch-card h-full cursor-pointer select-none">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-mono text-xs font-medium text-fg">routeOnly</span>
+              <SettingHelpTip :content="t('agents.modals.inboundEditor.sniffRouteOnlyDesc')" />
+            </div>
+            <Switch v-model="form.sniffRouteOnly" class="shrink-0" />
+          </label>
+        </div>
+      </div>
+    </DialogSection>
+
+    <!-- Section 4: Sockopt (wrapped cleanly in its own DialogSection) -->
+    <InboundSockoptSection v-if="cap.canSockopt" v-model="form.sockopt" />
+
+    <!-- Section 5: Cross-Host Relay & Raw Stream JSON Override -->
+    <DialogSection :title="t('agents.modals.inboundEditor.relayAndOverrideSectionTitle')">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-x-3.5 gap-y-3">
+        <InboundFormField
+          :help="t('agents.modals.inboundEditor.relayDefaultDesc')"
+          :label="t('agents.modals.inboundEditor.relayTargetLabel')"
+          class="sm:col-span-12"
+        >
+          <Select
+            :model-value="form.relayTargetWorkerId || DEFAULT_RELAY_SENTINEL"
+            @update:model-value="
+              (val) => {
+                form.relayTargetWorkerId = val === DEFAULT_RELAY_SENTINEL ? '' : String(val ?? '');
+              }
+            "
+          >
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="opt in relayTargetOptions"
+                :key="opt.value || DEFAULT_RELAY_SENTINEL"
+                :value="opt.value || DEFAULT_RELAY_SENTINEL"
+              >
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </InboundFormField>
+
+        <div
+          v-if="form.relayTargetWorkerId"
+          class="sm:col-span-12 rounded-md border border-line-subtle bg-inset/35 px-3 py-2 text-[11px] text-fg-muted leading-relaxed"
+        >
+          {{ t('agents.modals.inboundEditor.relayActiveDesc') }}
+        </div>
+
+        <InboundFormField
+          :help="t('agents.modals.inboundEditor.rawStreamPatchHint')"
+          :label="t('agents.modals.inboundEditor.rawStreamPatchTitle')"
+          class="sm:col-span-12"
+        >
+          <Textarea
+            v-model="form.rawStreamPatchText"
+            :placeholder="t('agents.modals.inboundEditor.rawStreamPatchPlaceholder')"
+            class="py-1.5 text-xs font-mono"
+            rows="2"
+          />
+        </InboundFormField>
+      </div>
     </DialogSection>
   </div>
 </template>

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent"
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
@@ -126,38 +127,47 @@ func buildSubCacheUAVariant(targetFormat, ua string, searchParams map[string]str
 	)
 }
 
-func resolveSubscriptionDisplayName(settingsMain, profile map[string]any, share *repo.ProfileShare) string {
+func resolveSubscriptionDisplayName(settingsMain, primaryPlan map[string]any, user *protocol.UserSpec, sub *repo.UserSubscription) string {
 	subName := trimmedStr(settingsMain, "fileName")
 	if subName == "" {
 		subName = "MiHub"
 	}
-	if profile != nil && trimmedStr(profile, "name") != "" {
-		subName = trimmedStr(profile, "name")
+	if primaryPlan != nil && trimmedStr(primaryPlan, "name") != "" {
+		subName = trimmedStr(primaryPlan, "name")
 	}
-	if share != nil && share.DisplayName != "" {
-		subName = share.DisplayName
+	if sub != nil && strings.TrimSpace(sub.DisplayName) != "" {
+		subName = strings.TrimSpace(sub.DisplayName)
+	} else if user != nil && strings.TrimSpace(user.Email) != "" && primaryPlan == nil {
+		subName = strings.TrimSpace(user.Email)
 	}
 	return subName
 }
 
-func applyShareExpiryToUserInfo(pipeline *builtSubscriptionPipeline, share *repo.ProfileShare, nowMs int64) string {
-	if share != nil && share.HideTrafficInfo {
+func applyUserSubExpiryToUserInfo(pipeline *builtSubscriptionPipeline, user *protocol.UserSpec, sub *repo.UserSubscription, nowMs int64) string {
+	if sub != nil && sub.HideTrafficInfo {
 		return ""
 	}
-	if share != nil {
-		var shareExpSec int64
-		if share.ExpiresAt != nil {
-			shareExpSec = *share.ExpiresAt / 1000
-		} else if share.ExpireMode == "after_first_use" && share.FirstUsedAt == nil && share.ExpireDurationSec > 0 {
-			shareExpSec = (nowMs + share.ExpireDurationSec*1000) / 1000
+	var effExpSec int64
+	if user != nil && user.ExpiryTime > 0 {
+		effExpSec = user.ExpiryTime / 1000
+	}
+	if sub != nil {
+		var subExpSec int64
+		if sub.ExpiresAt != nil && *sub.ExpiresAt > 0 {
+			subExpSec = *sub.ExpiresAt / 1000
+		} else if sub.ExpireMode == "after_first_use" && sub.FirstUsedAt == nil && sub.ExpireDurationSec > 0 {
+			subExpSec = (nowMs + sub.ExpireDurationSec*1000) / 1000
 		}
-		if shareExpSec > 0 {
-			if pipeline.AggregatedUserInfo == nil {
-				pipeline.AggregatedUserInfo = make(map[string]int64)
-			}
-			if curExp := pipeline.AggregatedUserInfo["expire"]; curExp <= 0 || shareExpSec < curExp {
-				pipeline.AggregatedUserInfo["expire"] = shareExpSec
-			}
+		if subExpSec > 0 && (effExpSec <= 0 || subExpSec < effExpSec) {
+			effExpSec = subExpSec
+		}
+	}
+	if effExpSec > 0 {
+		if pipeline.AggregatedUserInfo == nil {
+			pipeline.AggregatedUserInfo = make(map[string]int64)
+		}
+		if curExp := pipeline.AggregatedUserInfo["expire"]; curExp <= 0 || effExpSec < curExp {
+			pipeline.AggregatedUserInfo["expire"] = effExpSec
 		}
 	}
 	if len(pipeline.AggregatedUserInfo) > 0 {
@@ -189,18 +199,22 @@ func (rt *Router) renderPreparedSubscriptionOutput(
 func (rt *Router) writePortalHTML(
 	w http.ResponseWriter,
 	r *http.Request,
-	profile, settingsMain map[string]any,
+	primaryPlan, settingsMain map[string]any,
 	searchParams map[string]string,
 	pipeline builtSubscriptionPipeline,
-	share *repo.ProfileShare,
-	shareStatusReason string,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
+	statusReason string,
 ) {
-	subName := resolveSubscriptionDisplayName(settingsMain, profile, share)
+	subName := resolveSubscriptionDisplayName(settingsMain, primaryPlan, user, sub)
 	siteTitle := trimmedStr(settingsMain, "subPortalTitle")
 	if siteTitle == "" {
 		siteTitle = subName
 	}
-	notice := trimmedStr(profile, "portalNotice")
+	notice := ""
+	if sub != nil {
+		notice = strings.TrimSpace(sub.PortalNotice)
+	}
 	if notice == "" {
 		notice = trimmedStr(settingsMain, "subPortalNotice")
 	}
@@ -210,7 +224,7 @@ func (rt *Router) writePortalHTML(
 	}
 
 	var up, down, total, rem int64
-	if (share == nil || !share.HideTrafficInfo) && pipeline.AggregatedUserInfo != nil {
+	if (sub == nil || !sub.HideTrafficInfo) && pipeline.AggregatedUserInfo != nil {
 		up = pipeline.AggregatedUserInfo["upload"]
 		down = pipeline.AggregatedUserInfo["download"]
 		total = pipeline.AggregatedUserInfo["total"]
@@ -221,14 +235,19 @@ func (rt *Router) writePortalHTML(
 	expireText := ""
 	expireStatus := ""
 	expireState := "active"
-	expTime, hasExp := parseProfileExpiresAt(profile)
-	if share != nil && share.ExpiresAt != nil {
-		shareExp := time.UnixMilli(*share.ExpiresAt)
-		if !hasExp || shareExp.Before(expTime) {
-			expTime = shareExp
+	var expTime time.Time
+	hasExp := false
+	if user != nil && user.ExpiryTime > 0 {
+		expTime = time.UnixMilli(user.ExpiryTime)
+		hasExp = true
+	}
+	if sub != nil && sub.ExpiresAt != nil && *sub.ExpiresAt > 0 {
+		subExp := time.UnixMilli(*sub.ExpiresAt)
+		if !hasExp || subExp.Before(expTime) {
+			expTime = subExp
 			hasExp = true
 		}
-	} else if !hasExp && (share == nil || !share.HideTrafficInfo) && pipeline.AggregatedUserInfo != nil {
+	} else if !hasExp && (sub == nil || !sub.HideTrafficInfo) && pipeline.AggregatedUserInfo != nil {
 		if exp := pipeline.AggregatedUserInfo["expire"]; exp > 0 {
 			expTime = time.Unix(exp, 0)
 			hasExp = true
@@ -249,7 +268,7 @@ func (rt *Router) writePortalHTML(
 		expireState = "expired"
 	}
 
-	multiSocksCfg := resolveMultiSocksOptions(profile, settingsMain, searchParams)
+	multiSocksCfg := resolveMultiSocksOptions(primaryPlan, settingsMain, searchParams)
 	multiSocksPayload := map[string]any{
 		"enabled":        false,
 		"lite":           false,
@@ -311,8 +330,8 @@ func (rt *Router) writePortalHTML(
 		"defaultLocale": locale,
 		"multiSocks":    multiSocksPayload,
 	}
-	if share != nil {
-		payload["shareInfo"] = buildSharePortalInfo(share, time.Now().UnixMilli(), shareStatusReason)
+	if shareInfo := buildUserSubPortalInfo(user, sub, time.Now().UnixMilli(), statusReason); shareInfo != nil {
+		payload["shareInfo"] = shareInfo
 	}
 	rt.renderInjectedPortalHTML(w, settingsMain, payload, siteTitle)
 }

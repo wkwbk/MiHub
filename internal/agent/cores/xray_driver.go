@@ -91,11 +91,8 @@ func newXrayDriver() *xrayDriver {
 		},
 		{
 			ID:                  "hysteria",
-			Label:               "Hysteria2 (原生)",
+			Label:               "Hysteria2",
 			Category:            "quic",
-			Summary:             "Xray-core 原生内置的 Hysteria2 协议（基于 QUIC + Brutal 拥塞控制），单跑 Xray 节点即可提供高速 UDP 代理，无需额外部署 sing-box。",
-			Guide:               "1. 确认节点 Xray-core 版本支持原生 hysteria（v25.10+）；2. 在「传输与安全」页填写真实 TLS 证书路径或选已有托管证书；3. 如需抗封锁混淆，下方开启 Salamander 并填写混淆密码（底层自动生成 Xray finalmask）；4. 保存后直接复制 hysteria2:// 链接导入任意 Hysteria2 客户端即可。",
-			ClientsSupported:    []string{"v2rayNG", "v2rayN", "Shadowrocket", "Mihomo", "sing-box"},
 			ProtocolSection:     "hysteria2",
 			CanTransport:        false,
 			AllowedNetworks:     []string{"hysteria"},
@@ -116,7 +113,7 @@ func newXrayDriver() *xrayDriver {
 					Type:        "number",
 					Default:     60,
 					Placeholder: "60（范围 2~600）",
-					Help:        "Xray 原生 hysteriaSettings.udpIdleTimeout，默认 60 秒",
+					Help:        "hysteriaSettings.udpIdleTimeout，默认 60 秒",
 				},
 			},
 		},
@@ -124,9 +121,6 @@ func newXrayDriver() *xrayDriver {
 			ID:                "masque",
 			Label:             "MASQUE",
 			Category:          "tunnel",
-			Summary:           "Xray-core 原生 HTTP/3 MASQUE (RFC 9484) IP 隧道入站，将 IP 报文封装在标准 HTTP/3 CONNECT-IP 流中传输。",
-			Guide:             "1. 确认节点 Xray-core 支持 MASQUE 入站；2. 填写虚拟隧道网段（如 10.0.0.1/24）并在「传输与安全」配置有效 TLS 证书；3. 保存后使用支持 Xray MASQUE 的客户端连接。",
-			ClientsSupported:  []string{"Xray-core (MASQUE)", "v2rayN (新版)"},
 			CanTransport:      false,
 			AllowedNetworks:   []string{"masque"},
 			DefaultNetwork:    "masque",
@@ -255,9 +249,6 @@ func newXrayDriver() *xrayDriver {
 			{
 				ID:                "xdrive",
 				Label:             "XDrive (云存储应急通道)",
-				Summary:           "通过云存储 API（Google Drive / S3 / 自定义 HTTP 模板）读写分片文件传输流量，客户端与服务端不直连，适合 IP 被彻底封锁时的应急救援。",
-				Guide:             "1. 确认节点 Xray-core ≥ v26.10；2. 选择存储服务（推荐 S3/R2 或 Google Drive）并填入对应远程目录与凭证；3. Xray 要求 XDrive 启用 VLESS 加密（可直接点击下方或「高级」页的一键生成按钮配置 Decryption/Encryption，无需手动执行 xray vlessenc，且不要使用 REALITY）；4. 保存后直接复制分享链接导入新版 v2rayNG / v2rayN 即可。",
-				ClientsSupported:  []string{"Xray-core ≥ v26.10", "v2rayNG ≥ 1.10", "v2rayN ≥ 7.x"},
 				AllowedSecurities: []string{"none", "tls"},
 				Fields: []FieldSchema{
 					{

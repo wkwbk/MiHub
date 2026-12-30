@@ -2,9 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"html"
 	"net/http"
 	"os"
 	"slices"
@@ -21,15 +18,9 @@ import (
 func DefaultSettings() map[string]any {
 	return map[string]any{
 		"fileName":      "MiHub",
-		"myToken":       "",
 		"profileToken":  "sub",
 		"panelBasePath": "",
 		"publicUrl":     "",
-		"tokenAutoRotate": map[string]any{
-			"enabled":       false,
-			"intervalDays":  2,
-			"lastRotatedAt": nil,
-		},
 		"defaultLocale": "zh-CN",
 		"cronSecret":    "",
 		"github": map[string]any{
@@ -598,156 +589,6 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 		"message": "设置已恢复出厂状态",
 		"data":    rt.redactSettings(r.Context(), resetMain, "settings"),
 	})
-}
-
-func (rt *Router) handleSettingsRotateToken(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		return
-	}
-	res, status := rt.RotateSubscriptionToken(r.Context(), requestOrigin(r), true, "admin-ui")
-	writeJSON(w, status, res)
-}
-
-// RotateSubscriptionToken generates a fresh random myToken, updates settings, and collects stats.
-func (rt *Router) RotateSubscriptionToken(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int) {
-	var (
-		settingsMain  map[string]any
-		newToken      string
-		rotatedAt     string
-		disabled      bool
-		configVersion int64
-	)
-	configVersion, err := rt.settings.UpdateMapAtomicWithVersion(ctx, repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
-		oldToken := trimmedStr(cur, "myToken")
-		if !force {
-			autoCfg, _ := cur["tokenAutoRotate"].(map[string]any)
-			if autoCfg == nil || !toBoolFlag(autoCfg["enabled"]) {
-				disabled = true
-				return false, nil
-			}
-		}
-
-		candidate := randomUUID()
-		for strings.EqualFold(candidate, oldToken) {
-			candidate = randomUUID()
-		}
-		now := nowISO()
-		cur["myToken"] = candidate
-
-		autoCfg, _ := cur["tokenAutoRotate"].(map[string]any)
-		if autoCfg == nil {
-			autoCfg = map[string]any{"enabled": false, "intervalDays": 2}
-		} else {
-			autoCfg = cloneMap(autoCfg)
-		}
-		autoCfg["lastRotatedAt"] = now
-		cur["tokenAutoRotate"] = autoCfg
-
-		newToken = candidate
-		rotatedAt = now
-		settingsMain = cloneMap(cur)
-		return true, nil
-	})
-	if err != nil {
-		rt.logInternalErrorCtx(ctx, "settings.rotate_token", err)
-		return map[string]any{
-			"success": false,
-			"data":    map[string]any{"rotated": false, "skipped": true, "reason": "save_failed"},
-		}, http.StatusInternalServerError
-	}
-	if disabled {
-		return map[string]any{
-			"success": true,
-			"data":    map[string]any{"rotated": false, "skipped": true, "reason": "disabled"},
-		}, http.StatusOK
-	}
-
-	base := strings.TrimRight(baseOrigin, "/")
-	if base == "" {
-		base = strings.TrimRight(trimmedStr(settingsMain, "publicUrl"), "/")
-	}
-	if base == "" {
-		base = strings.TrimRight(rt.publicURL, "/")
-	}
-	if base != "" && !strings.Contains(base, "://") {
-		base = "https://" + base
-	}
-	subPath := normalizeSubPathSegment(settingsMain["profileToken"], "sub")
-	subURL := "/" + subPath + "/" + newToken
-	if base != "" {
-		subURL = base + "/" + subPath + "/" + newToken
-	}
-
-	var remoteSubs, remoteNodes, manualNodes int
-	if all, err := rt.data.ListResources(ctx); err == nil {
-		for _, item := range all {
-			enabled := true
-			if b, ok := item["enabled"].(bool); ok {
-				enabled = b
-			}
-			if !enabled {
-				continue
-			}
-			if repo.IsManualNodeRecord(item) {
-				manualNodes++
-			} else if repo.IsRemoteSubscriptionRecord(item) {
-				remoteSubs++
-				if nc, ok := repo.ToInt64(item["nodeCount"]); ok && nc > 0 {
-					remoteNodes += int(nc)
-				}
-			}
-		}
-	}
-
-	clashURL := subURL + "?target=clash"
-	singboxURL := subURL + "?target=singbox"
-	htmlMsg := fmt.Sprintf(
-		"<b>🔑 MiHub 订阅 Token 已轮换</b>\n来源: <code>%s</code>\n新 Token: <code>%s</code>\n通用订阅: <code>%s</code>\nClash: <code>%s</code>\nSing-box: <code>%s</code>\n资源统计: 远程订阅 %d (%d 节点) / 手动节点 %d",
-		html.EscapeString(source), html.EscapeString(newToken), html.EscapeString(subURL),
-		html.EscapeString(clashURL), html.EscapeString(singboxURL),
-		remoteSubs, remoteNodes, manualNodes,
-	)
-	plainMsg := fmt.Sprintf(
-		"来源: %s\n新 Token: %s\n新订阅地址: %s\nClash: %s\nSing-box: %s\n资源统计: 远程订阅 %d (%d 节点) / 手动节点 %d",
-		source, newToken, subURL, clashURL, singboxURL, remoteSubs, remoteNodes, manualNodes,
-	)
-	// Deliver notifications asynchronously so slow/unreachable channels (e.g. Telegram without
-	// network access) never block the rotation response. The token is already persisted.
-	notifyQueued := rt.notifier != nil && rt.notifier.WillDispatchPanelNotification(settingsMain, "token_rotate")
-	if notifyQueued {
-		rt.bus.PublishAsync(events.TopicPanelNotify, events.PanelNotificationEvent{
-			SettingsMain: cloneMap(settingsMain),
-			EventType:    "token_rotate",
-			Title:        "MiHub 订阅 Token 已轮换",
-			HTMLBody:     htmlMsg,
-			PlainBody:    plainMsg,
-			OnUndelivered: func(dctx context.Context) {
-				rt.logInternalErrorCtx(dctx, "settings.rotate_token.notify", errors.New("token rotation notification was not delivered to any channel"))
-			},
-		})
-	}
-	rt.recordAuditCtx(ctx, source, "", "settings", "token.rotate", "myToken", "success", map[string]any{"source": source})
-
-	return map[string]any{
-		"success": true,
-		"data": map[string]any{
-			"rotated":       true,
-			"myToken":       newToken,
-			"subUrl":        subURL,
-			"baseUrl":       base,
-			"rotatedAt":     rotatedAt,
-			"notifyQueued":  notifyQueued,
-			"source":        source,
-			"configVersion": configVersion,
-			"stats": map[string]any{
-				"remoteSubscriptions": remoteSubs,
-				"remoteNodes":         remoteNodes,
-				"manualNodes":         manualNodes,
-				"totalNodes":          remoteNodes + manualNodes,
-			},
-		},
-	}, http.StatusOK
 }
 
 func (rt *Router) resolveSavedGitHubConfig(ctx context.Context) (token, proxy string) {

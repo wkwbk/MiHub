@@ -156,7 +156,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     await expect(previewModal).not.toContainText('JP-Trial-官网');
   });
 
-  test('4. creates a profile, opens CopyLinkModal, and serves valid Clash & Sing-Box outputs', async ({
+  test('4. creates a profile and bound user, opens UserSubscriptionLinkModal, and serves valid Clash & Sing-Box outputs', async ({
     page,
     request,
   }) => {
@@ -190,10 +190,9 @@ test.describe('MiHub Core E2E Workflows', () => {
     await page.goto('/panel/subscriptions?tab=profiles');
     await page.getByRole('button', { name: '新增' }).click();
 
-    const profileModal = page.getByRole('dialog', { name: /新增订阅组/ });
+    const profileModal = page.getByRole('dialog', { name: /新增方案/ });
     await expect(profileModal).toBeVisible();
     await profileModal.locator('#profile-name').fill('E2E主力订阅');
-    await profileModal.locator('#profile-link-id').fill('e2e-main');
 
     // Switch to resources tab, then select subscriptions and manual nodes from single-layer accordion cards
     await profileModal.getByTestId('profile-tab-resources').click();
@@ -216,17 +215,35 @@ test.describe('MiHub Core E2E Workflows', () => {
     ]);
     expect(createProfileRes.status()).toBe(201);
     await expect(profileModal).toBeHidden();
-
-    // Verify CopyLinkModal shows Clash & Sing-Box links
     await expect(page.locator('body')).toContainText('E2E主力订阅');
-    await page.getByRole('button', { name: '复制订阅' }).first().click();
-    const copyModal = page.getByRole('dialog').filter({ hasText: 'Clash' });
-    await expect(copyModal).toBeVisible();
-    await expect(copyModal).toContainText('Clash');
-    await expect(copyModal).toContainText('Sing-Box');
 
-    // Verify real subscription endpoints generated for e2e-main
-    const clashResponse = await request.get('/sub/e2e-main?clash', {
+    // Create a user bound to 'E2E主力订阅' on /panel/subscriptions?tab=users
+    await page.goto('/panel/subscriptions?tab=users');
+    await page.getByTestId('members-view-create-btn').click();
+    const memberModal = page.getByRole('dialog');
+    await expect(memberModal).toBeVisible();
+    await memberModal.getByTestId('member-dialog-plan-select').click();
+    await page.getByRole('option', { name: 'E2E主力订阅' }).click();
+    await memberModal.getByTestId('member-dialog-email-input').fill('e2e-user@example.com');
+    const [createMemberRes] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes('/api/members') && res.request().method() === 'POST'),
+      memberModal.getByTestId('member-dialog-submit-btn').click(),
+    ]);
+    expect(createMemberRes.status()).toBe(201);
+    const createdMemberBody = await createMemberRes.json();
+    const userToken = createdMemberBody?.data?.subscription?.token;
+    expect(userToken).toBeTruthy();
+    await expect(memberModal).toBeHidden();
+
+    // Verify UserSubscriptionLinkModal shows Clash & Sing-Box links
+    await page.getByTestId('member-copy-primary-link').first().click();
+    const linkModal = page.getByTestId('user-subscription-link-dialog');
+    await expect(linkModal).toBeVisible();
+    await expect(linkModal).toContainText('Clash');
+    await expect(linkModal).toContainText('Sing-Box');
+
+    // Verify real subscription endpoints generated for the user token
+    const clashResponse = await request.get(`/sub/${userToken}?clash`, {
       headers: { 'User-Agent': 'clash-verge/v1.7.0' },
     });
     expect(clashResponse.status()).toBe(200);
@@ -236,7 +253,7 @@ test.describe('MiHub Core E2E Workflows', () => {
     expect(clashBody).toContain('Manual-HK-Edge');
     expect(clashBody).not.toContain('JP-Trial-官网');
 
-    const singboxResponse = await request.get('/sub/e2e-main?singbox', {
+    const singboxResponse = await request.get(`/sub/${userToken}?singbox`, {
       headers: { 'User-Agent': 'sing-box/1.10.0' },
     });
     expect(singboxResponse.status()).toBe(200);

@@ -55,35 +55,23 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     expect(state.y).toBe(120);
 
     const items = getActionItems(state);
-    expect(items.map((i) => i.label)).toEqual([
-      '复制订阅',
-      '临时分享',
-      '预览节点',
-      '显示二维码',
-      '查看日志',
-      '编辑',
-      '删除',
-    ]);
+    expect(items.map((i) => i.label)).toEqual(['预览节点', '编辑', '删除']);
     expect(items[items.length - 1].destructive).toBe(true);
 
     items[0].action();
     items[1].action();
     items[2].action();
-    items[3].action();
-    items[4].action();
-    items[5].action();
-    items[6].action();
 
-    expect(wrapper.emitted('open-copy')).toHaveLength(1);
-    expect(wrapper.emitted('manage-shares')).toHaveLength(1);
     expect(wrapper.emitted('preview')).toHaveLength(1);
-    expect(wrapper.emitted('qrcode')).toHaveLength(1);
-    expect(wrapper.emitted('view-logs')).toHaveLength(1);
+    expect(wrapper.emitted('simulate')).toBeUndefined();
+    expect(wrapper.emitted('view-logs')).toBeUndefined();
     expect(wrapper.emitted('edit')).toHaveLength(1);
     expect(wrapper.emitted('delete')).toHaveLength(1);
+    expect(wrapper.emitted('open-copy')).toBeUndefined();
+    expect(wrapper.emitted('qrcode')).toBeUndefined();
   });
 
-  it('keeps header share button clean while showing shareCount in context menu and deduplicating MoreActionsMenu', async () => {
+  it('keeps header free of legacy share buttons and renders deduplicated MoreActionsMenu', async () => {
     const state = useContextMenuState();
     wrapper = mount(ProfileCard, {
       attachTo: document.body,
@@ -92,8 +80,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
           id: 'prof-2',
           name: 'Shared Profile',
           enabled: true,
-          isPublic: false,
-          shareCount: 2,
+          userCount: 2,
           subscriptions: [],
           manualNodes: [],
         },
@@ -103,13 +90,12 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
       },
     });
 
-    const headerSharesBtn = wrapper.find('[data-testid="profile-card-shares-btn"]');
-    expect(headerSharesBtn.exists()).toBe(true);
-    expect(headerSharesBtn.find('[data-testid="profile-card-share-count"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="profile-card-shares-btn"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="profile-member-count-badge"]').text()).toContain('用户 2');
 
     await wrapper.trigger('contextmenu', { clientX: 60, clientY: 90 });
     const items = getActionItems(state);
-    expect(items[1].label).toBe('临时分享 (2)');
+    expect(items.map((i) => i.label)).toEqual(['预览节点', '编辑', '删除']);
     closeContextMenu();
 
     const moreTrigger = wrapper.find('button[aria-label="更多操作"]');

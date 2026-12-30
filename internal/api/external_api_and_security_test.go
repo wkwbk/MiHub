@@ -17,6 +17,7 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	base := inst.BaseURL()
 
 	// Create manual nodes using modern protocols (anytls, hy)
+	var mainNodeIDs []string
 	for _, tc := range []struct {
 		name string
 		url  string
@@ -31,12 +32,12 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 		if code != http.StatusCreated {
 			t.Fatalf("expected %s to be accepted, got %d %+v", tc.name, code, res)
 		}
+		mainNodeIDs = append(mainNodeIDs, res["data"].(map[string]any)["id"].(string))
 	}
 
-	// Configure custom profileToken + myToken + disable browser access + default disguise with stale redirectUrl
+	// Configure custom profileToken + disable browser access + default disguise with stale redirectUrl
 	code, res := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 		"profileToken":          "secretpath",
-		"myToken":               "maintok",
 		"allowBrowserSubAccess": false,
 		"disguise": map[string]any{
 			"pageType":    "default",
@@ -47,19 +48,49 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 		t.Fatalf("patch settings failed: %d %+v", code, res)
 	}
 
-	// Create public profile
+	code, mainPlanRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name":        "MainPlan",
+		"enabled":     true,
+		"manualNodes": mainNodeIDs,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create main plan failed: %d %+v", code, mainPlanRes)
+	}
+	mainPlanID := mainPlanRes["data"].(map[string]any)["id"].(string)
+
+	// Create standard user with subscription token "maintok".
+	code, patchDefRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "main-user@example.com",
+		"token":  "maintok",
+		"planId": mainPlanID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create user failed: %d %+v", code, patchDefRes)
+	}
+
+	// Create pure route plan + public user outlet bound to it
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
-		"name":     "VIP",
-		"linkId":   "vip1",
-		"isPublic": true,
+		"name": "VIP",
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create profile failed: %d %+v", code, profRes)
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
-	origLinkID := profRes["data"].(map[string]any)["linkId"].(string)
 
-	// 1. Canonical /{subPath}/{myToken} works
+	code, pubUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "VIP Public",
+		"kind":   "public",
+		"token":  "vip1",
+		"planId": profID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create public user failed: %d %+v", code, pubUserRes)
+	}
+	pubUserData := pubUserRes["data"].(map[string]any)
+	pubUserID := pubUserData["member"].(map[string]any)["id"].(string)
+	origToken := pubUserData["subscription"].(map[string]any)["token"].(string)
+
+	// 1. Canonical /{subPath}/{defaultUserToken} works
 	reqCanon, _ := http.NewRequest(http.MethodGet, base+"/secretpath/maintok?target=nodes", nil)
 	reqCanon.Header.Set("User-Agent", "v2rayN/7.23")
 	respCanon, err := http.DefaultClient.Do(reqCanon)
@@ -69,10 +100,10 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	canonBody, _ := io.ReadAll(respCanon.Body)
 	respCanon.Body.Close()
 	if respCanon.StatusCode != http.StatusOK || !strings.Contains(string(canonBody), "AnyTLSNode") {
-		t.Fatalf("expected 200 & AnyTLSNode on /{subPath}/{myToken}, got %d %s", respCanon.StatusCode, canonBody)
+		t.Fatalf("expected 200 & AnyTLSNode on /{subPath}/{defaultToken}, got %d %s", respCanon.StatusCode, canonBody)
 	}
 
-	// 2. Old /sub/{linkId} must NOT leak when profileToken != "sub", and UUID must NEVER resolve /{subPath}/{profID}
+	// 2. Old /sub/{token} must NOT leak when profileToken != "sub", and UUID must NEVER resolve /{subPath}/{profID}
 	reqLeak, _ := http.NewRequest(http.MethodGet, base+"/sub/vip1?target=nodes", nil)
 	reqLeak.Header.Set("User-Agent", "v2rayN/7.23")
 	respLeak, err := http.DefaultClient.Do(reqLeak)
@@ -117,11 +148,14 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 		t.Fatalf("expected 1 public profile, got %d", len(pubItems))
 	}
 	pubItem := pubItems[0].(map[string]any)
-	if pubItem["id"] != origLinkID || pubItem["linkId"] != origLinkID {
-		t.Fatalf("expected public profile id/linkId=%q, got %+v", origLinkID, pubItem)
+	if pubItem["id"] != origToken {
+		t.Fatalf("expected public item id=%q, got %+v", origToken, pubItem)
 	}
-	if pubItem["id"] == profID {
-		t.Fatalf("public profiles leaked internal UUID %q", profID)
+	if _, hasLinkID := pubItem["linkId"]; hasLinkID {
+		t.Fatalf("did not expect deprecated linkId in /api/public/profiles: %+v", pubItem)
+	}
+	if pubItem["id"] == profID || pubItem["id"] == pubUserID {
+		t.Fatalf("public profiles leaked internal UUID (%q / %q)", profID, pubUserID)
 	}
 	if _, hasCustom := pubItem["customId"]; hasCustom {
 		t.Fatalf("did not expect customId in /api/public/profiles: %+v", pubItem)
@@ -142,16 +176,15 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 		t.Fatalf("expected 404 when allowBrowserSubAccess=false even with ?target=clash&raw=1, got %d", respBypass.StatusCode)
 	}
 
-	// 4. PATCH /api/profiles/:id with empty linkId preserves original linkId
-	code, patchProf := doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID, map[string]any{
-		"name":   "VIP-Updated",
-		"linkId": "",
+	// 4. PATCH /api/members/:id without token preserves original token
+	code, patchUser := doAdminJSON(t, base, http.MethodPatch, "/api/members/"+pubUserID, map[string]any{
+		"displayName": "VIP-Updated",
 	})
 	if code != http.StatusOK {
-		t.Fatalf("patch profile failed: %d %+v", code, patchProf)
+		t.Fatalf("patch public user failed: %d %+v", code, patchUser)
 	}
-	if gotLink := patchProf["data"].(map[string]any)["linkId"]; gotLink != origLinkID {
-		t.Fatalf("expected linkId preserved (%q), got %q", origLinkID, gotLink)
+	if gotTok := patchUser["data"].(map[string]any)["subscription"].(map[string]any)["token"]; gotTok != origToken {
+		t.Fatalf("expected token preserved (%q), got %q", origToken, gotTok)
 	}
 
 	// 5. panelBasePath rejects /_desktop, /panel/sub, query chars, double slash, and collision with profileToken ("secretpath")

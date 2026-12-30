@@ -9,13 +9,9 @@ import (
 	"time"
 )
 
-// GetProfileByID looks up a profile by internal id or link_id.
+// GetProfileByID looks up a plan by its id.
 func (r *DataRepo) GetProfileByID(ctx context.Context, id string) (map[string]any, bool, error) {
-	item, found, err := getProfileByIDWithQuerier(ctx, r.db.Reader, id)
-	if err == nil && found {
-		r.overlayProfileDownloadCount(item)
-	}
-	return item, found, err
+	return getProfileByIDWithQuerier(ctx, r.db.Reader, id)
 }
 
 func getProfileByIDWithQuerier(ctx context.Context, q rowQuerier, id string) (map[string]any, bool, error) {
@@ -23,62 +19,24 @@ func getProfileByIDWithQuerier(ctx context.Context, q rowQuerier, id string) (ma
 	if id == "" {
 		return nil, false, nil
 	}
-	var pk, raw, shortLink string
+	var pk, raw string
 	var cfgVer sql.NullInt64
-	var downloadCount int64
 	err := q.QueryRowContext(
 		ctx,
-		`SELECT id, data, config_version, download_count, short_link FROM profiles WHERE id = ? OR link_id = ? COLLATE NOCASE LIMIT 1`,
-		id, id,
-	).Scan(&pk, &raw, &cfgVer, &downloadCount, &shortLink)
+		`SELECT id, data, config_version FROM profiles WHERE id = ? LIMIT 1`,
+		id,
+	).Scan(&pk, &raw, &cfgVer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("get profile %q: %w", id, err)
 	}
-	item, err := HydrateProfile(pk, raw, cfgVer, downloadCount, shortLink)
+	item, err := HydrateEntity(pk, raw, cfgVer)
 	if err != nil {
 		return nil, false, err
 	}
 	return item, true, nil
-}
-
-// GetProfileByLinkID resolves a public profile strictly by link_id (never internal id).
-func (r *DataRepo) GetProfileByLinkID(ctx context.Context, linkID string) (map[string]any, bool, error) {
-	target := strings.TrimSpace(linkID)
-	if target == "" {
-		return nil, false, nil
-	}
-	var pk, raw, shortLink string
-	var cfgVer sql.NullInt64
-	var downloadCount int64
-	err := r.db.Reader.QueryRowContext(
-		ctx,
-		`SELECT id, data, config_version, download_count, short_link FROM profiles WHERE link_id = ? COLLATE NOCASE LIMIT 1`,
-		target,
-	).Scan(&pk, &raw, &cfgVer, &downloadCount, &shortLink)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, fmt.Errorf("get public profile %q: %w", target, err)
-	}
-	item, err := HydrateProfile(pk, raw, cfgVer, downloadCount, shortLink)
-	if err != nil {
-		return nil, false, err
-	}
-	r.overlayProfileDownloadCount(item)
-	return item, true, nil
-}
-
-func nullableTrimmed(v any) sql.NullString {
-	s, _ := v.(string)
-	trimmed := strings.TrimSpace(s)
-	if trimmed == "" {
-		return sql.NullString{}
-	}
-	return sql.NullString{String: trimmed, Valid: true}
 }
 
 // PutProfile saves a single profile.
@@ -129,37 +87,22 @@ func (r *DataRepo) PutManyProfilesInTx(txCtx context.Context, tx *sql.Tx, items 
 		if err != nil {
 			return err
 		}
-		name, enabled, isPublic, sortIdx, downloadCount, shortLink := extractProfileColumns(item)
-		_, hasDC := item["downloadCount"]
-		_, hasSL := item["shortLink"]
-		hasDCInt, hasSLInt := 0, 0
-		if hasDC {
-			hasDCInt = 1
-		}
-		if hasSL {
-			hasSLInt = 1
-		}
+		name, enabled, sortIdx := extractProfileColumns(item)
 		if _, err := tx.ExecContext(
 			txCtx,
-			`INSERT INTO profiles (id, link_id, name, enabled, is_public, sort_index, download_count, short_link, data, config_version, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			`INSERT INTO profiles (id, name, enabled, sort_index, data, config_version, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 			 ON CONFLICT(id) DO UPDATE SET
-			   link_id = excluded.link_id,
 			   name = excluded.name,
 			   enabled = excluded.enabled,
-			   is_public = excluded.is_public,
 			   sort_index = excluded.sort_index,
-			   download_count = CASE WHEN ? = 1 THEN excluded.download_count ELSE profiles.download_count END,
-			   short_link = CASE WHEN ? = 1 THEN excluded.short_link ELSE profiles.short_link END,
 			   data = excluded.data,
 			   config_version = excluded.config_version,
 			   updated_at = CURRENT_TIMESTAMP`,
 			id,
-			nullableTrimmed(item["linkId"]),
-			name, enabled, isPublic, sortIdx, downloadCount, shortLink,
+			name, enabled, sortIdx,
 			raw,
 			cfgVer,
-			hasDCInt, hasSLInt,
 		); err != nil {
 			return err
 		}
@@ -177,37 +120,21 @@ func (r *DataRepo) CompareAndSwapProfile(ctx context.Context, id string, expecte
 	if err != nil {
 		return false, nil, err
 	}
-	name, enabled, isPublic, sortIdx, downloadCount, shortLink := extractProfileColumns(item)
-	_, hasDC := item["downloadCount"]
-	_, hasSL := item["shortLink"]
-	hasDCInt, hasSLInt := 0, 0
-	if hasDC {
-		hasDCInt = 1
-	}
-	if hasSL {
-		hasSLInt = 1
-	}
+	name, enabled, sortIdx := extractProfileColumns(item)
 	var updated bool
 	var latest map[string]any
 	err = r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(
 			txCtx,
 			`UPDATE profiles
-			 SET link_id = ?,
-			     name = ?,
+			 SET name = ?,
 			     enabled = ?,
-			     is_public = ?,
 			     sort_index = ?,
-			     download_count = CASE WHEN ? = 1 THEN ? ELSE download_count END,
-			     short_link = CASE WHEN ? = 1 THEN ? ELSE short_link END,
 			     data = ?,
 			     config_version = COALESCE(config_version, 1) + 1,
 			     updated_at = CURRENT_TIMESTAMP
 			 WHERE id = ? AND COALESCE(config_version, 1) = ?`,
-			nullableTrimmed(item["linkId"]),
-			name, enabled, isPublic, sortIdx,
-			hasDCInt, downloadCount,
-			hasSLInt, shortLink,
+			name, enabled, sortIdx,
 			raw,
 			id,
 			expectedVersion,
@@ -231,12 +158,11 @@ func (r *DataRepo) CompareAndSwapProfile(ctx context.Context, id string, expecte
 	}
 	if updated {
 		r.InvalidateCatalog()
-		r.overlayProfileDownloadCount(latest)
 	}
 	return updated, latest, nil
 }
 
-// DeleteProfilesByIDs removes profiles and their dependent short links, shares, and members.
+// DeleteProfilesByIDs removes profiles and their dependent resource/plan bindings.
 func (r *DataRepo) DeleteProfilesByIDs(ctx context.Context, profiles []map[string]any) error {
 	if len(profiles) == 0 {
 		return nil
@@ -245,13 +171,6 @@ func (r *DataRepo) DeleteProfilesByIDs(ctx context.Context, profiles []map[strin
 		return r.DeleteProfilesByIDsInTx(txCtx, tx, profiles)
 	})
 	if err == nil {
-		for _, p := range profiles {
-			if p != nil {
-				if id, _ := p["id"].(string); id != "" {
-					r.clearPendingDownloads(id)
-				}
-			}
-		}
 		r.InvalidateCatalog()
 	}
 	return err
@@ -280,84 +199,6 @@ func (r *DataRepo) DeleteProfilesByIDsInTx(txCtx context.Context, tx *sql.Tx, pr
 		}
 	}
 	return nil
-}
-
-// IncrementProfileDownloadCount increments download_count without modifying config_version or rewriting JSON data.
-func (r *DataRepo) IncrementProfileDownloadCount(ctx context.Context, idOrLinkID string) (int64, error) {
-	var nextCount sql.NullInt64
-	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		row := tx.QueryRowContext(
-			txCtx,
-			`UPDATE profiles
-			 SET download_count = download_count + 1,
-			     updated_at = CURRENT_TIMESTAMP
-			 WHERE id = ? OR link_id = ? COLLATE NOCASE
-			 RETURNING download_count`,
-			idOrLinkID, idOrLinkID,
-		)
-		err := row.Scan(&nextCount)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
-	})
-	return nextCount.Int64, err
-}
-
-// ResetProfileDownloadCounts resets download_count to 0 without modifying config_version or rewriting JSON data.
-func (r *DataRepo) ResetProfileDownloadCounts(ctx context.Context, profileID string) error {
-	trimmed := strings.TrimSpace(profileID)
-	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		if trimmed != "" {
-			_, err := tx.ExecContext(
-				txCtx,
-				`UPDATE profiles
-				 SET download_count = 0, updated_at = CURRENT_TIMESTAMP
-				 WHERE id = ?`,
-				trimmed,
-			)
-			return err
-		}
-		_, err := tx.ExecContext(
-			txCtx,
-			`UPDATE profiles SET download_count = 0, updated_at = CURRENT_TIMESTAMP`,
-		)
-		return err
-	})
-	if err == nil {
-		if trimmed != "" {
-			r.clearPendingDownloads(trimmed)
-		} else {
-			r.clearPendingDownloads()
-		}
-	}
-	return err
-}
-
-// UpdateProfileShortLink updates short_link without modifying config_version or rewriting JSON data, reporting whether a row matched.
-func (r *DataRepo) UpdateProfileShortLink(ctx context.Context, idOrLinkID, shortLink string) (bool, error) {
-	var updated bool
-	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		res, err := tx.ExecContext(
-			txCtx,
-			`UPDATE profiles
-			 SET short_link = ?, updated_at = CURRENT_TIMESTAMP
-			 WHERE id = ? OR link_id = ? COLLATE NOCASE`,
-			shortLink,
-			idOrLinkID, idOrLinkID,
-		)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n > 0 {
-			updated = true
-		}
-		return nil
-	})
-	if err == nil && updated {
-		r.InvalidateCatalog()
-	}
-	return updated, err
 }
 
 // PruneSubscriptionRefsFromProfiles removes deleted subscription IDs from all profiles, bumping affected profiles' configVersion.
@@ -421,13 +262,6 @@ func (r *DataRepo) DeleteProfilesAndPruneSubRefs(ctx context.Context, profiles [
 	})
 	if err != nil {
 		return nil, err
-	}
-	for _, p := range profiles {
-		if p != nil {
-			if id, _ := p["id"].(string); id != "" {
-				r.clearPendingDownloads(id)
-			}
-		}
 	}
 	r.InvalidateCatalog()
 	if updated == nil {
@@ -517,20 +351,19 @@ func (r *DataRepo) pruneProfileRefsInTx(txCtx context.Context, tx *sql.Tx, delet
 		profiles = make([]map[string]any, 0, len(affectedIDs))
 		for _, chunk := range chunkStrings(affectedIDs, defaultSQLInChunkSize) {
 			ph, args := sqlInClause(nil, chunk)
-			q := fmt.Sprintf(`SELECT id, data, config_version, download_count, short_link FROM profiles WHERE id IN (%s) ORDER BY rowid ASC`, ph)
+			q := fmt.Sprintf(`SELECT id, data, config_version FROM profiles WHERE id IN (%s) ORDER BY rowid ASC`, ph)
 			rows, err := tx.QueryContext(txCtx, q, args...)
 			if err != nil {
 				return nil, fmt.Errorf("query affected profiles: %w", err)
 			}
 			for rows.Next() {
-				var id, raw, shortLink string
+				var id, raw string
 				var cfgVer sql.NullInt64
-				var downloadCount int64
-				if scanErr := rows.Scan(&id, &raw, &cfgVer, &downloadCount, &shortLink); scanErr != nil {
+				if scanErr := rows.Scan(&id, &raw, &cfgVer); scanErr != nil {
 					rows.Close()
 					return nil, fmt.Errorf("scan profiles: %w", scanErr)
 				}
-				item, hydErr := HydrateProfile(id, raw, cfgVer, downloadCount, shortLink)
+				item, hydErr := HydrateEntity(id, raw, cfgVer)
 				if hydErr != nil {
 					continue
 				}
@@ -543,20 +376,19 @@ func (r *DataRepo) pruneProfileRefsInTx(txCtx context.Context, tx *sql.Tx, delet
 			rows.Close()
 		}
 	} else {
-		rows, err := tx.QueryContext(txCtx, `SELECT id, data, config_version, download_count, short_link FROM profiles ORDER BY rowid ASC`)
+		rows, err := tx.QueryContext(txCtx, `SELECT id, data, config_version FROM profiles ORDER BY rowid ASC`)
 		if err != nil {
 			return nil, fmt.Errorf("query profiles: %w", err)
 		}
 		profiles = make([]map[string]any, 0)
 		for rows.Next() {
-			var id, raw, shortLink string
+			var id, raw string
 			var cfgVer sql.NullInt64
-			var downloadCount int64
-			if scanErr := rows.Scan(&id, &raw, &cfgVer, &downloadCount, &shortLink); scanErr != nil {
+			if scanErr := rows.Scan(&id, &raw, &cfgVer); scanErr != nil {
 				rows.Close()
 				return nil, fmt.Errorf("scan profiles: %w", scanErr)
 			}
-			item, hydErr := HydrateProfile(id, raw, cfgVer, downloadCount, shortLink)
+			item, hydErr := HydrateEntity(id, raw, cfgVer)
 			if hydErr != nil {
 				continue
 			}

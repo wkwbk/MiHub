@@ -20,15 +20,15 @@ type SubscriptionCatalog struct {
 	Generation   uint64
 }
 
-// PendingShareUsage tracks unflushed write-behind usage increments for an unconstrained share link.
-type PendingShareUsage struct {
+// PendingUserSubUsage tracks unflushed write-behind usage increments for an unconstrained user subscription.
+type PendingUserSubUsage struct {
 	Delta      int64
 	LastUsedAt int64
 	LastIP     string
 	LastUA     string
 }
 
-// DataRepo provides read/write helpers for subscriptions, nodes, and profiles.
+// DataRepo provides read/write helpers for subscriptions, nodes, route plans, and user subscriptions.
 type DataRepo struct {
 	db        *db.DB
 	keyring   *secrets.Keyring
@@ -42,7 +42,7 @@ func NewDataRepo(database *db.DB) *DataRepo {
 	}
 }
 
-// SetKeyring configures field-level encryption for sensitive columns such as profile_shares.passcode.
+// SetKeyring configures field-level encryption for sensitive columns such as user_subscriptions.passcode.
 func (r *DataRepo) SetKeyring(k *secrets.Keyring) {
 	if r == nil {
 		return
@@ -88,149 +88,95 @@ func (r *DataRepo) GetSubscriptionCatalog(ctx context.Context) (*SubscriptionCat
 	})
 }
 
-// RecordProfileDownloadPending buffers a profile downloadCount increment in memory for write-behind batch flushing.
-func (r *DataRepo) RecordProfileDownloadPending(profileID string) {
+// RecordUnlimitedUserSubUsePending buffers usage stats for an unconstrained user subscription in memory for write-behind flushing.
+func (r *DataRepo) RecordUnlimitedUserSubUsePending(in ConsumeUserSubInput) {
 	if r == nil {
 		return
 	}
-	r.telemetry.RecordDownload(profileID)
+	r.telemetry.RecordUserSubUse(in)
 }
 
-// RecordUnlimitedShareUsePending buffers usage stats for an unconstrained share link in memory for write-behind flushing.
-func (r *DataRepo) RecordUnlimitedShareUsePending(in ConsumeShareInput) {
-	if r == nil {
-		return
-	}
-	r.telemetry.RecordShareUse(in)
-}
-
-// FlushTelemetry atomically persists buffered profile download counts and unconstrained share usages in one SQLite tx.
+// FlushTelemetry atomically persists buffered unconstrained user subscription usages in one SQLite tx.
 // On failure, swapped deltas are merged back so counters are never lost.
 func (r *DataRepo) FlushTelemetry(ctx context.Context) error {
 	if r == nil || r.db == nil {
 		return nil
 	}
-	dlBatch, shBatch := r.telemetry.Swap()
-	if len(dlBatch) == 0 && len(shBatch) == 0 {
+	batch := r.telemetry.Swap()
+	if len(batch) == 0 {
 		return nil
 	}
 
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		if len(dlBatch) > 0 {
-			stmt, prepErr := tx.PrepareContext(
-				txCtx,
-				`UPDATE profiles
-				 SET download_count = download_count + ?,
-				     updated_at = CURRENT_TIMESTAMP
-				 WHERE id = ?`,
-			)
-			if prepErr != nil {
-				return prepErr
-			}
-			defer stmt.Close()
-			for id, delta := range dlBatch {
-				if delta <= 0 {
-					continue
-				}
-				if _, execErr := stmt.ExecContext(txCtx, delta, id); execErr != nil {
-					return execErr
-				}
-			}
+		stmt, prepErr := tx.PrepareContext(
+			txCtx,
+			`UPDATE user_subscriptions
+			 SET used_count = used_count + ?,
+			     last_used_at = CASE WHEN ? > COALESCE(last_used_at, 0) THEN ? ELSE last_used_at END,
+			     last_used_ip = CASE WHEN ? <> '' AND ? >= COALESCE(last_used_at, 0) THEN ? ELSE last_used_ip END,
+			     last_used_ua = CASE WHEN ? <> '' AND ? >= COALESCE(last_used_at, 0) THEN ? ELSE last_used_ua END,
+			     updated_at = CASE WHEN ? > updated_at THEN ? ELSE updated_at END
+			 WHERE user_id = ?`,
+		)
+		if prepErr != nil {
+			return prepErr
 		}
-		if len(shBatch) > 0 {
-			stmt, prepErr := tx.PrepareContext(
-				txCtx,
-				`UPDATE profile_shares
-				 SET used_count = used_count + ?,
-				     last_used_at = CASE WHEN ? > COALESCE(last_used_at, 0) THEN ? ELSE last_used_at END,
-				     last_used_ip = CASE WHEN ? <> '' AND ? >= COALESCE(last_used_at, 0) THEN ? ELSE last_used_ip END,
-				     last_used_ua = CASE WHEN ? <> '' AND ? >= COALESCE(last_used_at, 0) THEN ? ELSE last_used_ua END,
-				     updated_at = CASE WHEN ? > updated_at THEN ? ELSE updated_at END
-				 WHERE id = ?`,
-			)
-			if prepErr != nil {
-				return prepErr
+		defer stmt.Close()
+		for id, u := range batch {
+			if u.Delta <= 0 {
+				continue
 			}
-			defer stmt.Close()
-			for id, u := range shBatch {
-				if u.Delta <= 0 {
-					continue
-				}
-				if _, execErr := stmt.ExecContext(
-					txCtx,
-					u.Delta,
-					u.LastUsedAt, u.LastUsedAt,
-					u.LastIP, u.LastUsedAt, u.LastIP,
-					u.LastUA, u.LastUsedAt, u.LastUA,
-					u.LastUsedAt, u.LastUsedAt,
-					id,
-				); execErr != nil {
-					return execErr
-				}
+			if _, execErr := stmt.ExecContext(
+				txCtx,
+				u.Delta,
+				u.LastUsedAt, u.LastUsedAt,
+				u.LastIP, u.LastUsedAt, u.LastIP,
+				u.LastUA, u.LastUsedAt, u.LastUA,
+				u.LastUsedAt, u.LastUsedAt,
+				id,
+			); execErr != nil {
+				return execErr
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		// Re-merge deltas so transient failures never silently lose counts.
-		r.telemetry.Requeue(dlBatch, shBatch)
+		r.telemetry.Requeue(batch)
 		return err
 	}
 	return nil
 }
 
-func (r *DataRepo) overlayProfileDownloadCount(m map[string]any) {
-	if r == nil || m == nil {
+func (r *DataRepo) overlayUserSubUsage(sub *UserSubscription) {
+	if r == nil || sub == nil || sub.UserID == "" {
 		return
 	}
-	id, _ := m["id"].(string)
-	if id == "" {
-		return
-	}
-	delta := r.telemetry.DownloadDelta(id)
-	if delta <= 0 {
-		return
-	}
-	base, _ := ToInt64(m["downloadCount"])
-	m["downloadCount"] = base + delta
-}
-
-func (r *DataRepo) overlayShareUsage(sh *ProfileShare) {
-	if r == nil || sh == nil || sh.ID == "" {
-		return
-	}
-	u, ok := r.telemetry.ShareDelta(sh.ID)
+	u, ok := r.telemetry.UserSubDelta(sub.UserID)
 	if !ok || u.Delta <= 0 {
 		return
 	}
-	sh.UsedCount += u.Delta
-	if u.LastUsedAt > 0 && (sh.LastUsedAt == nil || u.LastUsedAt >= *sh.LastUsedAt) {
+	sub.UsedCount += u.Delta
+	if u.LastUsedAt > 0 && (sub.LastUsedAt == nil || u.LastUsedAt >= *sub.LastUsedAt) {
 		ts := u.LastUsedAt
-		sh.LastUsedAt = &ts
+		sub.LastUsedAt = &ts
 		if u.LastIP != "" {
-			sh.LastUsedIP = u.LastIP
+			sub.LastUsedIP = u.LastIP
 		}
 		if u.LastUA != "" {
-			sh.LastUsedUA = u.LastUA
+			sub.LastUsedUA = u.LastUA
 		}
 	}
 }
 
-func (r *DataRepo) clearPendingDownloads(profileIDs ...string) {
+// ClearPendingUserSubUses discards buffered usage counters for the given user IDs.
+func (r *DataRepo) ClearPendingUserSubUses(userIDs ...string) {
 	if r == nil {
 		return
 	}
-	r.telemetry.ClearDownloads(profileIDs...)
+	r.telemetry.ClearUserSubUses(userIDs...)
 }
 
-func (r *DataRepo) clearPendingShareUses(shareIDs ...string) {
-	if r == nil {
-		return
-	}
-	r.telemetry.ClearShareUses(shareIDs...)
-}
-
-// ClearPendingTelemetry discards any buffered unflushed download or share usage counters.
+// ClearPendingTelemetry discards any buffered unflushed usage counters.
 func (r *DataRepo) ClearPendingTelemetry() {
 	if r == nil {
 		return
@@ -281,53 +227,25 @@ func (r *DataRepo) ListResources(ctx context.Context) ([]map[string]any, error) 
 	return combined, nil
 }
 
-// ListProfiles returns all profiles with hydrated configVersion sorted by sortIndex.
+// ListProfiles returns all route plans sorted by sortIndex.
 func (r *DataRepo) ListProfiles(ctx context.Context) ([]map[string]any, error) {
 	items, err := r.readEntityTable(ctx, "profiles")
 	if err != nil {
 		return nil, err
-	}
-	for _, item := range items {
-		r.overlayProfileDownloadCount(item)
 	}
 	SortItemsBySortIndex(items)
 	return items, nil
 }
 
 func (r *DataRepo) readEntityTable(ctx context.Context, table string) ([]map[string]any, error) {
-	if table == "profiles" {
-		rows, err := r.db.Reader.QueryContext(ctx, `SELECT id, data, config_version, download_count, short_link FROM profiles ORDER BY rowid ASC`)
-		if err != nil {
-			return nil, fmt.Errorf("query %s: %w", table, err)
-		}
-		defer rows.Close()
-
-		items := make([]map[string]any, 0)
-		for rows.Next() {
-			var id, raw, shortLink string
-			var cfgVer sql.NullInt64
-			var downloadCount int64
-			if err := rows.Scan(&id, &raw, &cfgVer, &downloadCount, &shortLink); err != nil {
-				return nil, fmt.Errorf("scan %s: %w", table, err)
-			}
-			item, err := HydrateProfile(id, raw, cfgVer, downloadCount, shortLink)
-			if err != nil {
-				continue
-			}
-			items = append(items, item)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, fmt.Errorf("iterate %s: %w", table, err)
-		}
-		return items, nil
-	}
-
 	var query string
 	switch table {
 	case "subscriptions":
 		query = `SELECT id, data, config_version FROM subscriptions ORDER BY rowid ASC`
 	case "nodes":
 		query = `SELECT id, data, config_version FROM nodes ORDER BY rowid ASC`
+	case "profiles":
+		query = `SELECT id, data, config_version FROM profiles ORDER BY rowid ASC`
 	default:
 		return nil, fmt.Errorf("unsupported table %q", table)
 	}

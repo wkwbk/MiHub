@@ -10,7 +10,7 @@
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4b5563.svg)](https://github.com/wkwbk/MiHub/releases)
 
-[界面预览](#界面预览) • [核心亮点](#核心亮点) • [支持的客户端与协议](#支持的客户端与协议) • [适合哪些人使用？](#适合哪些人使用) • [下载与使用文档](#下载与使用文档)
+[界面预览](#界面预览) • [核心亮点](#核心亮点) • [支持的客户端与协议](#支持的客户端与协议) • [适合哪些人使用？](#适合哪些人使用) • [下载与部署](#下载与部署)
 
 </div>
 
@@ -59,7 +59,7 @@ MiHub 帮你把多个机场订阅、手动收集的节点以及多台自建服�
 
 **常见节点协议**
 
-涵盖 VLESS（含 REALITY / XHTTP）、Trojan、VMess、Shadowsocks / SS2022、ShadowsocksR、Hysteria / Hysteria2、TUIC、AnyTLS、WireGuard、Snell、SOCKS5、HTTP / HTTPS、NaiveProxy、Mieru 等主流协议。面板内置节点兼容性提示，完整支持情况可查看 [协议与客户端兼容一览](docs/guide/protocols-and-compatibility.md)。
+涵盖 VLESS（含 REALITY / XHTTP）、Trojan、VMess、Shadowsocks / SS2022、ShadowsocksR、Hysteria / Hysteria2、TUIC、AnyTLS、WireGuard、Snell、SOCKS5、HTTP / HTTPS、NaiveProxy、Mieru 等主流协议。面板内置各协议与目标客户端的实时兼容性校验与提示。
 
 ## 适合哪些人使用？
 
@@ -67,21 +67,11 @@ MiHub 帮你把多个机场订阅、手动收集的节点以及多台自建服�
 - **多台自建服务器用户**：希望用直观的图形界面同时查看多台服务器状态、创建节点协议、自动续期证书，而不是天天敲命令。
 - **家庭与小团队管理者**：想给每位成员或每台设备分配独立的订阅地址、流量额度和到期时间，随时了解使用情况与在线状态。
 
-## 下载与使用文档
-
-如需下载安装、部署到服务器或了解进阶用法，请查阅以下文档：
+## 下载与部署
 
 - **下载版本**：[GitHub Releases](https://github.com/wkwbk/MiHub/releases)（获取桌面客户端与服务端安装包）
-- **安装与部署**：[快速开始与部署指南](docs/guide/getting-started.md) • [部署脚本与模板说明](deploy/README.md)
-- **日常使用**
-  - [节点、订阅与订阅组管理](docs/guide/nodes-and-profiles.md)
-  - [订阅聚合与节点整理规则](docs/guide/subscription-and-operators.md) • [规则模板、DNS 与链式代理](docs/guide/templates-and-rules.md)
-  - [协议与客户端兼容一览](docs/guide/protocols-and-compatibility.md)
-  - [公开分享页、短链与安全防护](docs/guide/public-page-and-security.md)
-  - [云端备份与 Telegram 通知](docs/guide/webdav-and-telegram.md)
-  - [常见问题与排障指南](docs/guide/faq-and-troubleshooting.md)
-
-<sub>开发者与贡献者请参阅 [贡献指南](CONTRIBUTING.md) 与 [架构设计文档](docs/architecture/overview.md)。</sub>
+- **服务端部署**：[部署脚本、Docker 与反代配置说明](deploy/README.md)
+- **开发与贡献**：[贡献指南与本地校验规范](CONTRIBUTING.md)
 
 ## 开源协议
 

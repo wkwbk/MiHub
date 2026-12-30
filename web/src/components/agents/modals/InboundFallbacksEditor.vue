@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { ArrowDown, ArrowUp, Plus, Trash2 } from '@lucide/vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { useI18n } from '@/i18n/index.js';
 import type { FallbackSpec } from '../types.js';
 
@@ -41,27 +43,23 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
 </script>
 
 <template>
-  <div class="border-t border-line-subtle pt-3 space-y-2.5">
+  <div class="rounded-md border border-line bg-inset/30 p-3 space-y-2.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-1.5">
         <div class="text-xs font-medium text-fg">{{ t('agents.modals.inboundEditor.fallbacksTitle') }}</div>
         <SettingHelpTip :content="t('agents.modals.inboundEditor.fallbacksDesc')" />
       </div>
-      <button
-        class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line bg-transparent text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors"
-        type="button"
-        @click="addRow"
-      >
+      <Button size="xs" type="button" variant="secondary" @click="addRow">
         <Plus class="h-3.5 w-3.5" />
         {{ t('agents.modals.inboundEditor.addFallback') }}
-      </button>
+      </Button>
     </div>
 
-    <div v-if="modelValue.length === 0" class="text-[11px] text-fg-muted py-1">
+    <div v-if="modelValue.length === 0" class="text-[11px] text-fg-muted py-0.5">
       {{ t('agents.modals.inboundEditor.fallbacksEmpty') }}
     </div>
 
-    <div v-else class="rounded-md border border-line divide-y divide-line-subtle overflow-hidden bg-inset/20">
+    <div v-else class="rounded-md border border-line divide-y divide-line-subtle overflow-hidden bg-card/40">
       <div v-for="(row, idx) in modelValue" :key="idx" class="p-2.5 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <span class="text-[11px] font-medium text-fg-muted">{{
@@ -97,42 +95,47 @@ function updateRow(index: number, patch: Partial<FallbackSpec>) {
           </div>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
-          <input
+          <Input
+            :model-value="row.name || ''"
             :placeholder="t('agents.modals.inboundEditor.fallbackSniPlaceholder')"
-            :value="row.name || ''"
-            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            class="font-mono"
+            size="xs"
             type="text"
-            @input="updateRow(idx, { name: ($event.target as HTMLInputElement).value })"
+            @update:model-value="(val) => updateRow(idx, { name: String(val ?? '') })"
           />
-          <input
+          <Input
+            :model-value="row.alpn || ''"
             :placeholder="t('agents.modals.inboundEditor.fallbackAlpnPlaceholder')"
-            :value="row.alpn || ''"
-            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            class="font-mono"
+            size="xs"
             type="text"
-            @input="updateRow(idx, { alpn: ($event.target as HTMLInputElement).value })"
+            @update:model-value="(val) => updateRow(idx, { alpn: String(val ?? '') })"
           />
-          <input
+          <Input
+            :model-value="row.path || ''"
             :placeholder="t('agents.modals.inboundEditor.fallbackPathPlaceholder')"
-            :value="row.path || ''"
-            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            class="font-mono"
+            size="xs"
             type="text"
-            @input="updateRow(idx, { path: ($event.target as HTMLInputElement).value })"
+            @update:model-value="(val) => updateRow(idx, { path: String(val ?? '') })"
           />
-          <input
+          <Input
+            :model-value="row.dest"
             :placeholder="t('agents.modals.inboundEditor.fallbackDestPlaceholder')"
-            :value="row.dest"
-            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            class="font-mono"
+            size="xs"
             type="text"
-            @input="updateRow(idx, { dest: ($event.target as HTMLInputElement).value })"
+            @update:model-value="(val) => updateRow(idx, { dest: String(val ?? '') })"
           />
-          <input
-            :value="row.xver ?? 0"
-            class="h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          <Input
+            :model-value="row.xver ?? 0"
+            class="font-mono"
             max="2"
             min="0"
             placeholder="xver (0-2)"
+            size="xs"
             type="number"
-            @input="updateRow(idx, { xver: Number(($event.target as HTMLInputElement).value) || 0 })"
+            @update:model-value="(val) => updateRow(idx, { xver: Number(val) || 0 })"
           />
         </div>
       </div>

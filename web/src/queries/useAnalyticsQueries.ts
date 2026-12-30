@@ -95,8 +95,6 @@ export interface AnalyticsEvent {
   tsMs: number;
   profileId: string;
   profileName: string;
-  shareId?: string;
-  shareRemark?: string;
   accessType: string;
   outcome: 'allowed' | 'blocked' | 'error' | string;
   rejectReason?: string;
@@ -142,7 +140,7 @@ export interface AnalyticsEventsPage {
 export interface ClearAnalyticsOptions {
   profileId?: string;
   profileName?: string;
-  resetCounts?: boolean;
+  userId?: string;
 }
 
 export interface UseAnalyticsQueryOptions {
@@ -158,8 +156,7 @@ function buildAnalyticsQueryString(
   const params = new URLSearchParams();
   if (filter.profileId) params.set('profileId', filter.profileId);
   if (filter.profileName) params.set('profileName', filter.profileName);
-  if (filter.shareId) params.set('shareId', filter.shareId);
-  if (filter.shareMode) params.set('shareMode', filter.shareMode);
+  if (filter.userId) params.set('userId', filter.userId);
   if (filter.range) params.set('range', filter.range);
   if (filter.outcome && filter.outcome !== 'all') params.set('outcome', filter.outcome);
   if (filter.clientKind && filter.clientKind !== 'all') params.set('clientKind', filter.clientKind);
@@ -185,7 +182,7 @@ export async function clearAnalyticsWithQuery(
   const params = new URLSearchParams();
   if (opts.profileId) params.set('profileId', opts.profileId);
   if (opts.profileName) params.set('profileName', opts.profileName);
-  if (opts.resetCounts === false) params.set('resetCounts', 'false');
+  if (opts.userId) params.set('userId', opts.userId);
   const qs = params.toString();
   const res: unknown = await api.del(qs ? `${API_ENDPOINTS.ANALYTICS}?${qs}` : API_ENDPOINTS.ANALYTICS);
   await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.analyticsRoot });

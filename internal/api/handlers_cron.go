@@ -10,7 +10,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-var availableCronTasks = []string{"subscriptions", "backup", "maintenance", "rotate-token"}
+var availableCronTasks = []string{"subscriptions", "backup", "maintenance"}
 
 func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
@@ -106,9 +106,6 @@ func (rt *Router) handleCronEndpoint(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, res)
-	case "rotate-token":
-		res, status := rt.cron.RunRotateToken(r.Context(), force)
-		writeJSON(w, status, res)
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"success":        false,

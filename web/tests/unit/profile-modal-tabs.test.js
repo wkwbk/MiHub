@@ -2,6 +2,7 @@ import { computed, nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { routerKey } from 'vue-router';
 import ProfileModal from '@/components/modals/ProfileModal.vue';
 import ProfileCard from '@/components/profiles/ProfileCard.vue';
 import { createI18n, setLocale } from '@/i18n/index.js';
@@ -171,9 +172,8 @@ describe('ProfileModal 4-tab editor', () => {
       profile: {
         id: 'prof-2',
         name: 'Customized Profile',
-        linkId: 'custom-prof',
         transformMode: 'smart',
-        portalMode: 'portal',
+        multiSocksEnabled: true,
         manualNodes: [],
         subscriptions: [],
         subProfiles: [],
@@ -208,7 +208,7 @@ describe('ProfileModal 4-tab editor', () => {
     expect(wrapper.emitted('save')).toHaveLength(1);
   });
 
-  it('switches to extensions tab, shows error toast, and blocks save on invalid portal URL or port', async () => {
+  it('switches to extensions tab, shows error toast, and blocks save on invalid multiSocks port', async () => {
     mountModal();
     await flushPromises();
 
@@ -216,7 +216,7 @@ describe('ProfileModal 4-tab editor', () => {
     const toastSpy = vi.spyOn(toastStore, 'showToast');
 
     await activateTab(wrapper.get('[data-testid="profile-tab-extensions"]'));
-    await wrapper.get('#profile-portal-redirect-url').setValue('ftp://invalid-scheme.example');
+    await wrapper.get('#profile-multisocks-start-port').setValue('80');
     await flushPromises();
 
     expect(wrapper.find('[data-testid="profile-tab-extensions-error"]').exists()).toBe(true);
@@ -229,10 +229,10 @@ describe('ProfileModal 4-tab editor', () => {
 
     expect(wrapper.get('[data-testid="profile-tab-extensions"]').attributes('data-state')).toBe('active');
     expect(wrapper.emitted('save')).toBeUndefined();
-    expect(toastSpy).toHaveBeenCalledWith('请输入有效的 http:// 或 https:// 网址', 'error');
+    expect(toastSpy).toHaveBeenCalledWith('端口必须为 1024 到 60000 之间的整数', 'error');
 
-    await wrapper.get('#profile-portal-redirect-url').setValue('https://example.com');
-    await wrapper.get('#profile-multisocks-start-port').setValue('80');
+    await wrapper.get('#profile-multisocks-start-port').setValue('42001');
+    await wrapper.get('#profile-multisocks-max-ports').setValue('70000');
     await flushPromises();
 
     await activateTab(wrapper.get('[data-testid="profile-tab-basic"]'));
@@ -241,7 +241,7 @@ describe('ProfileModal 4-tab editor', () => {
 
     expect(wrapper.get('[data-testid="profile-tab-extensions"]').attributes('data-state')).toBe('active');
     expect(wrapper.emitted('save')).toBeUndefined();
-    expect(toastSpy).toHaveBeenCalledWith('端口必须为 1024 到 60000 之间的整数', 'error');
+    expect(toastSpy).toHaveBeenCalledWith('最大端口数必须为 1 到 65535 之间的整数', 'error');
   });
 
   it('resets active tab back to basic when reopened', async () => {
@@ -459,12 +459,11 @@ describe('ProfileModal 4-tab editor', () => {
 });
 
 describe('ProfileCard switches', () => {
-  it('emits updated enabled and isPublic states when switches are toggled', async () => {
+  it('emits updated enabled state when switch is toggled and omits legacy isPublic toggle', async () => {
     const profile = {
       id: 'p1',
       name: 'BIDC',
       enabled: true,
-      isPublic: false,
       subscriptions: [],
       manualNodes: [],
       subProfiles: [],
@@ -475,19 +474,17 @@ describe('ProfileCard switches', () => {
     });
 
     expect(wrapper.get('[data-testid="profile-resource-counts"]').text()).toBe('0 个订阅，0 个节点');
+    expect(wrapper.find('[data-testid="profile-public-switch"]').exists()).toBe(false);
 
     await wrapper.get('[data-testid="profile-enabled-switch"]').trigger('click');
-    await wrapper.get('[data-testid="profile-public-switch"]').trigger('click');
 
-    expect(wrapper.emitted('change')).toEqual([[{ ...profile, enabled: false }], [{ ...profile, isPublic: true }]]);
+    expect(wrapper.emitted('change')).toEqual([[{ ...profile, enabled: false }]]);
   });
 
-  it('keeps personal minimalist layout when memberCount=0 and renders unified counts and rounded-sm badges', () => {
+  it('renders userCount badge cleanly and shows unified counts and rounded-sm badges', async () => {
     const pinia = createPinia();
     const base = {
       enabled: true,
-      isPublic: false,
-      downloadCount: 3,
       subscriptions: ['s1'],
       manualNodes: ['n1'],
       subProfiles: [],
@@ -496,21 +493,30 @@ describe('ProfileCard switches', () => {
       selfHostedNodeCount: 4,
     };
     const personal = mount(ProfileCard, {
-      props: { profile: { ...base, id: 'p-personal', name: '自用订阅', memberCount: 0 } },
+      props: { profile: { ...base, id: 'p-personal', name: '自用订阅', userCount: 0 } },
       global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },
     });
-    expect(personal.find('[data-testid="profile-member-count-badge"]').exists()).toBe(false);
+    expect(personal.get('[data-testid="profile-member-count-badge"]').text()).toContain('用户 0');
     expect(personal.find('[data-testid="profile-self-hosted-badge"]').exists()).toBe(false);
     expect(personal.get('[data-testid="profile-resource-counts"]').text()).toBe('4 个自建，1 个订阅，1 个节点');
     expect(personal.get('[data-testid="profile-tag-badge"]').classes()).toContain('rounded-sm');
     personal.unmount();
 
+    const pushMock = vi.fn();
     const team = mount(ProfileCard, {
-      props: { profile: { ...base, id: 'p-team', name: '家庭共享', memberCount: 3 } },
-      global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },
+      props: { profile: { ...base, id: 'p-team', name: '家庭共享', userCount: 3 } },
+      global: {
+        plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })],
+        provide: { [routerKey]: { push: pushMock } },
+      },
     });
     expect(team.get('[data-testid="profile-member-count-badge"]').text()).toContain('用户 3');
     expect(team.get('[data-testid="profile-member-count-badge"]').classes()).toContain('rounded-sm');
+    await team.get('[data-testid="profile-member-count-badge"]').trigger('click');
+    expect(pushMock).toHaveBeenCalledWith({
+      path: expect.stringContaining('/subscriptions'),
+      query: { tab: 'users', planId: 'p-team' },
+    });
     team.unmount();
   });
 });

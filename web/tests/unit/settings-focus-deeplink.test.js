@@ -20,7 +20,7 @@ vi.mock('vue-router', async () => {
 // offline and focused on the deep-link behaviour.
 vi.mock('@/composables/useSettingsLogic.js', () => ({
   useSettingsLogic: () => ({
-    settings: { myToken: 'stable-token', profileToken: 'share-token' },
+    settings: { profileToken: 'share-token' },
     disguiseConfig: {},
     isLoading: false,
     isSaving: false,
@@ -62,7 +62,7 @@ function mountView() {
   });
 }
 
-describe('SettingsView 深链 focus (?focus=mytoken / profileToken)', () => {
+describe('SettingsView 深链 focus (?focus=profileToken / cores)', () => {
   beforeEach(() => {
     scrollSpy.mockClear();
     route.query = {};
@@ -76,15 +76,6 @@ describe('SettingsView 深链 focus (?focus=mytoken / profileToken)', () => {
     const wrapper = mountView();
     expect(wrapper.vm.activeTab).toBe('basic');
     expect(scrollSpy).not.toHaveBeenCalled();
-  });
-
-  it('selects the basic tab and highlights the main token field for ?focus=mytoken', async () => {
-    route.query = { focus: 'mytoken' };
-    const wrapper = mountView();
-    await wrapper.vm.$nextTick();
-
-    expect(wrapper.vm.activeTab).toBe('basic');
-    expect(wrapper.vm.highlightedFocusId).toBe('setting-mytoken');
   });
 
   it('highlights the profile token field for ?focus=profileToken', async () => {

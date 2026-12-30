@@ -8,7 +8,6 @@ certs/
 deploy/docker/*/data/
 deploy/docker/*/certs/
 deploy/docker/*/caddy/
-docs/
 images/
 testdata/
 tmp/

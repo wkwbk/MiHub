@@ -128,14 +128,25 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	profile, found, _ := rt.data.GetProfileByLinkID(r.Context(), profileID)
-	if !found || profile == nil || !toBoolFlag(profile["enabled"]) || !toBoolFlag(profile["isPublic"]) {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Profile not found or not public"})
+	sub, found, _ := rt.data.GetUserSubscriptionByToken(r.Context(), profileID)
+	if !found || sub == nil || rt.master == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Public subscription not found"})
 		return
 	}
+	user, uFound := rt.master.GetUserSnapshot(sub.UserID)
+	if !uFound || !user.Enable || user.Kind != "public" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Public subscription not found"})
+		return
+	}
+	var boundPlan map[string]any
+	if pid := strings.TrimSpace(sub.PlanID); pid != "" {
+		if p, pFound, _ := rt.data.GetProfileByID(r.Context(), pid); pFound && p != nil && recordEnabledDefaultTrue(p) {
+			boundPlan = p
+		}
+	}
 
-	realID := trimmedStr(profile, "id")
-	updAt := strVal(profile, "updatedAt")
+	realID := user.ID
+	updAt := user.UpdatedAt
 	cacheKey := repo.CachePrefixPublicPreview + realID + "_" + updAt
 	if rt.cache != nil {
 		var cached map[string]any
@@ -147,7 +158,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respPayload, shared, flightErr := rt.flights.preview.Do(r.Context(), cacheKey, 35*time.Second, func(leaderCtx context.Context) (map[string]any, error) {
-		pipeline := rt.collectAndBuildSubscription(leaderCtx, profile, settingsMain, map[string]string{}, false)
+		pipeline := rt.subSvc.collectAndBuildForPlan(leaderCtx, boundPlan, false, settingsMain, map[string]string{}, false, resolveRequestIdentity(&user))
 		realIRs := make([]*core.NodeIR, 0, len(pipeline.NodeIRs))
 		for _, ir := range pipeline.NodeIRs {
 			if subscription.IsRealProxyNodeIR(ir) {

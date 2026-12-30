@@ -57,6 +57,5 @@ sudo /usr/local/bin/mihub-worker uninstall --purge
 
 ## 相关文档
 
-- 仓库总览与 Docker Compose 部署说明：[README.md](../README.md)
-- 完整 VPS 部署与配置细节：[docs/guide/getting-started.md](../docs/guide/getting-started.md)
-- 日志、GitHub 代理与可观测性配置：[docs/guide/github-proxy-and-observability.md](../docs/guide/github-proxy-and-observability.md)
+- 仓库总览：[README.md](../README.md)
+- 贡献与开发校验规范：[CONTRIBUTING.md](../CONTRIBUTING.md)

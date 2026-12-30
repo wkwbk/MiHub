@@ -89,7 +89,6 @@ const {
   filteredManualNodes,
   totalSelectedResourcesCount,
   resourceSummaryLabel,
-  hasLinkIdError,
   hasExtensionsError,
   hasTransformOverrides,
   hasExtensionsOverrides,
@@ -139,12 +138,6 @@ const {
           >
             <TabsTrigger data-testid="profile-tab-basic" value="basic" variant="modal">
               <span>{{ t('profileModal.sectionTabBasic') }}</span>
-              <span
-                v-if="hasLinkIdError"
-                aria-hidden="true"
-                class="h-1.5 w-1.5 rounded-full bg-red-500 shrink-0"
-                data-testid="profile-tab-basic-error"
-              ></span>
             </TabsTrigger>
             <TabsTrigger data-testid="profile-tab-resources" value="resources" variant="modal">
               <span>

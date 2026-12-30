@@ -1,8 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { AlertTriangle, Check, CheckCircle2, Copy, Loader2, Play, ShieldAlert } from '@lucide/vue';
-import type { ProfileConfig } from '@/core/types.js';
-import { fetchMembers, type GlobalMemberItem } from '@/lib/api/members.js';
+import type { GlobalMemberItem } from '@/lib/api/members.js';
 import { simulateSubscription, type SubscriptionSimulateResponse } from '@/lib/api/resources.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useI18n } from '@/i18n/index.js';
@@ -22,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 const props = defineProps<{
   show: boolean;
-  profile: ProfileConfig | null;
+  member?: GlobalMemberItem | null;
 }>();
 
 const emit = defineEmits<{
@@ -66,15 +65,6 @@ const TARGET_OVERRIDES = [
 const selectedPreset = ref<string>('clash-verge');
 const customUa = ref<string>('clash-verge/v2.2.3');
 const explicitTarget = ref<string>('');
-const selectedMemberId = ref<string>('');
-const availableMembers = ref<GlobalMemberItem[]>([]);
-const selectedMemberSelectValue = computed({
-  get: () => selectedMemberId.value || '__anonymous__',
-  set: (value: string) => {
-    selectedMemberId.value = value === '__anonymous__' ? '' : value;
-    void runSimulation();
-  },
-});
 const explicitTargetSelectValue = computed({
   get: () => explicitTarget.value || '__auto__',
   set: (value: string) => {
@@ -82,6 +72,9 @@ const explicitTargetSelectValue = computed({
     void runSimulation();
   },
 });
+const memberDisplayName = computed(
+  () => props.member?.subscription?.displayName || props.member?.member.email || props.member?.member.id || '-',
+);
 const loading = ref(false);
 const errorMsg = ref('');
 const result = ref<SubscriptionSimulateResponse | null>(null);
@@ -107,22 +100,13 @@ function handlePresetChange(presetId: string): void {
   }
 }
 
-async function loadMembersSafely(): Promise<void> {
-  try {
-    availableMembers.value = await fetchMembers();
-  } catch {
-    availableMembers.value = [];
-  }
-}
-
 async function runSimulation(): Promise<void> {
-  if (!props.show) return;
+  if (!props.show || !props.member?.member.id) return;
   loading.value = true;
   errorMsg.value = '';
   try {
     const res = await simulateSubscription({
-      ...(props.profile?.id ? { profileId: props.profile.id } : {}),
-      ...(selectedMemberId.value ? { memberId: selectedMemberId.value } : {}),
+      userId: props.member.member.id,
       userAgent: customUa.value.trim(),
       ...(explicitTarget.value ? { target: explicitTarget.value } : {}),
       ...(selectedPreset.value === 'safari' ? { accept: 'text/html' } : {}),
@@ -142,11 +126,10 @@ async function copyPreview(): Promise<void> {
 }
 
 watch(
-  () => [props.show, props.profile?.id] as const,
+  () => [props.show, props.member?.member.id] as const,
   ([open]) => {
     if (open) {
       previewCopied.value = false;
-      void loadMembersSafely();
       void runSimulation();
     }
   },
@@ -161,7 +144,7 @@ watch(
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <DialogTitle>
-              {{ t('simulateModal.title', { name: profile?.name || 'Default' }) }}
+              {{ t('simulateModal.title', { name: memberDisplayName }) }}
             </DialogTitle>
             <p class="text-xs text-fg-muted mt-0.5">
               {{ t('simulateModal.subtitle') }}
@@ -190,34 +173,21 @@ watch(
                 </Select>
               </div>
 
-              <label class="md:col-span-4 flex flex-col gap-1.5">
-                <span class="text-fg-muted font-medium">User-Agent</span>
-                <input
-                  v-model="customUa"
-                  class="w-full h-8 px-3 rounded-md border border-line bg-inset font-mono text-xs text-fg focus:border-line-strong focus:outline-none"
-                  data-testid="simulate-ua-input"
-                  placeholder="clash-verge/v2.2.3"
-                  type="text"
-                  @input="selectedPreset = 'custom'"
-                />
-              </label>
-
-              <div class="md:col-span-2 flex flex-col gap-1.5">
-                <span class="text-fg-muted font-medium">模拟用户</span>
-                <Select v-model="selectedMemberSelectValue">
-                  <SelectTrigger data-testid="simulate-member-select" size="sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__anonymous__">不指定用户（仅裸链）</SelectItem>
-                    <SelectItem v-for="item in availableMembers" :key="item.member.id" :value="item.member.id">
-                      {{ item.member.email || item.member.id }}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+              <div class="md:col-span-5 flex flex-col gap-1.5">
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted font-medium">User-Agent</span>
+                  <input
+                    v-model="customUa"
+                    class="w-full h-8 px-3 rounded-md border border-line bg-inset font-mono text-xs text-fg focus:border-line-strong focus:outline-none"
+                    data-testid="simulate-ua-input"
+                    placeholder="clash-verge/v2.2.3"
+                    type="text"
+                    @input="selectedPreset = 'custom'"
+                  />
+                </label>
               </div>
 
-              <div class="md:col-span-2 flex flex-col gap-1.5">
+              <div class="md:col-span-3 flex flex-col gap-1.5">
                 <span class="text-fg-muted font-medium">{{ t('simulateModal.targetOverrideLabel') }}</span>
                 <Select v-model="explicitTargetSelectValue">
                   <SelectTrigger data-testid="simulate-target-select" size="sm">
@@ -266,14 +236,11 @@ watch(
                   target={{ result.detectedTarget }}
                 </span>
                 <span
-                  v-if="result.resolvedIdentity"
+                  v-if="result.resolvedIdentity && result.resolvedIdentity.displayName"
                   class="px-2 py-0.5 rounded-sm border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium"
                   data-testid="simulate-resolved-identity"
                 >
-                  <template v-if="result.resolvedIdentity.anonymous || !result.resolvedIdentity.memberId">
-                    订阅组裸链（未指定用户）
-                  </template>
-                  <template v-else> 用户: {{ result.resolvedIdentity.displayName }} </template>
+                  {{ result.resolvedIdentity.displayName }}
                 </span>
                 <span
                   :class="
@@ -317,18 +284,6 @@ watch(
                 >
                   {{ t('simulateModal.clashProxyProviderCount', { count: result.proxyProviderCount }) }}
                 </Badge>
-              </div>
-
-              <div
-                v-if="(result.skippedAuthSelfHostedCount || 0) > 0"
-                class="flex items-start gap-2 rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300"
-                data-testid="simulate-skipped-self-hosted-notice"
-              >
-                <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5 text-amber-500" />
-                <span>
-                  未选择用户，已跳过
-                  {{ result.skippedAuthSelfHostedCount }} 个需要认证的自建节点（仅输出机场订阅、独立节点及无认证协议）。
-                </span>
               </div>
 
               <div

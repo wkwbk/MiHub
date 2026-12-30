@@ -30,12 +30,6 @@ func validateSettingsRouteInputs(body map[string]any) error {
 			}
 		}
 	}
-	if mt, exists := body["myToken"]; exists {
-		s, _ := mt.(string)
-		if strings.ContainsAny(s, " \t\r\n/?#") {
-			return errors.New("订阅 Token 不能包含斜杠、问号、井号或空白字符")
-		}
-	}
 	if pt, exists := body["profileToken"]; exists {
 		s, _ := pt.(string)
 		if strings.ContainsAny(s, " \t\r\n/?#") {

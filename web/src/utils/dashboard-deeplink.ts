@@ -72,7 +72,6 @@ export function resolveSettingsTab(tab: unknown): string | null {
 }
 
 const SETTINGS_FOCUS_TABS: Record<string, string> = {
-  mytoken: 'basic',
   profiletoken: 'basic',
   cores: 'global',
   dns: 'service',
@@ -80,7 +79,6 @@ const SETTINGS_FOCUS_TABS: Record<string, string> = {
 };
 
 const SETTINGS_FOCUS_ANCHORS: Record<string, string> = {
-  mytoken: 'setting-mytoken',
   profiletoken: 'setting-profileToken',
   cores: 'setting-cores',
   dns: 'setting-agent-dns',

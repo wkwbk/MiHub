@@ -124,7 +124,7 @@ const hasShortLinkInScope = computed(
   () =>
     props.kind === 'profile' &&
     (format.value === 'urls' || format.value === 'named') &&
-    scopedProfilesAll.value.some((item) => Boolean(item.shortLink && item.shortLink.trim())),
+    scopedProfilesAll.value.some((item) => typeof item.shortLink === 'string' && item.shortLink.trim()),
 );
 
 const exportResult = computed(() => {

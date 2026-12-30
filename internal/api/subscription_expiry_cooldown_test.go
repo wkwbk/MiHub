@@ -59,23 +59,33 @@ func TestProfileExpiresAtTrafficNodeAndPortal(t *testing.T) {
 		t.Fatalf("patch settings failed: %d", code)
 	}
 
-	// Create a profile expiring in 3 days (<=7 days => "即将到期")
+	// Create route plan + user expiring in 3 days (<=7 days => "即将到期")
 	cst := time.FixedZone("UTC+8", 8*3600)
 	expSoon := time.Now().In(cst).AddDate(0, 0, 3)
 	expSoonDate := expSoon.Format("2006-01-02")
-	expSoonISO := time.Date(expSoon.Year(), expSoon.Month(), expSoon.Day(), 23, 59, 59, 0, cst).UTC().Format(time.RFC3339)
+	expSoonMs := time.Date(expSoon.Year(), expSoon.Month(), expSoon.Day(), 23, 59, 59, 0, cst).UnixMilli()
 
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":        "EUSA",
-		"linkId":      "eusa",
-		"isPublic":    true,
 		"manualNodes": []string{nodeID},
-		"expiresAt":   expSoonISO,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create profile failed: %d %+v", code, profRes)
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
+
+	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":           "EUSA User",
+		"kind":            "standard",
+		"token":           "eusa",
+		"hideTrafficInfo": false,
+		"expiresAt":       expSoonMs,
+		"planId":          profID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create user failed: %d %+v", code, userRes)
+	}
+	userID := userRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
 
 	// 1. Fetch nodes: virtual expiry node should appear, and Subscription-Userinfo header should contain expire
 	reqNodes, _ := http.NewRequest(http.MethodGet, base+"/sub/eusa?target=nodes", nil)
@@ -133,9 +143,9 @@ func TestProfileExpiresAtTrafficNodeAndPortal(t *testing.T) {
 	// 4. Update expiresAt to 30 days later => expireStatus should be "" (normal)
 	expFar := time.Now().In(cst).AddDate(0, 0, 30)
 	expFarDate := expFar.Format("2006-01-02")
-	expFarISO := time.Date(expFar.Year(), expFar.Month(), expFar.Day(), 23, 59, 59, 0, cst).UTC().Format(time.RFC3339)
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID, map[string]any{
-		"expiresAt": expFarISO,
+	expFarMs := time.Date(expFar.Year(), expFar.Month(), expFar.Day(), 23, 59, 59, 0, cst).UnixMilli()
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+userID, map[string]any{
+		"expiresAt": expFarMs,
 	})
 	if code != http.StatusOK {
 		t.Fatalf("patch expiresAt far failed: %d", code)
@@ -188,14 +198,24 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":          "CooldownProf",
-		"linkId":        "cdprof",
-		"isPublic":      true,
 		"subscriptions": []string{subID},
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create profile failed: %d %+v", code, profRes)
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
+
+	code, cdUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":           "CooldownUser",
+		"kind":            "public",
+		"token":           "cdprof",
+		"hideTrafficInfo": false,
+		"planId":          profID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create public user failed: %d %+v", code, cdUserRes)
+	}
+	cdUserID := cdUserRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
 
 	fetchSub := func(query string) (*http.Response, string) {
 		t.Helper()
@@ -210,7 +230,7 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 		return resp, string(b)
 	}
 
-	// 1. First pull: fetches upstream, generates traffic + expire nodes, increments downloadCount to 1
+	// 1. First pull: fetches upstream, generates traffic + expire nodes, increments usedCount to 1
 	resp1, body1 := fetchSub("?target=nodes")
 	if resp1.StatusCode != http.StatusOK {
 		t.Fatalf("first pull status=%d body=%s", resp1.StatusCode, body1)
@@ -229,12 +249,15 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 	time.Sleep(150 * time.Millisecond)
 
 	getDownloadCount := func() int {
-		_, data := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
-		for _, raw := range data["profiles"].([]any) {
+		_, membersRes := doAdminJSON(t, base, http.MethodGet, "/api/members", nil)
+		for _, raw := range membersRes["data"].([]any) {
 			m := raw.(map[string]any)
-			if m["id"] == profID {
-				if v, ok := m["downloadCount"].(float64); ok {
-					return int(v)
+			mem := m["member"].(map[string]any)
+			if mem["id"] == cdUserID {
+				if subMap, ok := m["subscription"].(map[string]any); ok {
+					if v, ok := subMap["usedCount"].(float64); ok {
+						return int(v)
+					}
 				}
 			}
 		}
@@ -339,23 +362,23 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 		t.Fatalf("expected 200 for clash on same IP while nodes is in strict 429, got %d", respStrictClash.StatusCode)
 	}
 
-	// 4. Profile fetchMinInterval=0 explicitly disables cooldown even when global is 15
-	//    (PATCH /api/profiles invalidates node caches & guards, so this pull fetches upstream -> count=3)
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID, map[string]any{
+	// 4. User fetchMinInterval=0 explicitly disables cooldown even when global is 15
+	//    (PATCH /api/members invalidates node caches & guards, so this pull fetches upstream -> count=3)
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+cdUserID, map[string]any{
 		"fetchMinInterval": 0,
 	})
 	if code != http.StatusOK {
-		t.Fatalf("patch profile fetchMinInterval=0 failed: %d", code)
+		t.Fatalf("patch user fetchMinInterval=0 failed: %d", code)
 	}
 	respDisabled, _ := fetchSub("?target=nodes")
 	if respDisabled.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 when profile fetchMinInterval=0 disables strict cooldown, got %d", respDisabled.StatusCode)
+		t.Fatalf("expected 200 when user fetchMinInterval=0 disables strict cooldown, got %d", respDisabled.StatusCode)
 	}
 	if respDisabled.Header.Get("X-MiHub-Rate-Limit") != "" {
 		t.Fatalf("expected no rate-limit header when disabled, got %q", respDisabled.Header.Get("X-MiHub-Rate-Limit"))
 	}
 	if upstreamCalls.Load() != 3 {
-		t.Fatalf("expected upstream calls=3 after profile patch + pull, got %d", upstreamCalls.Load())
+		t.Fatalf("expected upstream calls=3 after user patch + pull, got %d", upstreamCalls.Load())
 	}
 
 	// 5. Force refresh (?refresh=1) re-fetches upstream -> count=4

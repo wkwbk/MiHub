@@ -20,14 +20,6 @@ export interface NodeCountPayload {
   [key: string]: unknown;
 }
 
-export interface CreateShortLinkParams {
-  url: string;
-  slug?: string;
-  profileId?: string;
-  shareId?: string;
-  saveToProfile?: boolean;
-}
-
 export interface ShortLinkResult {
   success?: boolean;
   shortUrl?: string;
@@ -109,9 +101,8 @@ export interface ReleasesBatchResponse {
 }
 
 export interface SubscriptionSimulatePayload {
-  profileId?: string;
-  shareId?: string;
-  memberId?: string;
+  userId?: string;
+  planId?: string;
   userAgent?: string;
   target?: string;
   accept?: string;
@@ -123,11 +114,10 @@ export interface SubscriptionSimulateResponse {
   success: boolean;
   profileName?: string;
   resolvedIdentity?: {
-    memberId: string;
+    userId: string;
     displayName: string;
     anonymous: boolean;
-    isMemberShare: boolean;
-    shareKind?: string;
+    userKind?: string;
   } | null;
   skippedAuthSelfHostedCount?: number;
   selfHostedSkippedReason?: string;
@@ -136,7 +126,7 @@ export interface SubscriptionSimulateResponse {
   singboxVersion?: { Major: number; Minor: number } | null;
   isPortalCandidate: boolean;
   sharePolicy?: {
-    isShare: boolean;
+    isUserSub?: boolean;
     status: string;
     allowed: boolean;
     reason?: string;
@@ -327,25 +317,6 @@ export async function testShortLinkConnection(
     return data;
   } catch (error) {
     return handleApiError(error, 'testShortLinkConnection');
-  }
-}
-
-export async function createShortLink({
-  url,
-  slug = '',
-  profileId = '',
-  shareId = '',
-  saveToProfile = false,
-}: CreateShortLinkParams): Promise<ShortLinkResult | ApiFailureResult> {
-  try {
-    const data = await api.post<ShortLinkResult>(
-      API_ENDPOINTS.SHORTLINK_CREATE,
-      { url, slug, profileId, ...(shareId ? { shareId } : {}), saveToProfile },
-      { timeoutMs: 12000 },
-    );
-    return data;
-  } catch (error) {
-    return handleApiError(error, 'createShortLink');
   }
 }
 

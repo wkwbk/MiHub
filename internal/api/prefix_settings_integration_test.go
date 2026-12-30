@@ -62,7 +62,6 @@ func TestProfileFollowGlobalPrefixSettings(t *testing.T) {
 	// matching ProfileModal.vue output.
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":          "NoPrefixProfile",
-		"linkId":        "noprefix",
 		"enabled":       true,
 		"subscriptions": []string{subID},
 		"manualNodes":   []string{nodeID},
@@ -78,6 +77,16 @@ func TestProfileFollowGlobalPrefixSettings(t *testing.T) {
 		t.Fatalf("create profile failed: %d %+v", code, profRes)
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
+
+	code, uRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "NoPrefixUser",
+		"kind":   "standard",
+		"token":  "noprefix",
+		"planId": profID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create user failed: %d %+v", code, uRes)
+	}
 
 	fetchDecodedSub := func() string {
 		t.Helper()

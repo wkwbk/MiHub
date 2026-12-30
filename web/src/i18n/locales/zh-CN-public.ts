@@ -5,15 +5,15 @@ export default {
   pageTitles: {
     publicPage: '公开页',
     dashboard: '仪表盘',
-    subscriptionsHub: '用户管理',
+    subscriptionsHub: '订阅管理',
     nodeSources: '外部节点',
-    subscriptions: '订阅组',
+    subscriptions: '方案',
     agents: '自建节点',
     settings: '设置',
   },
   nav: {
     dashboard: '仪表盘',
-    subscriptionHub: '用户管理',
+    subscriptionHub: '订阅管理',
     nodeSources: '外部节点',
     agents: '自建节点',
     settings: '设置',

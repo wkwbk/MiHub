@@ -1,6 +1,5 @@
 <script lang="ts" setup>
-import { computed, nextTick, reactive, ref, watch } from 'vue';
-import type { ProfileConfig } from '@/core/types.js';
+import { computed, nextTick, ref, watch } from 'vue';
 import { getActivePinia } from 'pinia';
 import { BarChart3, ChevronDown, ClipboardList, Loader2 } from '@lucide/vue';
 import { buildPanelPath } from '@/utils/panel-path.js';
@@ -20,7 +19,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import PanelPagination from '@/components/shared/PanelPagination.vue';
 import type { ToastType } from '@/stores/useToastStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { useDataStore } from '@/stores/useDataStore.js';
 import { getClientInfo } from '@/lib/utils';
 import { resolveComponentQueryClient } from '@/lib/query-client.js';
 import {
@@ -39,11 +37,15 @@ const props = withDefaults(
     show?: boolean;
     filterProfileId?: string;
     filterProfileName?: string;
+    filterUserId?: string;
+    filterUserName?: string;
   }>(),
   {
     show: false,
     filterProfileId: '',
     filterProfileName: '',
+    filterUserId: '',
+    filterUserName: '',
   },
 );
 
@@ -54,13 +56,10 @@ const emit = defineEmits<{
 const activePinia = getActivePinia();
 const toastStore = activePinia ? useToastStore() : null;
 const showToast = (msg: string, type: ToastType = 'info') => toastStore?.showToast?.(msg, type);
-const dataStore = activePinia ? useDataStore() : null;
 const { t, locale } = useI18n();
 const isClearing = ref(false);
 const expandedLogId = ref<string | null>(null);
-const selectedShareFilter = ref('');
 const selectedStatusFilter = ref('');
-const seenShares = reactive(new Map<string, string>());
 const hasSeenBlockedLogs = ref(false);
 
 const statusFilterSelectValue = computed({
@@ -71,33 +70,14 @@ const statusFilterSelectValue = computed({
   },
 });
 
-const shareFilterSelectValue = computed({
-  get: () => selectedShareFilter.value || '__all__',
-  set: (value: string) => {
-    selectedShareFilter.value = value === '__all__' ? '' : value;
-    currentPage.value = 1;
-  },
-});
-
 const currentPage = ref(1);
 const pageSize = 20;
 
 const eventsFilter = computed(() => {
-  const shareKey = selectedShareFilter.value;
-  let shareId = '';
-  let shareMode = '';
-  if (shareKey === '__main__') {
-    shareMode = 'main';
-  } else if (shareKey === '__all_shares__') {
-    shareMode = 'shares';
-  } else if (shareKey) {
-    shareId = shareKey;
-  }
   return {
     profileId: props.filterProfileId || '',
     profileName: props.filterProfileId ? '' : props.filterProfileName || '',
-    shareId,
-    shareMode,
+    userId: props.filterUserId || '',
     range: 'all',
     outcome: selectedStatusFilter.value || '',
     page: currentPage.value,
@@ -126,13 +106,6 @@ const isLoading = computed(() => isLogsPending.value || (isLogsFetching.value &&
 
 watch(paginatedLogs, (items) => {
   for (const log of items) {
-    const sid = (log.shareId || '').trim();
-    if (sid) {
-      const remark = (log.shareRemark || '').trim();
-      if (!seenShares.has(sid) || (!seenShares.get(sid) && remark)) {
-        seenShares.set(sid, remark || sid);
-      }
-    }
     if (String(log.outcome || '').toLowerCase() === 'blocked') {
       hasSeenBlockedLogs.value = true;
     }
@@ -148,8 +121,6 @@ watch(
   },
 );
 
-const shareFilterOptions = computed(() => Array.from(seenShares.entries()).map(([id, label]) => ({ id, label })));
-
 const hasBlockedLogs = computed(() => hasSeenBlockedLogs.value || selectedStatusFilter.value === 'blocked');
 
 const fetchLogs = async () => {
@@ -158,32 +129,21 @@ const fetchLogs = async () => {
   await refetchLogs();
 };
 
-const targetProfileDownloadCount = computed(() => {
-  const list = (dataStore?.profiles || []) as ProfileConfig[];
-  if (props.filterProfileId) {
-    const p = list.find((item) => item?.id === props.filterProfileId);
-    return Number(p?.downloadCount) || 0;
-  }
-  if (props.filterProfileName) {
-    return list
-      .filter((item) => item?.name === props.filterProfileName)
-      .reduce((sum, item) => sum + (Number(item?.downloadCount) || 0), 0);
-  }
-  return list.reduce((sum, item) => sum + (Number(item?.downloadCount) || 0), 0);
-});
+const activeFilterBadge = computed(() => props.filterUserName || props.filterProfileName || '');
 
-const canClearLogs = computed(
-  () => !isLoading.value && !isClearing.value && (totalItems.value > 0 || targetProfileDownloadCount.value > 0),
-);
+const canClearLogs = computed(() => !isLoading.value && !isClearing.value && totalItems.value > 0);
 
 const clearLogs = async () => {
   if (!canClearLogs.value) return;
+  const targetUserId = props.filterUserId || '';
   const targetProfileId = props.filterProfileId || '';
   const targetProfileName = props.filterProfileName || '';
+  const targetDisplay = props.filterUserName || props.filterUserId || targetProfileName || targetProfileId;
   const confirmed = await confirmAction({
-    message:
-      targetProfileName || targetProfileId
-        ? t('logs.clearProfileConfirm', { name: targetProfileName || targetProfileId })
+    message: targetUserId
+      ? t('logs.clearUserConfirm', { name: targetDisplay })
+      : targetDisplay
+        ? t('logs.clearProfileConfirm', { name: targetDisplay })
         : t('logs.clearConfirm'),
     variant: 'danger',
   });
@@ -194,24 +154,9 @@ const clearLogs = async () => {
     await clearAnalyticsWithQuery(queryClient, {
       profileId: targetProfileId,
       profileName: targetProfileName,
-      resetCounts: true,
+      userId: targetUserId,
     });
-    const storeProfiles = (dataStore?.profiles || []) as ProfileConfig[];
-    if (targetProfileId) {
-      const target = storeProfiles.find((p) => p?.id === targetProfileId);
-      if (target) target.downloadCount = 0;
-    } else if (targetProfileName) {
-      storeProfiles.forEach((p) => {
-        if (p?.name === targetProfileName) p.downloadCount = 0;
-      });
-    } else {
-      storeProfiles.forEach((p) => {
-        if (p) p.downloadCount = 0;
-      });
-    }
-    seenShares.clear();
     hasSeenBlockedLogs.value = false;
-    selectedShareFilter.value = '';
     selectedStatusFilter.value = '';
     currentPage.value = 1;
     await refetchLogs();
@@ -247,15 +192,16 @@ const scrollLogListToStart = () => {
   });
 };
 
-watch([() => props.show, () => props.filterProfileId, () => props.filterProfileName], ([newShow]) => {
-  if (newShow) {
-    currentPage.value = 1;
-    selectedShareFilter.value = '';
-    selectedStatusFilter.value = '';
-    seenShares.clear();
-    hasSeenBlockedLogs.value = false;
-  }
-});
+watch(
+  [() => props.show, () => props.filterProfileId, () => props.filterProfileName, () => props.filterUserId],
+  ([newShow]) => {
+    if (newShow) {
+      currentPage.value = 1;
+      selectedStatusFilter.value = '';
+      hasSeenBlockedLogs.value = false;
+    }
+  },
+);
 </script>
 
 <template>
@@ -266,21 +212,18 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
           <div class="flex items-center gap-2 min-w-0">
             <DialogTitle class="shrink-0">{{ t('logs.title') }}</DialogTitle>
             <span
-              v-if="filterProfileName"
-              :title="filterProfileName"
+              v-if="activeFilterBadge"
+              :title="activeFilterBadge"
               class="text-xs px-2 py-0.5 rounded-sm border border-line bg-transparent text-fg-muted truncate"
             >
-              {{ filterProfileName }}
+              {{ activeFilterBadge }}
             </span>
           </div>
           <DialogCloseButton @click="emit('update:show', false)" />
         </div>
       </DialogHeader>
 
-      <DialogSubheader
-        v-if="hasBlockedLogs || shareFilterOptions.length > 0"
-        class="flex flex-wrap items-center gap-2 px-1"
-      >
+      <DialogSubheader v-if="hasBlockedLogs" class="flex flex-wrap items-center gap-2 px-1">
         <Select v-if="hasBlockedLogs" v-model="statusFilterSelectValue">
           <SelectTrigger
             :aria-label="t('logs.statusFilterAria')"
@@ -296,24 +239,6 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
             <SelectItem value="blocked">{{ t('logs.statusFilterBlocked') }}</SelectItem>
           </SelectContent>
         </Select>
-        <Select v-if="shareFilterOptions.length > 0" v-model="shareFilterSelectValue">
-          <SelectTrigger
-            :aria-label="t('logs.shareFilterAria')"
-            class="w-auto min-w-28 max-w-44"
-            data-testid="logs-share-filter"
-            size="xs"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all__">{{ t('logs.shareFilterAll') }}</SelectItem>
-            <SelectItem value="__main__">{{ t('logs.shareFilterMainOnly') }}</SelectItem>
-            <SelectItem value="__all_shares__">{{ t('logs.shareFilterSharesOnly') }}</SelectItem>
-            <SelectItem v-for="opt in shareFilterOptions" :key="opt.id" :value="opt.id">
-              {{ opt.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
       </DialogSubheader>
 
       <DialogBody ref="logBodyRef" viewport-class="max-h-[60vh]">
@@ -324,7 +249,9 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
         <div v-else-if="paginatedLogs.length === 0" class="py-16 text-center">
           <ClipboardList class="mx-auto h-10 w-10 text-fg-subtle" />
           <p class="mt-2 text-xs text-fg-subtle">
-            {{ filterProfileName ? t('logs.emptyForProfile') : t('logs.empty') }}
+            {{
+              filterUserId ? t('logs.emptyForUser') : filterProfileName ? t('logs.emptyForProfile') : t('logs.empty')
+            }}
           </p>
         </div>
         <ul v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -357,15 +284,6 @@ watch([() => props.show, () => props.filterProfileId, () => props.filterProfileN
                     variant="warning"
                   >
                     <span class="truncate">{{ formatRejectReason(log.rejectReason, t) }}</span>
-                  </Badge>
-                  <Badge
-                    v-if="log.shareId || log.shareRemark"
-                    class="max-w-32"
-                    data-testid="log-share-badge"
-                    size="xs"
-                    variant="info"
-                  >
-                    <span class="truncate">{{ log.shareRemark || log.shareId }}</span>
                   </Badge>
                 </div>
                 <Badge class="font-mono" size="sm" variant="default">

@@ -734,7 +734,7 @@ func InvalidateNodeCaches(ctx context.Context, cache *CacheRepo, data *DataRepo,
 		}
 		return nil
 	})
-	cache.RuntimeDeleteByPrefix(RuntimePrefixSubResp, RuntimePrefixSubGuard)
+	cache.RuntimeDeleteByPrefix(RuntimePrefixSubResp, RuntimePrefixSubGuard, RuntimePrefixShareGrace)
 	cache.RuntimeDeleteFunc(func(key string) bool {
 		if !strings.HasPrefix(key, RuntimePrefixSubNodes) {
 			return false

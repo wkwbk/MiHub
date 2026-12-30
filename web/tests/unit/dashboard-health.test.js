@@ -10,7 +10,7 @@ describe('dashboard health helpers', () => {
       settings: {},
     });
 
-    expect(items.map((item) => item.id)).toEqual(['missing-subscriptions', 'missing-profiles', 'missing-token']);
+    expect(items.map((item) => item.id)).toEqual(['missing-subscriptions', 'missing-profiles']);
     expect(shouldShowFullGuide({ subscriptions: [], profiles: [] })).toBe(true);
   });
 
@@ -22,11 +22,11 @@ describe('dashboard health helpers', () => {
         { id: 's3', enabled: true, nodeCount: 4, lastError: 'fetch failed' },
       ],
       profiles: [{ id: 'p1', enabled: true }],
-      settings: { myToken: '' },
+      settings: {},
       totalNodesCount: 4,
     });
 
-    expect(items.map((item) => item.id)).toEqual(['missing-token', 'subscription-errors', 'disabled-subscriptions']);
+    expect(items.map((item) => item.id)).toEqual(['subscription-errors', 'disabled-subscriptions']);
     expect(items.find((item) => item.id === 'subscription-errors').count).toBe(1);
     expect(shouldShowFullGuide({ subscriptions: [{ id: 's1' }], profiles: [{ id: 'p1' }] })).toBe(false);
   });
@@ -68,10 +68,6 @@ describe('dashboard health helpers', () => {
       totalNodesCount: 3,
     });
 
-    expect(items.find((item) => item.id === 'missing-token')).toMatchObject({
-      actionRoute: '/panel/settings',
-      actionQuery: { focus: 'mytoken' },
-    });
     expect(items.find((item) => item.id === 'subscription-errors')).toMatchObject({
       actionRoute: '/panel/sources',
       actionQuery: { tab: 'airports', status: 'error' },
@@ -149,18 +145,19 @@ describe('dashboard health helpers', () => {
         { id: 'off', enabled: false, nodeCount: 1 },
       ],
       profiles: [{ id: 'profile' }],
-      settings: { myToken: '' },
+      settings: {},
+      workers: [{ id: 'w-off', name: 'Node-Offline', online: false }],
       totalNodesCount: 9,
       now: now * 1000,
     });
 
     expect(items.length).toBeGreaterThan(4);
     expect(items.map((item) => item.id)).toEqual([
-      'missing-token',
       'subscription-errors',
       'expired-subscriptions',
       'low-traffic',
       'disabled-subscriptions',
+      'agent-offline-workers',
     ]);
     // Nothing is dropped: every generated id survives.
     expect(items.length).toBe(new Set(items.map((item) => item.id)).size);

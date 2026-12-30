@@ -314,15 +314,10 @@ func (s *Service) tgRenderBindPanel(ctx context.Context, botToken, chatID, userI
 
 func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, messageID int64, settingsMain map[string]any, page int) {
 	ctx := r.Context()
-	origin := strings.TrimRight(auth.ResolvePublicOrRequestOrigin(r, s.publicURL), "/")
-	subPath := httpx.TrimmedStr(settingsMain, "profileToken")
-	if subPath == "" {
-		subPath = "sub"
-	}
 	profiles, _ := s.data.ListProfiles(ctx)
-	memberCounts, _ := s.data.CountProfileMembersByProfile(ctx)
+	userCounts, _ := s.data.CountUsersByPlan(ctx)
 	if len(profiles) == 0 {
-		tgSendOrEdit(s, ctx, botToken, chatID, messageID, "📁 <b>订阅组列表</b>\n\n暂无订阅组，请先在 Web 面板创建。", tgInlineKeyboard([][]tgInlineButton{
+		tgSendOrEdit(s, ctx, botToken, chatID, messageID, "📁 <b>方案列表</b>\n\n暂无方案，请先在 Web 面板创建。", tgInlineKeyboard([][]tgInlineButton{
 			{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}},
 		}))
 		return
@@ -343,7 +338,7 @@ func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, mes
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "📁 <b>订阅组列表</b> (%d 个)", len(profiles))
+	fmt.Fprintf(&b, "📁 <b>方案列表</b> (%d 个)", len(profiles))
 	if totalPages > 1 {
 		fmt.Fprintf(&b, " · 第 %d/%d 页", page+1, totalPages)
 	}
@@ -351,9 +346,10 @@ func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, mes
 
 	for i := startIdx; i < endIdx; i++ {
 		p := profiles[i]
+		planID := httpx.TrimmedStr(p, "id")
 		name := httpx.TrimmedStr(p, "name")
 		if name == "" {
-			name = tgProfilePublicID(p)
+			name = planID
 		}
 		prefix := "• "
 		if !tgItemEnabled(p) {
@@ -363,21 +359,13 @@ func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, mes
 		if sh, ok := p["selfHostedSource"].(map[string]any); ok && httpx.ToBoolFlag(sh["enabled"]) {
 			badges = append(badges, "🖥️ 自建源")
 		}
-		if mc := memberCounts[httpx.TrimmedStr(p, "id")]; mc > 0 {
+		if mc := userCounts[planID]; mc > 0 {
 			badges = append(badges, fmt.Sprintf("👤 %d 用户", mc))
 		}
-		subURL := tgProfileSubURL(origin, subPath, p)
-		shortLink := httpx.TrimmedStr(p, "shortLink")
 		if len(badges) > 0 {
 			fmt.Fprintf(&b, "%s<b>%s</b> (%s)\n", prefix, html.EscapeString(name), strings.Join(badges, " · "))
 		} else {
 			fmt.Fprintf(&b, "%s<b>%s</b>\n", prefix, html.EscapeString(name))
-		}
-		if subURL != "" {
-			fmt.Fprintf(&b, "🔗 <code>%s</code>\n", html.EscapeString(subURL))
-		}
-		if shortLink != "" {
-			fmt.Fprintf(&b, "📎 短链: <code>%s</code>\n", html.EscapeString(shortLink))
 		}
 		if i < endIdx-1 {
 			b.WriteString("\n")
@@ -434,17 +422,16 @@ func (s *Service) tgRenderSubLinks(r *http.Request, botToken, chatID string, mes
 func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string, messageID int64, settingsMain map[string]any, page int) {
 	ctx := r.Context()
 	origin := strings.TrimRight(auth.ResolvePublicOrRequestOrigin(r, s.publicURL), "/")
-	tok := httpx.TrimmedStr(settingsMain, "myToken")
 	subPath := httpx.TrimmedStr(settingsMain, "profileToken")
 	if subPath == "" {
 		subPath = "sub"
 	}
-	profiles, _ := s.data.ListProfiles(ctx)
+	subs, _ := s.data.ListAllUserSubscriptions(ctx, time.Now().UnixMilli())
 
 	const pageSize = 10
 	totalPages := 1
-	if len(profiles) > 0 {
-		totalPages = (len(profiles) + pageSize - 1) / pageSize
+	if len(subs) > 0 {
+		totalPages = (len(subs) + pageSize - 1) / pageSize
 	}
 	if page < 0 {
 		page = 0
@@ -454,43 +441,34 @@ func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string,
 	}
 
 	var b strings.Builder
-	b.WriteString("🔗 <b>订阅链接</b>")
+	b.WriteString("🔗 <b>用户订阅链接</b>")
 	if totalPages > 1 {
 		fmt.Fprintf(&b, " · 第 %d/%d 页", page+1, totalPages)
 	}
 	b.WriteString("\n\n")
-	if page == 0 && tok != "" {
-		fmt.Fprintf(&b, "<b>主订阅:</b>\n<code>%s/%s</code>\n\n", html.EscapeString(origin), html.EscapeString(tok))
-	}
-	if len(profiles) > 0 {
+	if len(subs) > 0 {
 		startIdx := page * pageSize
 		endIdx := startIdx + pageSize
-		if endIdx > len(profiles) {
-			endIdx = len(profiles)
+		if endIdx > len(subs) {
+			endIdx = len(subs)
 		}
-		fmt.Fprintf(&b, "<b>订阅组 (%d):</b>\n", len(profiles))
 		for i := startIdx; i < endIdx; i++ {
-			p := profiles[i]
-			name := httpx.TrimmedStr(p, "name")
-			if name == "" {
-				name = tgProfilePublicID(p)
+			us := subs[i]
+			label := strings.TrimSpace(us.DisplayName)
+			if label == "" {
+				label = us.UserID
 			}
-			prefix := "• "
-			if !tgItemEnabled(p) {
-				prefix = "• ⛔ "
-			}
-			subURL := tgProfileSubURL(origin, subPath, p)
-			shortLink := httpx.TrimmedStr(p, "shortLink")
-			fmt.Fprintf(&b, "%s<b>%s</b>\n", prefix, html.EscapeString(name))
-			if subURL != "" {
+			fmt.Fprintf(&b, "• <b>%s</b>\n", html.EscapeString(label))
+			if us.Token != "" {
+				subURL := fmt.Sprintf("/%s/%s", subPath, us.Token)
+				if origin != "" {
+					subURL = origin + subURL
+				}
 				fmt.Fprintf(&b, "<code>%s</code>\n", html.EscapeString(subURL))
 			}
-			if shortLink != "" {
-				fmt.Fprintf(&b, "📎 短链: <code>%s</code>\n", html.EscapeString(shortLink))
-			}
 		}
-	} else if tok == "" {
-		b.WriteString("⚠️ 暂未配置主订阅 Token 或订阅组。")
+	} else {
+		b.WriteString("⚠️ 暂无用户订阅，请先在面板「订阅管理 → 用户」新建用户。")
 	}
 
 	var rows [][]tgInlineButton

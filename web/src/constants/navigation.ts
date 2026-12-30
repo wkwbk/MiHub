@@ -13,7 +13,7 @@ export const SUBSCRIPTION_HUB_TABS = [
   {
     id: 'profiles' as SubscriptionHubTab,
     labelKey: 'subscriptionHub.tabs.profiles',
-    name: '订阅组',
+    name: '方案',
   },
 ] as const;
 
@@ -48,7 +48,7 @@ export const MAIN_NAV_DEFINITIONS: readonly MainNavDefinition[] = [
   },
   {
     key: 'nav.subscriptionHub',
-    name: '用户管理',
+    name: '订阅管理',
     subPath: '/subscriptions',
     icon: markRaw(Layers),
   },

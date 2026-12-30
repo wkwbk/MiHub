@@ -747,7 +747,7 @@ describe('PublicProfilesView hero loading state', () => {
       if (url === '/api/public/profiles') {
         return Promise.resolve({
           success: true,
-          data: [{ id: 'p-free', name: '免费', linkId: 'free', enabled: true }],
+          data: [{ id: 'free', name: '免费', enabled: true }],
           config: { defaultLocale: 'zh-CN', profileToken: 'sub' },
         });
       }

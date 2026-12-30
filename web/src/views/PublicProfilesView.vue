@@ -38,7 +38,6 @@ import {
   mergeBatchReleaseResponse,
   type PublicReleasesMap,
 } from '@/core/domain/public-release.js';
-import { getProfileLinkId } from '@/core/domain/profile-link.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { renderQrCodeToCanvas, sanitizeQrFilename } from '@/utils/qrcode.js';
 import { useLazyModals } from '@/composables/useLazyModal.js';
@@ -206,8 +205,7 @@ const handleGuestbookEvent = () => {
 
 const copyLink = async (profile: PublicProfileItem) => {
   const token = config.value.profileToken || 'sub';
-  const identifier = getProfileLinkId(profile);
-  const link = `${window.location.origin}/${token}/${identifier}`;
+  const link = `${window.location.origin}/${token}/${profile.id}`;
 
   const copied = await copyTextToClipboard(link);
   showToast(
@@ -406,7 +404,7 @@ const previewProfileId = ref<string | null>(null);
 const previewProfileName = ref('');
 
 const handlePreview = (profile: PublicProfileItem) => {
-  previewProfileId.value = getProfileLinkId(profile);
+  previewProfileId.value = profile.id;
   previewProfileName.value = profile.name;
   showPreviewModal.value = true;
 };
@@ -431,8 +429,7 @@ let lastRenderedKey = '';
 
 const renderQrForProfile = async (profile: PublicProfileItem, canvas: HTMLCanvasElement) => {
   const token = config.value.profileToken || 'sub';
-  const identifier = getProfileLinkId(profile);
-  const link = `${window.location.origin}/${token}/${identifier}`;
+  const link = `${window.location.origin}/${token}/${profile.id}`;
   const renderKey = `${profile.id}:${link}`;
   if (lastRenderedCanvas === canvas && lastRenderedKey === renderKey) {
     return;
@@ -508,11 +505,7 @@ onMounted(() => {
   if (!publicLinksLoaded.value) {
     void fetchPublicLinks();
   }
-  cancelModalPrefetch = scheduleIdlePrefetch([
-    loadGuestbookModal,
-    loadQuickImportModal,
-    loadQrOverlay,
-  ]);
+  cancelModalPrefetch = scheduleIdlePrefetch([loadGuestbookModal, loadQuickImportModal, loadQrOverlay]);
 });
 
 watch(

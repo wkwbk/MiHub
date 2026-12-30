@@ -2,34 +2,18 @@
 import { computed, ref } from 'vue';
 import type { EditableProfile } from '@/composables/useProfiles.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
-import { Globe, Network, RotateCcw } from '@lucide/vue';
-import { getActivePinia } from 'pinia';
+import { Network } from '@lucide/vue';
 import TransformSchemeEditor from '@/components/forms/TransformSchemeEditor.vue';
-import DatePicker from '@/components/ui/DatePicker.vue';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { DialogSection } from '@/components/ui/dialog/index.js';
-import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import { Checkbox } from '@/components/ui/checkbox/index.js';
-import { Switch } from '@/components/ui/switch/index.js';
 import TagInput from '@/components/ui/TagInput.vue';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import OperatorChain from '@/components/operators/OperatorChain.vue';
 import OperatorDiffModal from '@/components/modals/OperatorDiffModal.vue';
-import { useDataStore } from '@/stores/useDataStore.js';
-import { type ToastType, useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
-import {
-  getProfileLinkId,
-  normalizeProfileIdentifier,
-  PROFILE_LINK_ID_MAX_LENGTH,
-  rotateProfileLinkId,
-  validateProfileLinkId,
-} from '@/core/domain/profile-link.js';
-import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
-import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
 
 interface ToggleOption {
   label: string;
@@ -104,61 +88,7 @@ const updatePrefixSettings = (patch: NonNullable<EditableProfile['prefixSettings
   });
 };
 
-const activePinia = getActivePinia();
-const dataStore = activePinia ? useDataStore() : null;
-const toastStore = activePinia ? useToastStore() : null;
-const showToast = (msg: string, type: ToastType = 'info') => toastStore?.showToast?.(msg, type);
 const showOperatorDiff = ref(false);
-
-const linkIdError = computed(() => {
-  const currentLinkId = normalizeProfileIdentifier(props.localProfile?.linkId);
-  if (!currentLinkId) return '';
-  const check = validateProfileLinkId(currentLinkId, {
-    currentProfileId: props.localProfile?.id || '',
-    profiles: dataStore?.profiles || [],
-  });
-  if (check.valid) return '';
-  if (check.code === 'duplicate') return t('profiles.linkIdExists', { id: check.linkId });
-  if (check.code === 'too_long') return t('profiles.linkIdTooLong', { max: PROFILE_LINK_ID_MAX_LENGTH });
-  if (check.code === 'invalid_chars') return t('profiles.linkIdInvalidChars');
-  if (check.code === 'reserved') return t('profiles.linkIdReserved', { id: check.linkId });
-  return check.message || '';
-});
-
-const activeSharePrefix = computed(() => {
-  const subPath = normalizeSubPath(props.globalSettings?.profileToken || '', 'sub');
-  return `/${subPath}/`;
-});
-
-const activeShareSuffix = computed(() => {
-  const identifier = getProfileLinkId(props.localProfile) || 'p_...';
-  return `${activeSharePrefix.value}${identifier}`;
-});
-
-const handleResetProfileLink = () => {
-  const rotated = rotateProfileLinkId({
-    id: props.localProfile?.id,
-    linkId: props.localProfile?.linkId,
-  });
-  updateLocalProfile({
-    linkId: rotated.linkId,
-  });
-  showToast(t('profiles.linkResetPendingSave'), 'info');
-};
-
-const expiryPresets = computed(() => [
-  { label: t('profileModal.expiresPreset7d'), days: 7 },
-  { label: t('profileModal.expiresPreset30d'), days: 30 },
-  { label: t('profileModal.expiresPreset90d'), days: 90 },
-  { label: t('profileModal.expiresPreset1y'), years: 1 },
-]);
-
-const globalPortalModeLabel = computed(() => {
-  const mode = props.globalSettings?.subPortalMode || 'portal';
-  if (mode === 'redirect') return t('profileModal.portalModeRedirect');
-  if (mode === 'raw') return t('profileModal.portalModeRaw');
-  return t('profileModal.portalModePortal');
-});
 
 const globalMultiSocksStartPort = computed(() => {
   const raw = Number(props.globalSettings?.defaultMultiSocksStartPort);
@@ -177,12 +107,6 @@ const globalMultiSocksLiteLabel = computed(() =>
   props.globalSettings?.defaultMultiSocksLite ? t('profileModal.on') : t('profileModal.off'),
 );
 
-const portalRedirectUrlError = computed(() => {
-  const val = String(props.localProfile?.portalRedirectUrl || '').trim();
-  if (!val) return '';
-  return isValidHttpUrlString(val) ? '' : t('profileModal.invalidHttpUrl');
-});
-
 const multiSocksStartPortError = computed(() => {
   const raw = props.localProfile?.multiSocksStartPort;
   if (raw === '' || raw === null || raw === undefined) return '';
@@ -196,127 +120,21 @@ const multiSocksMaxPortsError = computed(() => {
   const num = Number(raw);
   return Number.isInteger(num) && num >= 1 && num <= 65535 ? '' : t('profileModal.invalidMaxPortsRange');
 });
-
-const effectiveStartPortPreview = computed(() => {
-  const raw = props.localProfile?.multiSocksStartPort;
-  if (raw !== '' && raw !== null && raw !== undefined) {
-    const num = Number(raw);
-    if (Number.isInteger(num) && num >= 1024 && num <= 60000) return num;
-  }
-  return globalMultiSocksStartPort.value;
-});
-
-const effectiveListenPreview = computed(() =>
-  props.localProfile?.multiSocksListen === '127.0.0.1' || props.localProfile?.multiSocksListen === '0.0.0.0'
-    ? props.localProfile.multiSocksListen
-    : globalMultiSocksListen.value,
-);
-
-const effectiveMaxPortsPreview = computed(() => {
-  const raw = props.localProfile?.multiSocksMaxPorts;
-  if (raw !== '' && raw !== null && raw !== undefined) {
-    const num = Number(raw);
-    if (Number.isInteger(num) && num >= 1 && num <= 65535) return num;
-  }
-  return 300;
-});
-
-const effectiveMultiSocksEnabledPreview = computed(() => {
-  if (typeof props.localProfile?.multiSocksEnabled === 'boolean') {
-    return props.localProfile.multiSocksEnabled;
-  }
-  return Boolean(props.globalSettings?.defaultMultiSocksEnabled);
-});
-
-const effectiveMultiSocksLitePreview = computed(() => {
-  if (typeof props.localProfile?.multiSocksLite === 'boolean') {
-    return props.localProfile.multiSocksLite;
-  }
-  return Boolean(props.globalSettings?.defaultMultiSocksLite);
-});
-
-const subscriptionBasePreviewUrl = computed(() => {
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://your-domain';
-  return `${origin}${activeShareSuffix.value}`;
-});
-
-const subscriptionOverridePreviewUrl = computed(() => {
-  const mode = effectiveMultiSocksLitePreview.value ? 'multi-socks-lite' : 'multi-socks';
-  return `${subscriptionBasePreviewUrl.value}?mode=${mode}&startPort=${effectiveStartPortPreview.value}&listen=${effectiveListenPreview.value}`;
-});
 </script>
 
 <template>
   <div v-show="activeSection === 'basic'" class="bezel-sections" data-testid="profile-section-basic">
     <div class="space-y-4">
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <div class="flex h-5 items-center mb-1.5">
-            <Label for="profile-name">{{ t('profiles.nameLabel') }}</Label>
-          </div>
-          <Input
-            id="profile-name"
-            :model-value="localProfile.name"
-            :placeholder="t('profiles.namePlaceholder')"
-            @update:model-value="updateLocalProfile({ name: String($event ?? '') })"
-          />
+      <div>
+        <div class="flex h-5 items-center mb-1.5">
+          <Label for="profile-name">{{ t('profiles.nameLabel') }}</Label>
         </div>
-        <div>
-          <div class="flex h-5 items-center gap-1.5 mb-1.5">
-            <Label for="profile-link-id">{{ t('profiles.linkIdLabel') }}</Label>
-            <SettingHelpTip :content="t('profiles.linkIdHint')" />
-          </div>
-          <div
-            :class="
-              linkIdError
-                ? 'border-red-500 focus-within:border-red-500'
-                : 'border-line hover:border-line-strong focus-within:border-line-strong'
-            "
-            class="flex h-9 items-center rounded-md border bg-inset transition-colors duration-200 overflow-hidden"
-            data-corner="control"
-          >
-            <span
-              class="flex h-full shrink-0 items-center border-r border-line-subtle bg-surface/50 px-2.5 font-mono text-xs text-fg-muted select-none"
-            >
-              {{ activeSharePrefix }}
-            </span>
-            <input
-              id="profile-link-id"
-              :aria-invalid="Boolean(linkIdError) || undefined"
-              :placeholder="t('profiles.linkIdPlaceholder')"
-              :value="localProfile.linkId"
-              class="h-full min-w-0 flex-1 rounded-none bg-transparent px-2.5 font-mono text-sm text-fg placeholder:text-fg-subtle focus:outline-none"
-              spellcheck="false"
-              type="text"
-              @input="updateLocalProfile({ linkId: ($event.target as HTMLInputElement).value })"
-            />
-            <div class="flex shrink-0 items-center pr-1.5">
-              <ConfirmPopover
-                :confirm-text="t('profiles.resetLinkConfirmAction')"
-                :description="t('profiles.resetLinkConfirmDesc')"
-                :title="t('profiles.resetLinkConfirmTitle')"
-                @confirm="handleResetProfileLink"
-              >
-                <template #trigger="{ toggle }">
-                  <button
-                    :aria-label="t('profiles.resetLinkTitle')"
-                    :title="t('profiles.resetLinkTitle')"
-                    class="flex h-6 w-6 items-center justify-center rounded-sm text-fg-subtle hover:bg-hover hover:text-fg transition-colors"
-                    data-testid="reset-profile-link-btn"
-                    type="button"
-                    @click.stop="toggle"
-                  >
-                    <RotateCcw class="h-3.5 w-3.5" />
-                  </button>
-                </template>
-              </ConfirmPopover>
-            </div>
-          </div>
-          <p v-if="linkIdError" class="mt-1 text-xs text-status-danger">
-            {{ linkIdError }}
-          </p>
-        </div>
+        <Input
+          id="profile-name"
+          :model-value="localProfile.name"
+          :placeholder="t('profiles.namePlaceholder')"
+          @update:model-value="updateLocalProfile({ name: String($event ?? '') })"
+        />
       </div>
 
       <div>
@@ -330,31 +148,11 @@ const subscriptionOverridePreviewUrl = computed(() => {
           @update:model-value="updateLocalProfile({ tags: $event })"
         />
       </div>
-    </div>
 
-    <div class="space-y-3">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center">
-          <Checkbox
-            id="profile-is-public"
-            :model-value="Boolean(localProfile.isPublic)"
-            @update:model-value="updateLocalProfile({ isPublic: Boolean($event) })"
-          />
-          <label class="ml-2 block text-xs font-medium text-fg cursor-pointer" for="profile-is-public">
-            {{ t('profiles.publicDisplay') }}
-          </label>
-          <SettingHelpTip :content="t('profiles.publicDisplayHint')" class="ml-1" />
-        </div>
-        <span
-          v-if="localProfile.isPublic"
-          class="inline-flex items-center gap-1.5 text-xs text-fg-muted border border-line bg-transparent px-2 py-0.5 rounded-sm"
-        >
-          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-          <span>{{ t('profiles.publicVisible') }}</span>
-        </span>
-      </div>
-
-      <div v-if="localProfile.isPublic" class="animate-fade-in-down space-y-3">
+      <div>
+        <Label class="mb-1.5 block text-xs font-medium text-fg-muted" for="profile-description">
+          {{ t('profiles.descriptionLabel') }}
+        </Label>
         <Textarea
           id="profile-description"
           :model-value="localProfile.description"
@@ -363,36 +161,7 @@ const subscriptionOverridePreviewUrl = computed(() => {
           rows="2"
           @update:model-value="updateLocalProfile({ description: String($event ?? '') })"
         />
-        <div v-if="globalSettings?.shortLink?.enabled || localProfile.shortLink">
-          <div class="flex items-center gap-1.5 mb-1.5">
-            <Label for="profile-short-link">{{ t('profiles.shortLinkLabel') }}</Label>
-            <SettingHelpTip :content="t('profiles.shortLinkHint')" />
-          </div>
-          <Input
-            id="profile-short-link"
-            :model-value="localProfile.shortLink"
-            :placeholder="t('profiles.shortLinkPlaceholder')"
-            @update:model-value="updateLocalProfile({ shortLink: String($event ?? '') })"
-          />
-        </div>
       </div>
-    </div>
-
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-center gap-1.5 min-w-0">
-        <label class="block text-xs font-medium text-fg cursor-pointer" for="profile-notify-on-access">
-          {{ t('profileModal.notifyOnAccessLabel') }}
-        </label>
-        <SettingHelpTip :content="t('profileModal.notifyOnAccessHint')" />
-      </div>
-      <Switch
-        id="profile-notify-on-access"
-        :aria-label="t('profileModal.notifyOnAccessLabel')"
-        :model-value="localProfile.notifyOnAccess !== false"
-        class="shrink-0"
-        data-testid="profile-notify-on-access-switch"
-        @update:model-value="updateLocalProfile({ notifyOnAccess: Boolean($event) })"
-      />
     </div>
   </div>
 
@@ -412,72 +181,6 @@ const subscriptionOverridePreviewUrl = computed(() => {
         scope="profile"
         @update:model="emit('update:localProfile', $event as EditableProfile)"
       />
-    </div>
-
-    <!-- === 区块 B：参数微调与后处理 (Parameter Tuning) === -->
-    <div class="space-y-3">
-      <div class="flex items-center gap-1.5">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-fg">
-          {{ t('profileModal.tuningTitle') }}
-        </h3>
-        <SettingHelpTip :content="t('profileModal.tuningDesc')" />
-      </div>
-
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <!-- 到期时间 -->
-        <div>
-          <label class="block text-xs font-medium text-fg-muted mb-1.5">{{ t('profileModal.expiresLabel') }}</label>
-          <DatePicker
-            :aria-label="t('profileModal.expiresLabel')"
-            :model-value="localProfile.expiresAt"
-            :placeholder="t('profileModal.expiresPlaceholder')"
-            :presets="expiryPresets"
-            size="sm"
-            @update:model-value="updateLocalProfile({ expiresAt: $event })"
-          />
-        </div>
-
-        <!-- 最小拉取间隔（分钟） -->
-        <div>
-          <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
-            t('profileModal.fetchMinIntervalLabel')
-          }}</label>
-          <input
-            :placeholder="t('profileModal.fetchMinIntervalPlaceholder')"
-            :value="localProfile.fetchMinInterval ?? ''"
-            class="block h-8 w-full px-2.5 bg-inset border border-line rounded-md font-mono text-xs text-fg placeholder:text-fg-subtle hover:border-line-strong focus:border-line-strong focus-visible:outline-hidden transition-colors duration-200"
-            max="1440"
-            min="0"
-            type="number"
-            @input="updateLocalProfile({ fetchMinInterval: ($event.target as HTMLInputElement).value })"
-          />
-        </div>
-
-        <!-- 超频处理方式 -->
-        <div>
-          <label class="block text-xs font-medium text-fg-muted mb-1.5">{{
-            t('profileModal.fetchLimitModeLabel')
-          }}</label>
-          <Select
-            :model-value="localProfile.fetchLimitMode || FOLLOW_GLOBAL_SENTINEL"
-            @update:model-value="
-              updateLocalProfile({
-                fetchLimitMode: ($event === FOLLOW_GLOBAL_SENTINEL ? '' : String($event ?? '')) as
-                  '' | 'cache' | 'strict',
-              })
-            "
-          >
-            <SelectTrigger size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem :value="FOLLOW_GLOBAL_SENTINEL">{{ t('profileModal.followGlobal') }}</SelectItem>
-              <SelectItem value="cache">{{ t('profileModal.fetchLimitCache') }}</SelectItem>
-              <SelectItem value="strict">{{ t('profileModal.fetchLimitStrict') }}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
     </div>
 
     <!-- === 节点名称与可见性 (合并) === -->
@@ -588,79 +291,6 @@ const subscriptionOverridePreviewUrl = computed(() => {
   />
 
   <div v-show="activeSection === 'extensions'" class="bezel-sections" data-testid="profile-section-extensions">
-    <!-- === 浏览器访问与门户配置 === -->
-    <DialogSection body-class="space-y-4">
-      <template #title>
-        <Globe class="h-3.5 w-3.5 shrink-0 text-fg-muted" />
-        <span class="text-xs font-semibold text-fg shrink-0">{{ t('profileModal.portalSectionTitle') }}</span>
-        <SettingHelpTip :content="t('profileModal.portalSectionDesc')" />
-      </template>
-
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <!-- 浏览器打开行为 -->
-        <div>
-          <Label class="mb-1.5">{{ t('profileModal.portalModeLabel') }}</Label>
-          <Select
-            :model-value="localProfile.portalMode ?? 'inherit'"
-            @update:model-value="
-              updateLocalProfile({
-                portalMode: String($event || 'inherit') as 'inherit' | 'portal' | 'redirect' | 'raw',
-              })
-            "
-          >
-            <SelectTrigger size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="inherit">{{ t('profileModal.portalModeInherit') }}</SelectItem>
-              <SelectItem value="portal">{{ t('profileModal.portalModePortal') }}</SelectItem>
-              <SelectItem value="redirect">{{ t('profileModal.portalModeRedirect') }}</SelectItem>
-              <SelectItem value="raw">{{ t('profileModal.portalModeRaw') }}</SelectItem>
-            </SelectContent>
-          </Select>
-          <div v-if="(localProfile.portalMode ?? 'inherit') === 'inherit'" class="flex items-center gap-1.5 mt-1.5">
-            <span class="w-1.5 h-1.5 rounded-full bg-fg-subtle"></span>
-            <span class="text-xs text-fg-muted">
-              {{ t('profileModal.currentGlobal', { value: globalPortalModeLabel }) }}
-            </span>
-          </div>
-        </div>
-
-        <!-- 自定义跳转网址 -->
-        <div>
-          <Label class="mb-1.5" for="profile-portal-redirect-url">{{ t('profileModal.portalRedirectUrlLabel') }}</Label>
-          <Input
-            size="sm"
-            id="profile-portal-redirect-url"
-            :aria-invalid="Boolean(portalRedirectUrlError) || undefined"
-            :class="portalRedirectUrlError && 'border-red-500 focus:border-red-500'"
-            :model-value="localProfile.portalRedirectUrl ?? ''"
-            :placeholder="t('profileModal.portalRedirectUrlPlaceholder')"
-            type="url"
-            @update:model-value="updateLocalProfile({ portalRedirectUrl: String($event ?? '') })"
-          />
-          <p v-if="portalRedirectUrlError" class="mt-1 text-xs text-status-danger">
-            {{ portalRedirectUrlError }}
-          </p>
-        </div>
-
-        <!-- 单订阅组专属公告 -->
-        <div class="sm:col-span-2">
-          <Label class="mb-1.5" for="profile-portal-notice">
-            {{ t('profileModal.portalNoticeLabel') }}
-          </Label>
-          <Textarea
-            id="profile-portal-notice"
-            :model-value="localProfile.portalNotice ?? ''"
-            :placeholder="t('profileModal.portalNoticePlaceholder')"
-            class="px-3 py-2 text-xs text-fg placeholder:text-fg-subtle"
-            rows="2"
-            @update:model-value="updateLocalProfile({ portalNotice: String($event ?? '') })"
-          />
-        </div>
-      </div>
-    </DialogSection>
-
     <!-- === Mihomo 多端口 SOCKS5 出站配置 === -->
     <DialogSection body-class="space-y-4">
       <template #title>
@@ -820,23 +450,5 @@ const subscriptionOverridePreviewUrl = computed(() => {
         </div>
       </div>
     </DialogSection>
-
-    <!-- 实时订阅地址与多端口参数预览 -->
-    <div class="bg-inset/30 space-y-1.5">
-      <p class="text-xs font-medium text-fg">{{ t('profileModal.subscriptionPreviewLabel') }}</p>
-      <p class="font-mono text-xs text-fg-muted break-all">{{ subscriptionBasePreviewUrl }}</p>
-      <p v-if="effectiveMultiSocksEnabledPreview" class="text-xs text-emerald-500 dark:text-emerald-400">
-        {{
-          t('profileModal.subscriptionPreviewMultiSocksHint', {
-            listen: effectiveListenPreview,
-            start: effectiveStartPortPreview,
-            max: effectiveMaxPortsPreview,
-          })
-        }}
-      </p>
-      <p class="font-mono text-xs text-fg-subtle break-all">
-        {{ t('profileModal.subscriptionPreviewTempOverrideHint', { url: subscriptionOverridePreviewUrl }) }}
-      </p>
-    </div>
   </div>
 </template>

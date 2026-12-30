@@ -287,7 +287,7 @@ export function useSettingsLogic(options: { initialLoading?: boolean } = {}) {
     return buildSettingsSnapshot(settings.value, disguiseConfig.value) !== savedSnapshot.value;
   });
   const hasWhitespace = computed(() => {
-    const fieldsCheck = ['fileName', 'myToken', 'profileToken', 'templateConfig'] as const;
+    const fieldsCheck = ['fileName', 'profileToken', 'templateConfig'] as const;
     for (const key of fieldsCheck) {
       const value = settings.value[key];
       if (typeof value === 'string' && value && /\s/.test(value)) return true;

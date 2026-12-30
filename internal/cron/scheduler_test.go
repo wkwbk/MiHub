@@ -189,26 +189,18 @@ func TestRunSubscriptionsAndStartStop(t *testing.T) {
 	sched, _, settings, _, data, _, _, bus := setupCronTestEnv(t)
 	sched.SetOutboundPolicy(netutil.OutboundPolicy{AllowPrivate: true})
 
-	var rotateCalled atomic.Int32
 	var notifyCalled atomic.Int32
 	bus.Subscribe(events.TopicPanelNotify, func(_ context.Context, _ any) {
 		notifyCalled.Add(1)
 	})
-	sched.AttachRuntimeCallbacks(
-		func(ctx context.Context, force bool, source string) (map[string]any, int) {
-			rotateCalled.Add(1)
-			return map[string]any{"success": true, "data": map[string]any{"rotated": true}}, http.StatusOK
-		},
-		nil,
-	)
+	sched.AttachRuntimeCallbacks(nil)
 
 	upSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, base64.StdEncoding.EncodeToString([]byte("trojan://p@1.1.1.1:443#CronNode")))
 	}))
 	defer upSrv.Close()
 
-	// Configure settings with due tokenAutoRotate + unified notification config.
-	oldRotated := time.Now().Add(-72 * time.Hour).UTC().Format(time.RFC3339)
+	// Configure settings with unified notification config.
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"notifications": map[string]any{
 			"telegram": map[string]any{
@@ -220,11 +212,6 @@ func TestRunSubscriptionsAndStartStop(t *testing.T) {
 				"enabled":          true,
 				"subscriptionSync": true,
 			},
-		},
-		"tokenAutoRotate": map[string]any{
-			"enabled":       true,
-			"intervalDays":  2,
-			"lastRotatedAt": oldRotated,
 		},
 	}); err != nil {
 		t.Fatalf("PutJSON settings: %v", err)
@@ -253,11 +240,11 @@ func TestRunSubscriptionsAndStartStop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunSubscriptions: %v", err)
 	}
-	if res["total"] != 1 || res["refreshed"] != 1 || res["skipped"] != 1 || res["tokenRotated"] != true {
+	if res["total"] != 1 || res["refreshed"] != 1 || res["skipped"] != 1 {
 		t.Fatalf("unexpected RunSubscriptions summary: %#v", res)
 	}
-	if rotateCalled.Load() != 1 || notifyCalled.Load() != 1 {
-		t.Fatalf("expected rotate=1 & notify=1, got rotate=%d notify=%d", rotateCalled.Load(), notifyCalled.Load())
+	if notifyCalled.Load() != 1 {
+		t.Fatalf("expected notify=1, got notify=%d", notifyCalled.Load())
 	}
 
 	// Verify configVersion remained untouched (1).

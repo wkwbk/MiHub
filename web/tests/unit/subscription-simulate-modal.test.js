@@ -63,12 +63,32 @@ describe('SubscriptionSimulateModal', () => {
       };
     });
 
+    const member = {
+      member: {
+        id: 'usr-1',
+        email: 'alice@example.com',
+        kind: 'standard',
+        enable: true,
+        up: 0,
+        down: 0,
+        totalGB: 0,
+        expiryTime: 0,
+      },
+      subscription: { token: '11111111-1111-4111-8111-111111111111', displayName: 'VIP Sub', status: 'active' },
+      profiles: [{ profileId: 'prof-1', profileName: 'VIP Plan', planId: 'prof-1', planName: 'VIP Plan' }],
+      plans: [],
+    };
+
     const { wrapper } = mountWithPlugins(SubscriptionSimulateModal, {
-      props: { show: true, profile: { id: 'prof-1', name: 'VIP Sub' } },
+      props: { show: true, member },
       stubs: { ...DIALOG_STUBS, Button: ButtonStub },
     });
     await flushPromises();
 
+    expect(apiPostMock).toHaveBeenCalledWith(
+      '/api/tools/subscription-simulate',
+      expect.objectContaining({ userId: 'usr-1', userAgent: 'clash-verge/v2.2.3' }),
+    );
     expect(wrapper.get('[data-testid="simulate-compat-summary"]').text()).toContain('3 / 3');
     expect(wrapper.get('[data-testid="simulate-headers"]').text()).toContain('Profile-Title');
     expect(wrapper.get('[data-testid="simulate-preview-code"]').text()).toContain('proxies:');
@@ -83,35 +103,53 @@ describe('SubscriptionSimulateModal', () => {
     expect(wrapper.get('[data-testid="simulate-dropped-list"]').text()).toContain('JP-Reality');
   });
 
-  it('defaults to anonymous bare link and reports skipped self-hosted auth nodes cleanly', async () => {
-    apiGetMock.mockResolvedValue({ success: true, data: [] });
+  it('allows scoping simulation to a bound plan and passes user identity', async () => {
     apiPostMock.mockResolvedValue({
       success: true,
       detectedTarget: 'nodes',
       isMetaCore: false,
-      totalNodes: 1,
-      skippedAuthSelfHostedCount: 2,
-      selfHostedSkippedReason: 'no_user_selected',
-      resolvedIdentity: { memberId: '', displayName: '', isMemberShare: false, anonymous: true },
-      compatibility: { totalNodes: 1, supportedNodes: 1, droppedNodes: 0, warnings: [], dropped: [] },
+      totalNodes: 2,
+      resolvedIdentity: { userId: 'usr-sh', displayName: 'alice@example.com', userKind: 'standard', anonymous: false },
+      compatibility: { totalNodes: 2, supportedNodes: 2, droppedNodes: 0, warnings: [], dropped: [] },
       headers: {},
-      preview: 'vless://airport@example.com:443#Airport',
+      preview: 'vless://user-uuid@sh.example.com:443#SelfHosted',
     });
 
-    mountWithPlugins(SubscriptionSimulateModal, {
+    const member = {
+      member: {
+        id: 'usr-sh',
+        email: 'alice@example.com',
+        kind: 'standard',
+        enable: true,
+        up: 0,
+        down: 0,
+        totalGB: 0,
+        expiryTime: 0,
+      },
+      subscription: { planId: 'prof-a', token: '22222222-2222-4222-8222-222222222222', status: 'active' },
+      plan: { planId: 'prof-a', planName: '方案A', enabled: true },
+    };
+
+    const { wrapper } = mountWithPlugins(SubscriptionSimulateModal, {
       attachTo: document.body,
-      props: { show: true, profile: { id: 'prof-sh', name: '自建主力', linkId: 'sh-main', enabled: true } },
+      props: { show: true, member },
     });
     await flushPromises();
 
-    expect(document.body.querySelector('[data-testid="simulate-member-select"]')?.textContent).toContain(
-      '不指定用户（仅裸链）',
-    );
+    expect(document.body.querySelector('[data-testid="simulate-plan-select"]')).toBeNull();
     expect(document.body.querySelector('[data-testid="simulate-resolved-identity"]')?.textContent).toContain(
-      '订阅组裸链（未指定用户）',
+      'alice@example.com',
     );
-    expect(document.body.querySelector('[data-testid="simulate-skipped-self-hosted-notice"]')?.textContent).toContain(
-      '已跳过 2 个需要认证的自建节点',
+
+    const targetSelect = wrapper
+      .findAllComponents(Select)
+      .find((s) => s.find('[data-testid="simulate-target-select"]').exists());
+    await targetSelect.vm.$emit('update:modelValue', 'nodes');
+    await flushPromises();
+
+    expect(apiPostMock).toHaveBeenLastCalledWith(
+      '/api/tools/subscription-simulate',
+      expect.objectContaining({ userId: 'usr-sh', target: 'nodes' }),
     );
   });
 });

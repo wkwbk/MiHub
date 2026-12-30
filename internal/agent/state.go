@@ -745,11 +745,15 @@ func (s *MasterServer) isWorkerOnlineLocked(workerID string) bool {
 
 func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) protocol.UserSpec {
 	cp := *u
+	cp.Kind = protocol.NormalizeUserKind(cp.Kind)
 	cp.Online = false
 	cp.OnlineWorkers = nil
 	cp.OnlineIPs = nil
 	if strings.TrimSpace(cp.MaxIPAction) == "" {
 		cp.MaxIPAction = "alert"
+	}
+	if cp.Kind == protocol.UserKindPublic {
+		return cp
 	}
 
 	if u.EffectiveTelemetryKey() != "" {

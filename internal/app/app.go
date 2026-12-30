@@ -292,8 +292,8 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	if migErr := settingsRepo.MigratePlaintextSecrets(ctx); migErr != nil {
 		return fmt.Errorf("migrate settings secrets: %w", migErr)
 	}
-	if migErr := dataRepo.MigratePlaintextSharePasscodes(ctx); migErr != nil {
-		return fmt.Errorf("migrate profile share passcodes: %w", migErr)
+	if migErr := dataRepo.MigratePlaintextPasscodes(ctx); migErr != nil {
+		return fmt.Errorf("migrate user subscription passcodes: %w", migErr)
 	}
 
 	effectiveDesktopToken := ""
@@ -476,12 +476,7 @@ func (a *MasterApp) Start(ctx context.Context) error {
 		LogManager:     logMgr,
 		OutboundPolicy: outboundPolicy,
 	})
-	cronScheduler.AttachRuntimeCallbacks(
-		func(ctx context.Context, force bool, source string) (map[string]any, int) {
-			return router.RotateSubscriptionToken(ctx, opts.PublicURL, force, source)
-		},
-		router.RunScheduledNodeProbe,
-	)
+	cronScheduler.AttachRuntimeCallbacks(router.RunScheduledNodeProbe)
 
 	if _, syncErr := router.SyncMasterProfileBindings(ctx); syncErr != nil {
 		logMgr.Module("system").Warn("initial profile auth bindings sync failed", "op", "auth_matrix.init", "err", syncErr.Error())

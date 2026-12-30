@@ -151,17 +151,27 @@ func TestRawConfigParseRemoteLocalSubAndManualNodeAPI(t *testing.T) {
 		t.Fatalf("expected 3 preview nodes from remote Warp sub, got %d body=%s", len(snNodes), string(body))
 	}
 
-	// Create public profile referencing the remote Warp sub and fetch /warptok/remote-warp?target=clash
+	// Create route plan + public user referencing the remote Warp sub and fetch /warptok/remote-warp?target=clash
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/profiles", adminH, map[string]any{
 		"name":          "RemoteWarpProfile",
-		"linkId":        "remote-warp",
-		"isPublic":      true,
 		"enabled":       true,
 		"subscriptions": []string{remoteSubID},
 		"manualNodes":   []string{},
 	})
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create remote warp profile failed: %d %s", resp.StatusCode, string(body))
+	}
+	var rwProf map[string]any
+	_ = json.Unmarshal(body, &rwProf)
+	rwProfID := rwProf["data"].(map[string]any)["id"].(string)
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/members", adminH, map[string]any{
+		"email":  "RemoteWarpPublic",
+		"kind":   "public",
+		"token":  "remote-warp",
+		"planId": rwProfID,
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create remote warp public user failed: %d %s", resp.StatusCode, string(body))
 	}
 	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/warptok/remote-warp?target=clash", nil, nil)
 	if resp.StatusCode != http.StatusOK {
@@ -327,17 +337,27 @@ func TestRawConfigParseRemoteLocalSubAndManualNodeAPI(t *testing.T) {
 		t.Fatalf("expected 3 preview nodes for local sub, got %s", string(body))
 	}
 
-	// Create profile referencing ONLY the local sub and render /warptok/{linkId}?target=clash
+	// Create route plan + public user referencing ONLY the local sub and render /warptok/{token}?target=clash
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/profiles", adminH, map[string]any{
 		"name":          "LocalOnlyProfile",
-		"linkId":        "local-warp",
-		"isPublic":      true,
 		"enabled":       true,
 		"subscriptions": []string{localSubID},
 		"manualNodes":   []string{},
 	})
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create profile with local sub failed: %d %s", resp.StatusCode, string(body))
+	}
+	var loProf map[string]any
+	_ = json.Unmarshal(body, &loProf)
+	loProfID := loProf["data"].(map[string]any)["id"].(string)
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/members", adminH, map[string]any{
+		"email":  "LocalOnlyPublic",
+		"kind":   "public",
+		"token":  "local-warp",
+		"planId": loProfID,
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create local only public user failed: %d %s", resp.StatusCode, string(body))
 	}
 	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/warptok/local-warp?target=clash", nil, nil)
 	if resp.StatusCode != http.StatusOK {
@@ -410,11 +430,9 @@ func TestClashProxyProviderPassthroughEndToEnd(t *testing.T) {
 	_ = json.Unmarshal(body, &nodeResp)
 	nodeID := nodeResp["data"].(map[string]any)["id"].(string)
 
-	// Create profile merging both
+	// Create profile + public user merging both
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/profiles", adminH, map[string]any{
 		"name":          "MergedWarp",
-		"linkId":        "merged-warp",
-		"isPublic":      true,
 		"enabled":       true,
 		"subscriptions": []string{subID},
 		"manualNodes":   []string{nodeID},
@@ -425,6 +443,15 @@ func TestClashProxyProviderPassthroughEndToEnd(t *testing.T) {
 	var profResp map[string]any
 	_ = json.Unmarshal(body, &profResp)
 	profID := profResp["data"].(map[string]any)["id"].(string)
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/members", adminH, map[string]any{
+		"email":  "MergedWarpPublic",
+		"kind":   "public",
+		"token":  "merged-warp",
+		"planId": profID,
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create merged warp public user failed: %d %s", resp.StatusCode, string(body))
+	}
 
 	// 1. Pull Clash output: must NOT fetch provider URL, and must emit valid proxy-providers YAML
 	resp, body = doReqWithHeaders(t, http.MethodGet, base+"/warptok/merged-warp", map[string]string{
@@ -466,7 +493,7 @@ func TestClashProxyProviderPassthroughEndToEnd(t *testing.T) {
 
 	// 3. Simulate API reports proxyProviderCount=1 and Compatibility.ProxyProviders
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/tools/subscription-simulate", adminH, map[string]any{
-		"profileId": profID,
+		"planId":    profID,
 		"userAgent": "mihomo.party/v1.5.10",
 	})
 	if resp.StatusCode != http.StatusOK {

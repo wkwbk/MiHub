@@ -92,7 +92,6 @@ var dataScopeOmittedKeys = []string{
 	"advancedBaseConfig",
 	"regionOverrides",
 	"defaultOperators",
-	"tokenAutoRotate",
 	"twoFactor",
 }
 
@@ -145,10 +144,9 @@ func (rt *Router) enrichProfilesPayload(ctx context.Context, profiles []map[stri
 	if len(profiles) == 0 {
 		return []map[string]any{}
 	}
-	var shareCounts, memberCounts map[string]int
+	var userCounts map[string]int
 	if rt != nil && rt.data != nil {
-		shareCounts, _ = rt.data.CountProfileSharesByProfile(ctx)
-		memberCounts, _ = rt.data.CountProfileMembersByProfile(ctx)
+		userCounts, _ = rt.data.CountUsersByPlan(ctx)
 	}
 	enriched := make([]map[string]any, 0, len(profiles))
 	for _, p := range profiles {
@@ -157,8 +155,8 @@ func (rt *Router) enrichProfilesPayload(ctx context.Context, profiles []map[stri
 		}
 		cp := cloneMap(p)
 		pid := trimmedStr(p, "id")
-		cp["shareCount"] = shareCounts[pid]
-		cp["memberCount"] = memberCounts[pid]
+		uc := userCounts[pid]
+		cp["userCount"] = uc
 		if shSrc, hasSH := profileUsesSelfHostedSource(cp); hasSH && rt != nil && rt.master != nil {
 			if prev, pErr := rt.master.PreviewSelfHostedSource(shSrc); pErr == nil {
 				cp["selfHostedNodeCount"] = prev.Summary.EstimatedNodeCount
@@ -185,32 +183,66 @@ func (rt *Router) buildPublicProfilesPayload(ctx context.Context, settingsMain m
 	if err != nil {
 		return nil, err
 	}
+	planByID := make(map[string]map[string]any, len(profiles))
+	for _, p := range profiles {
+		if pid := trimmedStr(p, "id"); pid != "" {
+			planByID[pid] = p
+		}
+	}
 
 	publicList := make([]map[string]any, 0)
-	for _, p := range profiles {
-		isPub, _ := p["isPublic"].(bool)
-		enabled := true
-		if b, ok := p["enabled"].(bool); ok {
-			enabled = b
+	if rt.master != nil {
+		users := rt.master.ListHydratedMemberSnapshots()
+		allSubs, _ := rt.data.ListAllUserSubscriptions(ctx, 0)
+		subByUser := make(map[string]repo.UserSubscription, len(allSubs))
+		for _, s := range allSubs {
+			subByUser[s.UserID] = s
 		}
-		if !isPub || !enabled {
-			continue
+
+		for _, u := range users {
+			if u.Kind != "public" || !u.Enable {
+				continue
+			}
+			sub, ok := subByUser[u.ID]
+			if !ok || strings.TrimSpace(sub.Token) == "" {
+				continue
+			}
+			subCount := 0
+			mnCount := 0
+			if pid := strings.TrimSpace(sub.PlanID); pid != "" {
+				if plan := planByID[pid]; plan != nil && recordEnabledDefaultTrue(plan) {
+					if subs, ok := plan["subscriptions"].([]any); ok {
+						subCount += len(subs)
+					} else if subs, ok := plan["subscriptions"].([]string); ok {
+						subCount += len(subs)
+					}
+					if mns, ok := plan["manualNodes"].([]any); ok {
+						mnCount += len(mns)
+					} else if mns, ok := plan["manualNodes"].([]string); ok {
+						mnCount += len(mns)
+					}
+				}
+			}
+			name := strings.TrimSpace(sub.DisplayName)
+			if name == "" {
+				name = strings.TrimSpace(u.Email)
+			}
+			desc := strings.TrimSpace(sub.Description)
+			if desc == "" {
+				desc = strings.TrimSpace(u.Note)
+			}
+			publicList = append(publicList, map[string]any{
+				"id":                sub.Token,
+				"userId":            u.ID,
+				"name":              name,
+				"description":       desc,
+				"tags":              repo.NormalizeTagArray(sub.Tags),
+				"shortLink":         sub.ShortLink,
+				"updatedAt":         u.UpdatedAt,
+				"subscriptionCount": subCount,
+				"manualNodeCount":   mnCount,
+			})
 		}
-		subs, _ := p["subscriptions"].([]any)
-		manualNodes, _ := p["manualNodes"].([]any)
-		desc := strVal(p, "description")
-		linkID := repo.ProfileLinkID(p)
-		publicList = append(publicList, map[string]any{
-			"id":                linkID,
-			"linkId":            linkID,
-			"name":              p["name"],
-			"description":       desc,
-			"tags":              repo.NormalizeTagArray(p["tags"]),
-			"shortLink":         strVal(p, "shortLink"),
-			"updatedAt":         p["updatedAt"],
-			"subscriptionCount": len(subs),
-			"manualNodeCount":   len(manualNodes),
-		})
 	}
 
 	profileToken := trimmedStr(settingsMain, "profileToken")

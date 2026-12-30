@@ -117,7 +117,7 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     });
     await flushPromises();
 
-    const presetSelect = wrapper.findAllComponents(SelectStub)[0];
+    const presetSelect = wrapper.get('[data-testid="inbound-preset-select"]').findComponent(SelectStub);
     await presetSelect.vm.$emit('update:modelValue', 'reality-vision');
     await flushPromises();
     await nextTick();
@@ -389,12 +389,11 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     await nextTick();
 
     // Xray VLESS 下允许 xdrive
-    const networkSelect = wrapper.findAllComponents(SelectStub)[1];
+    const networkSelect = wrapper.get('[data-testid="transport-network-select"]').findComponent(SelectStub);
     await networkSelect.vm.$emit('update:modelValue', 'xdrive');
     await nextTick();
 
-    // 渲染引导卡片、VLESS 加密提醒横幅和动态 Schema 表单
-    expect(wrapper.find('[data-testid="transport-guide-banner"]').exists()).toBe(true);
+    // 渲染 VLESS 加密提醒横幅和动态 Schema 表单
     expect(wrapper.find('[data-testid="xdrive-vless-enc-banner"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="dynamic-schema-fields"]').exists()).toBe(true);
 
@@ -464,7 +463,6 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
     await nextTick();
     await selectProtocol(wrapper, 'shadowtls');
 
-    expect(wrapper.find('[data-testid="protocol-guide-banner"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="dynamic-schema-fields"]').exists()).toBe(true);
 
     await wrapper.get('[data-schema-field="handshakeServer"]').setValue('www.apple.com');
@@ -500,7 +498,6 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
 
     await selectProtocol(wrapper, 'hysteria');
 
-    expect(wrapper.find('[data-testid="protocol-guide-banner"]').exists()).toBe(true);
     await wrapper.get('input[placeholder*="20000-30000"]').setValue('30000-30500');
     await wrapper.get('[data-schema-field="udpIdleTimeout"]').setValue('90');
 
@@ -595,5 +592,44 @@ describe('InboundEditorModal 多协议构建、预设、密钥生成与校验', 
       overridePort: 8443,
       network: '',
     });
+  });
+
+  it('支持通过胶囊标签输入 (TagInput) 录入入站标签与切换独立 JSON 预览分页', async () => {
+    requestMock.mockResolvedValue({ success: true, inbound: { id: 'ib-ux' }, syncedCount: 1 });
+
+    const wrapper = mountInboundModal({
+      show: true,
+      editingInbound: null,
+      workers: BASE_WORKERS,
+      defaultWorkerId: 'wk-1',
+      inboundsCount: 0,
+    });
+    await flushPromises();
+
+    await selectProtocol(wrapper, 'hysteria');
+
+    // 1. TagInput 逗号与回车创建标签胶囊并序列化至提交负载 tags 数组
+    const tagInputBox = wrapper.get('[data-testid="inbound-tags-input"] input[role="combobox"]');
+    await tagInputBox.setValue('high-speed, streaming');
+    await tagInputBox.trigger('keydown', { key: 'Enter' });
+    await nextTick();
+    expect(wrapper.findAll('[data-testid="tag-input-chip"]').map((el) => el.text())).toEqual([
+      expect.stringContaining('high-speed'),
+      expect.stringContaining('streaming'),
+    ]);
+
+    // 2. 切换至独立的「JSON 预览」页签，在 bezel-well 代码卡片中展示实时 JSON（无嵌套垂直滚动条）
+    const tabs = wrapper.findComponent(TabsStub);
+    await tabs.vm.$emit('update:modelValue', 'preview');
+    await nextTick();
+    expect(wrapper.find('.bezel-well pre').text()).toContain('"protocol": "hysteria"');
+    expect(wrapper.text()).toContain('复制 JSON');
+
+    await clickSave(wrapper);
+
+    const postCall = requestMock.mock.calls.find(([url]) => url === '/api/agent/inbounds');
+    expect(postCall).toBeTruthy();
+    const submitted = JSON.parse(postCall[1].body);
+    expect(submitted.tags).toEqual(['high-speed', 'streaming']);
   });
 });

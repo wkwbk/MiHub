@@ -123,7 +123,6 @@ describe('resource export', () => {
     {
       id: 'p-1',
       name: '自用组',
-      linkId: 'my-group',
       enabled: true,
       isPublic: true,
       tags: ['常用'],
@@ -135,7 +134,6 @@ describe('resource export', () => {
     {
       id: 'p-2',
       name: '测试组',
-      linkId: 'p_test0002',
       enabled: false,
       isPublic: false,
       tags: [],
@@ -169,7 +167,7 @@ describe('resource export', () => {
       profileToken: 'custom-sub',
     });
     expect(urls.exportedCount).toBe(2);
-    expect(urls.content).toBe('https://mihub.test/custom-sub/my-group\nhttps://mihub.test/custom-sub/p_test0002');
+    expect(urls.content).toBe('https://mihub.test/custom-sub/p-1\nhttps://mihub.test/custom-sub/p-2');
 
     const shortUrls = buildProfilesExportPayload(profiles, {
       format: 'urls',
@@ -177,7 +175,7 @@ describe('resource export', () => {
       profileToken: 'sub',
       preferShortLink: true,
     });
-    expect(shortUrls.content).toBe('https://s.example.com/abc\nhttps://mihub.test/sub/p_test0002');
+    expect(shortUrls.content).toBe('https://s.example.com/abc\nhttps://mihub.test/sub/p-2');
 
     const json = buildProfilesExportPayload(profiles, {
       format: 'json',
@@ -185,7 +183,7 @@ describe('resource export', () => {
       profileToken: 'sub',
     });
     const parsed = JSON.parse(json.content);
-    expect(parsed[0].url).toBe('https://mihub.test/sub/my-group');
+    expect(parsed[0].url).toBe('https://mihub.test/sub/p-1');
     expect(parsed[0].shortLink).toBe('https://s.example.com/abc');
   });
 

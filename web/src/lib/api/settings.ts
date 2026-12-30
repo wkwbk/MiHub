@@ -18,17 +18,6 @@ export interface TelegramActionApiResponse {
   [key: string]: unknown;
 }
 
-export interface RotateTokenResponse {
-  success?: boolean;
-  message?: string;
-  data?: {
-    myToken?: string;
-    rotatedAt?: string;
-    notifyQueued?: boolean;
-    configVersion?: number;
-  };
-}
-
 export async function fetchSettings(): Promise<ApiResult<Record<string, unknown>>> {
   try {
     const data = await api.get<Record<string, unknown>>(API_ENDPOINTS.SETTINGS);
@@ -64,10 +53,6 @@ export async function resetSettings(): Promise<Record<string, unknown> | ApiFail
   } catch (error) {
     return handleApiError(error, 'resetSettings');
   }
-}
-
-export async function rotateMyToken(): Promise<RotateTokenResponse> {
-  return await api.post<RotateTokenResponse>(API_ENDPOINTS.SETTINGS_ROTATE_TOKEN, {});
 }
 
 export async function testNotificationChannel(payload: {

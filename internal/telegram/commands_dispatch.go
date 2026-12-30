@@ -6,6 +6,7 @@ import (
 	"html"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/httpx"
@@ -310,26 +311,52 @@ func (c tgCmdContext) handleSub(args []string) {
 		subPath = "sub"
 	}
 	query := strings.TrimSpace(strings.Join(args, " "))
+	subs, _ := c.s.data.ListAllUserSubscriptions(c.ctx, time.Now().UnixMilli())
+	for _, us := range subs {
+		if strings.EqualFold(strings.TrimSpace(us.UserID), query) ||
+			strings.EqualFold(strings.TrimSpace(us.DisplayName), query) ||
+			strings.EqualFold(strings.TrimSpace(us.Token), query) {
+			subURL := fmt.Sprintf("/%s/%s", subPath, us.Token)
+			if origin != "" {
+				subURL = origin + subURL
+			}
+			label := strings.TrimSpace(us.DisplayName)
+			if label == "" {
+				label = us.UserID
+			}
+			c.reply(fmt.Sprintf("🔗 <b>%s</b>\n<code>%s</code>", html.EscapeString(label), html.EscapeString(subURL)))
+			return
+		}
+	}
 	profs, _ := c.s.data.ListProfiles(c.ctx)
 	if matched := tgProfileMatchQuery(profs, query); matched != nil {
+		planID := httpx.TrimmedStr(matched, "id")
 		name := httpx.TrimmedStr(matched, "name")
 		if name == "" {
-			name = tgProfilePublicID(matched)
+			name = planID
 		}
-		subURL := tgProfileSubURL(origin, subPath, matched)
-		shortLink := httpx.TrimmedStr(matched, "shortLink")
+		var matchedTok string
+		for _, us := range subs {
+			if us.PlanID == planID && strings.TrimSpace(us.Token) != "" {
+				matchedTok = strings.TrimSpace(us.Token)
+				break
+			}
+		}
 		var b strings.Builder
-		fmt.Fprintf(&b, "🔗 <b>%s</b>\n", html.EscapeString(name))
-		if subURL != "" {
+		fmt.Fprintf(&b, "📁 <b>%s</b>\n", html.EscapeString(name))
+		if matchedTok != "" {
+			subURL := fmt.Sprintf("/%s/%s", subPath, matchedTok)
+			if origin != "" {
+				subURL = origin + subURL
+			}
 			fmt.Fprintf(&b, "<code>%s</code>", html.EscapeString(subURL))
-		}
-		if shortLink != "" {
-			fmt.Fprintf(&b, "\n📎 短链:\n<code>%s</code>", html.EscapeString(shortLink))
+		} else {
+			b.WriteString("⚠️ 该方案暂未绑定用户，请在面板「订阅管理 → 用户」将该方案绑定给用户后获取链接。")
 		}
 		c.reply(b.String())
 		return
 	}
-	c.reply(fmt.Sprintf("🔗 订阅组链接:\n<code>%s/%s/%s</code>", html.EscapeString(origin), html.EscapeString(subPath), html.EscapeString(query)))
+	c.reply(fmt.Sprintf("🔗 订阅链接:\n<code>%s/%s/%s</code>", html.EscapeString(origin), html.EscapeString(subPath), html.EscapeString(query)))
 }
 
 func (c tgCmdContext) handleSearch(args []string) {
@@ -455,30 +482,6 @@ func (c tgCmdContext) handleBackup(args []string) {
 	default:
 		c.reply("❓ 用法: /backup [webdav|r2]")
 	}
-}
-
-func (c tgCmdContext) handleRotate() {
-	if !isTelegramAdminCommandAllowed(c.userID, c.chatID, c.settingsMain, c.tgCfg) {
-		c.reply("⛔ 仅管理员可执行此命令")
-		return
-	}
-	if c.s.rotateSubscriptionToken == nil {
-		c.reply("❌ 轮换服务未初始化")
-		return
-	}
-	origin := auth.ResolvePublicOrRequestOrigin(c.r, c.s.publicURL)
-	res, status := c.s.rotateSubscriptionToken(c.ctx, origin, true, "telegram")
-	if status >= 400 {
-		c.reply("❌ 轮换 Token 失败: " + html.EscapeString(fmt.Sprint(res["error"])))
-		return
-	}
-	msg := "✅ <b>订阅 Token 已轮换</b>"
-	if dataMap, ok := res["data"].(map[string]any); ok {
-		if subURL := httpx.TrimmedStr(dataMap, "subUrl"); subURL != "" {
-			msg += "\n新主订阅:\n<code>" + html.EscapeString(subURL) + "</code>"
-		}
-	}
-	c.reply(msg)
 }
 
 func (c tgCmdContext) handleWorkers() {

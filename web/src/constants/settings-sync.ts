@@ -1,11 +1,8 @@
 import type { InjectionKey } from 'vue';
-import type { R2BackupConfig, TokenAutoRotateConfig, WebdavBackupConfig } from '@/core/types.js';
+import type { R2BackupConfig, WebdavBackupConfig } from '@/core/types.js';
 import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 
-export type PersistedSettingsPatch = Partial<
-  Omit<AppSettingsConfig, 'tokenAutoRotate' | 'webdavBackup' | 'r2Backup'>
-> & {
-  tokenAutoRotate?: Partial<TokenAutoRotateConfig>;
+export type PersistedSettingsPatch = Partial<Omit<AppSettingsConfig, 'webdavBackup' | 'r2Backup'>> & {
   webdavBackup?: Partial<WebdavBackupConfig>;
   r2Backup?: Partial<R2BackupConfig>;
 };

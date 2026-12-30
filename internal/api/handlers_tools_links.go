@@ -110,28 +110,21 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	profileID := trimmedStr(body, "profileId")
-	resolvedProfileID := profileID
-	if profileID != "" {
-		if p, found, pErr := rt.data.GetProfileByID(r.Context(), profileID); pErr == nil && found && p != nil {
-			if realID := trimmedStr(p, "id"); realID != "" {
-				resolvedProfileID = realID
-			}
+	userID := trimmedStr(body, "userId")
+
+	resolvedUserID := userID
+	if resolvedUserID != "" {
+		if sub, found, sErr := rt.data.GetUserSubscriptionByUserID(r.Context(), resolvedUserID); sErr == nil && found && sub != nil {
+			resolvedUserID = sub.UserID
 		}
 	}
 
-	shareID := trimmedStr(body, "shareId")
 	payloadMap := map[string]string{"url": targetURL}
 	if slug != "" {
 		payloadMap["slug"] = slug
 	}
-	if comment := profileShortLinkComment(resolvedProfileID); comment != "" {
-		if shareID != "" {
-			comment += ":share:" + shareID
-		}
+	if comment := userShortLinkComment(resolvedUserID); comment != "" {
 		payloadMap["comment"] = comment
-	} else if shareID != "" {
-		payloadMap["comment"] = "mihub:share:" + shareID
 	}
 	status, respData, err := rt.sinkDoJSON(r.Context(), sinkConfig{APIURL: apiURL, APIToken: apiToken}, http.MethodPost, apiURL+"/api/link/create", payloadMap)
 	if err != nil {
@@ -178,34 +171,28 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 	}
 	shortURL := apiURL + "/" + resolvedSlug
 
-	savedToProfile := false
-	var updatedProfile map[string]any
-	if resolvedProfileID != "" {
-		_ = rt.data.UpsertProfileShortLink(r.Context(), repo.ProfileShortLinkRecord{
-			ProfileID: resolvedProfileID,
+	savedToUser := false
+	if resolvedUserID != "" {
+		_ = rt.data.UpsertUserShortLink(r.Context(), repo.UserShortLinkRecord{
+			UserID:    resolvedUserID,
 			Slug:      resolvedSlug,
 			ShortURL:  shortURL,
 			TargetURL: targetURL,
 			APIURL:    apiURL,
 		})
 	}
-	if toBoolFlag(body["saveToProfile"]) && profileID != "" {
-		if ok, err := rt.data.UpdateProfileShortLink(r.Context(), profileID, shortURL); err == nil && ok {
-			savedToProfile = true
-			if p, found, pErr := rt.data.GetProfileByID(r.Context(), profileID); pErr == nil && found {
-				updatedProfile = p
-			}
+	if toBoolFlag(body["saveToUser"]) && resolvedUserID != "" {
+		if ok, err := rt.data.UpdateUserSubscriptionShortLink(r.Context(), resolvedUserID, shortURL); err == nil && ok {
+			savedToUser = true
 		}
 	}
 	out := map[string]any{
-		"success":        true,
-		"shortUrl":       shortURL,
-		"slug":           resolvedSlug,
-		"url":            targetURL,
-		"savedToProfile": savedToProfile,
-	}
-	if updatedProfile != nil {
-		out["profile"] = rt.enrichProfilePayload(r.Context(), updatedProfile)
+		"success":     true,
+		"shortUrl":    shortURL,
+		"slug":        resolvedSlug,
+		"url":         targetURL,
+		"userId":      resolvedUserID,
+		"savedToUser": savedToUser,
 	}
 	writeJSON(w, http.StatusOK, out)
 }

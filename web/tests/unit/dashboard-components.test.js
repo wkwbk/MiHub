@@ -1,10 +1,23 @@
 import { mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
-import { describe, expect, it } from 'vitest';
+import { ref } from 'vue';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import StatCards from '@/components/dashboard/StatCards.vue';
 import RightPanel from '@/components/profiles/RightPanel.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { createI18n } from '@/i18n/index.js';
+
+const mockMemberItems = ref([]);
+
+vi.mock('@/queries/useMembersQueries.js', () => ({
+  useMembersSnapshotQuery: () => ({
+    data: {
+      value: {
+        items: mockMemberItems.value,
+      },
+    },
+  }),
+}));
 
 const routerLinkStub = {
   props: ['to'],
@@ -23,7 +36,27 @@ function mountRightPanel(props, locale = 'zh-CN') {
   });
 }
 
+const sampleMember = (over = {}) => ({
+  member: {
+    id: 'usr-1',
+    email: 'alice@example.com',
+    kind: 'standard',
+    enable: true,
+    ...over.member,
+  },
+  subscription: {
+    token: 'user-token',
+    kind: 'standard',
+    status: 'active',
+    ...over.subscription,
+  },
+  plan: over.plan !== undefined ? over.plan : { planId: 'p1', planName: '日常使用', enabled: true },
+});
+
 describe('dashboard UI components', () => {
+  beforeEach(() => {
+    mockMemberItems.value = [];
+  });
   it('emits navigation intent from clickable stat cards and marks zero-node state as warning', async () => {
     const wrapper = mount(StatCards, {
       props: {
@@ -60,53 +93,56 @@ describe('dashboard UI components', () => {
     expect(wrapper.emitted('navigate')?.[3]).toEqual(['/panel/subscriptions', { tab: 'profiles', focus: 'profiles' }]);
   });
 
-  it('shows a setup checklist in right panel when tokens or profiles are missing', () => {
+  it('shows a setup checklist in right panel when users, tokens, or profiles are missing', () => {
     const wrapper = mountRightPanel({
-      config: { myToken: '', profileToken: '' },
+      config: { profileToken: '' },
       profiles: [],
     });
 
     expect(wrapper.text()).toContain('生成链接还需几步');
-    expect(wrapper.text()).toContain('设置默认订阅 Token');
-    expect(wrapper.text()).toContain('创建订阅组');
+    expect(wrapper.text()).toContain('创建订阅用户');
+    expect(wrapper.text()).toContain('创建方案');
     expect(wrapper.find('input').attributes('disabled')).toBeDefined();
   });
 
-  it('keeps generated link actions enabled when fixed token and profile exist', () => {
+  it('keeps generated link actions enabled when user, profileToken, and profile exist', () => {
+    mockMemberItems.value = [sampleMember()];
     const wrapper = mountRightPanel({
-      config: { myToken: 'stable-token', profileToken: 'share-token' },
-      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用' }],
+      config: { profileToken: 'share-token' },
+      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用', enabled: true }],
     });
 
     expect(wrapper.text()).not.toContain('生成链接还需几步');
     expect(wrapper.find('input').attributes('disabled')).toBeUndefined();
-    expect(wrapper.find('input').element.value).toContain('/share-token/stable-token');
+    expect(wrapper.find('input').element.value).toContain('/share-token/user-token');
   });
 
   it('generates a native sing-box link instead of a base64 link', async () => {
+    mockMemberItems.value = [sampleMember()];
     const wrapper = mountRightPanel({
-      config: { myToken: 'stable-token', profileToken: 'share-token' },
-      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用' }],
+      config: { profileToken: 'share-token' },
+      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用', enabled: true }],
     });
 
     const singBoxButton = wrapper.findAll('button').find((button) => button.text() === 'Sing-Box');
     expect(singBoxButton).toBeTruthy();
     await singBoxButton.trigger('click');
 
-    expect(wrapper.find('input').element.value).toBe(`${window.location.origin}/share-token/stable-token?singbox`);
+    expect(wrapper.find('input').element.value).toBe(`${window.location.origin}/share-token/user-token?singbox`);
     expect(wrapper.find('input').element.value).not.toContain('?base64');
   });
 
-  it('does not generate copyable subscription links for invalid token characters', () => {
+  it('does not generate copyable subscription links for invalid sub-path token characters', () => {
+    mockMemberItems.value = [sampleMember()];
     const wrapper = mountRightPanel({
-      config: { myToken: ':', profileToken: 'share-token' },
-      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用' }],
+      config: { profileToken: ':' },
+      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用', enabled: true }],
     });
 
     const input = wrapper.find('input');
-    expect(wrapper.text()).toContain('设置默认订阅 Token');
+    expect(wrapper.text()).toContain('修正订阅 URL 路径');
     expect(input.attributes('disabled')).toBeDefined();
-    expect(input.element.value).toBe('请先在“设置”中配置 默认订阅 Token');
+    expect(input.element.value).toBe('请先在“设置”中配置 订阅 URL 路径');
     expect(input.element.value).not.toContain('https://sub.libk.top/:');
   });
 
@@ -138,7 +174,7 @@ describe('dashboard UI components', () => {
 
     const rightPanel = mountRightPanel(
       {
-        config: { myToken: '', profileToken: '' },
+        config: { profileToken: '' },
         profiles: [],
       },
       'en-US',
@@ -146,17 +182,20 @@ describe('dashboard UI components', () => {
 
     expect(rightPanel.text()).toContain('Generate subscription links');
     expect(rightPanel.text()).toContain('A few steps remain before links are ready');
-    expect(rightPanel.text()).toContain('Set default subscription token');
-    expect(rightPanel.text()).toContain('Create a profile');
+    expect(rightPanel.text()).toContain('Create a user');
+    expect(rightPanel.text()).toContain('Create a plan');
     expect(rightPanel.text()).toContain('Universal');
     expect(rightPanel.text()).not.toContain('生成订阅链接');
     expect(rightPanel.text()).not.toContain('dashboard.');
   });
 
   it('generates a ?nodes link when Plain Node URLs format is selected in RightPanel', async () => {
+    mockMemberItems.value = [
+      sampleMember({ subscription: { token: 'main-token', kind: 'standard', status: 'active' } }),
+    ];
     const wrapper = mountRightPanel({
-      config: { myToken: 'main-token', profileToken: 'share-token' },
-      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用' }],
+      config: { profileToken: 'share-token' },
+      profiles: [{ id: 'p1', linkId: 'daily', name: '日常使用', enabled: true }],
     });
 
     const nodesFormatBtn = wrapper.findAll('button').find((btn) => btn.text().trim() === '纯节点链接');

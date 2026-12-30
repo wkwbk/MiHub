@@ -139,37 +139,18 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 		t.Fatalf("expected persisted probe & network objects, got probe=%+v network=%+v", probeAfter, netAfter)
 	}
 
-	// Profile downloadCount & shortLink runtime updates must NOT bump configVersion
+	// Profiles store plan node composition without outlet linkId/downloadCount/shortLink.
 	prof := map[string]any{
 		"id":            "prof-1",
-		"name":          "Main Profile",
-		"linkId":        "main",
+		"name":          "Main Plan",
 		"configVersion": 1,
 	}
 	if err := data.PutProfile(ctx, prof); err != nil {
 		t.Fatalf("PutProfile: %v", err)
 	}
-	cnt, err := data.IncrementProfileDownloadCount(ctx, "prof-1")
-	if err != nil || cnt != 1 {
-		t.Fatalf("IncrementProfileDownloadCount: cnt=%d err=%v", cnt, err)
-	}
-	if updated, err := data.UpdateProfileShortLink(ctx, "prof-1", "https://s.example/abc"); err != nil || !updated {
-		t.Fatalf("UpdateProfileShortLink: updated=%v err=%v", updated, err)
-	}
 	profAfter, found, _ := data.GetProfileByID(ctx, "prof-1")
-	if !found || profAfter["shortLink"] != "https://s.example/abc" {
-		t.Fatalf("expected shortLink persisted, got %+v", profAfter)
-	}
-	if ver, _ := repo.ToInt64(profAfter["configVersion"]); ver != 1 {
-		t.Fatalf("expected profile configVersion=1 after runtime updates, got %d", ver)
-	}
-
-	// Strict public identifier lookup: only linkId succeeds, internal id must fail.
-	if _, ok, _ := data.GetProfileByLinkID(ctx, "main"); !ok {
-		t.Fatal("expected lookup by linkId to succeed")
-	}
-	if _, ok, _ := data.GetProfileByLinkID(ctx, "prof-1"); ok {
-		t.Fatal("expected lookup by internal id to fail")
+	if !found || profAfter["name"] != "Main Plan" {
+		t.Fatalf("unexpected GetProfileByID result: found=%v item=%+v", found, profAfter)
 	}
 }
 
@@ -226,69 +207,6 @@ func TestCacheLockAndPruningRepos(t *testing.T) {
 	}
 }
 
-func TestGetProfileByLinkIDDirectQuery(t *testing.T) {
-	ctx := context.Background()
-	database := openTestDB(t)
-	data := repo.NewDataRepo(database)
-
-	if err := data.PutManyProfiles(ctx, []map[string]any{
-		{
-			"id":            "alpha",
-			"name":          "Profile Alpha",
-			"linkId":        "BetaSlug",
-			"configVersion": 1,
-		},
-		{
-			"id":            "prof-beta",
-			"name":          "Profile Custom Alpha",
-			"linkId":        "Alpha",
-			"configVersion": 1,
-		},
-		{
-			"id":            "prof-link-only",
-			"name":          "Profile Link Only",
-			"linkId":        "p_LinkOnly999",
-			"configVersion": 2,
-		},
-		{
-			"id":            "prof-id-only",
-			"name":          "Profile Without LinkID",
-			"linkId":        "",
-			"configVersion": 1,
-		},
-	}); err != nil {
-		t.Fatalf("PutManyProfiles: %v", err)
-	}
-
-	// Empty/whitespace returns not found.
-	if _, ok, err := data.GetProfileByLinkID(ctx, "   "); err != nil || ok {
-		t.Fatalf("expected empty linkId to miss, got ok=%v err=%v", ok, err)
-	}
-
-	// Case-insensitive linkId match + collision isolation: "alpha" must match prof-beta (linkId="Alpha"), NOT id="alpha".
-	got, ok, err := data.GetProfileByLinkID(ctx, "alpha")
-	if err != nil || !ok || got["id"] != "prof-beta" {
-		t.Fatalf("expected prof-beta for linkId 'alpha', got ok=%v err=%v item=%+v", ok, err, got)
-	}
-	gotUpper, ok, err := data.GetProfileByLinkID(ctx, "  BETASLUG ")
-	if err != nil || !ok || gotUpper["id"] != "alpha" {
-		t.Fatalf("expected 'alpha' for case-insensitive linkId 'BETASLUG', got ok=%v err=%v item=%+v", ok, err, gotUpper)
-	}
-
-	gotLink, ok, err := data.GetProfileByLinkID(ctx, "p_linkonly999")
-	if err != nil || !ok || gotLink["id"] != "prof-link-only" {
-		t.Fatalf("expected prof-link-only via case-insensitive linkId, got ok=%v err=%v item=%+v", ok, err, gotLink)
-	}
-	if _, ok, err := data.GetProfileByLinkID(ctx, "prof-link-only"); err != nil || ok {
-		t.Fatalf("expected internal id to be blocked in GetProfileByLinkID, got ok=%v err=%v", ok, err)
-	}
-
-	// Even when linkId is empty, internal id must NEVER resolve in GetProfileByLinkID.
-	if _, ok, err := data.GetProfileByLinkID(ctx, "prof-id-only"); err != nil || ok {
-		t.Fatalf("expected internal id to never resolve even when linkId is empty, got ok=%v err=%v", ok, err)
-	}
-}
-
 func explainQueryPlan(t *testing.T, ctx context.Context, database *db.DB, query string, args ...any) string {
 	t.Helper()
 	rows, err := database.Reader.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
@@ -323,13 +241,6 @@ func TestExplainQueryPlanUsesIndexes(t *testing.T) {
 		mustContain []string
 		mustNotHave []string
 	}{
-		{
-			name:        "GetProfileByLinkID",
-			query:       `SELECT id, data, config_version FROM profiles WHERE link_id = ? COLLATE NOCASE LIMIT 1`,
-			args:        []any{"main"},
-			mustContain: []string{"SEARCH profiles USING INDEX idx_profiles_link_id_nocase"},
-			mustNotHave: []string{"SCAN profiles"},
-		},
 		{
 			name:        "DeleteNodeCachesAll",
 			query:       `DELETE FROM cache WHERE key GLOB 'node_cache_*'`,
@@ -629,73 +540,71 @@ func TestPutJSONBatchGuestbookListRecentAndProfileShareCounts(t *testing.T) {
 		t.Fatalf("expected all 4 guestbook messages in List, got len=%d err=%v", len(allGB), err)
 	}
 
-	// 3. DataRepo.ListProfileSharesByProfileID active IP count for both uniform and mixed windows
+	// 3. DataRepo.ListAllUserSubscriptions active IP count for both uniform and mixed windows
 	dr := repo.NewDataRepo(database)
-	if err := dr.PutProfile(ctx, map[string]any{"id": "prof-1", "name": "Test Profile"}); err != nil {
-		t.Fatalf("PutProfile prof-1: %v", err)
-	}
 	nowMs := time.Now().UnixMilli()
-	_, err = dr.CreateProfileShare(ctx, repo.ProfileShare{
-		ID:            "sh-1",
-		ProfileID:     "prof-1",
-		Token:         "tok-sh-1",
-		Enabled:       true,
-		IPWindowHours: 24,
-	})
-	if err != nil {
-		t.Fatalf("CreateProfileShare sh-1: %v", err)
+	if _, err := database.Writer.ExecContext(ctx, `
+		INSERT INTO agent_users (id, kind, enabled, email, data) VALUES
+		('u-1', 'standard', 1, 'u1@example.com', '{"id":"u-1","email":"u1@example.com","kind":"standard","enable":true}'),
+		('u-2', 'standard', 1, 'u2@example.com', '{"id":"u-2","email":"u2@example.com","kind":"standard","enable":true}')
+	`); err != nil {
+		t.Fatalf("seed agent_users: %v", err)
 	}
-	_, err = dr.CreateProfileShare(ctx, repo.ProfileShare{
-		ID:            "sh-2",
-		ProfileID:     "prof-1",
-		Token:         "tok-sh-2",
-		Enabled:       true,
+	if _, err := dr.UpsertUserSubscription(ctx, repo.UserSubscription{
+		UserID:        "u-1",
+		Token:         "tok-u-1",
 		IPWindowHours: 24,
-	})
-	if err != nil {
-		t.Fatalf("CreateProfileShare sh-2: %v", err)
+	}); err != nil {
+		t.Fatalf("UpsertUserSubscription u-1: %v", err)
+	}
+	if _, err := dr.UpsertUserSubscription(ctx, repo.UserSubscription{
+		UserID:        "u-2",
+		Token:         "tok-u-2",
+		IPWindowHours: 24,
+	}); err != nil {
+		t.Fatalf("UpsertUserSubscription u-2: %v", err)
 	}
 	if _, err := database.Writer.ExecContext(ctx, `
-		INSERT INTO profile_share_ips (share_id, ip_key, first_seen_at, last_seen_at, hit_count) VALUES
-		('sh-1', '1.1.1.1', ?, ?, 1),
-		('sh-1', '1.1.1.2', ?, ?, 1),
-		('sh-2', '2.2.2.2', ?, ?, 1),
-		('sh-2', '2.2.2.3', ?, ?, 1)
+		INSERT INTO user_sub_ips (user_id, ip_key, first_seen_at, last_seen_at, hit_count) VALUES
+		('u-1', '1.1.1.1', ?, ?, 1),
+		('u-1', '1.1.1.2', ?, ?, 1),
+		('u-2', '2.2.2.2', ?, ?, 1),
+		('u-2', '2.2.2.3', ?, ?, 1)
 	`,
 		nowMs-1000, nowMs-1000,
 		nowMs-2*3600*1000, nowMs-2*3600*1000,
 		nowMs-3600*1000, nowMs-3600*1000,
 		nowMs-48*3600*1000, nowMs-48*3600*1000,
 	); err != nil {
-		t.Fatalf("seed profile_share_ips: %v", err)
+		t.Fatalf("seed user_sub_ips: %v", err)
 	}
 
-	uniformShares, err := dr.ListProfileSharesByProfileID(ctx, "prof-1", nowMs)
-	if err != nil || len(uniformShares) != 2 {
-		t.Fatalf("ListProfileSharesByProfileID uniform: len=%d err=%v", len(uniformShares), err)
+	uniformSubs, err := dr.ListAllUserSubscriptions(ctx, nowMs)
+	if err != nil || len(uniformSubs) != 2 {
+		t.Fatalf("ListAllUserSubscriptions uniform: len=%d err=%v", len(uniformSubs), err)
 	}
 	gotUniform := map[string]int{}
-	for _, s := range uniformShares {
-		gotUniform[s.ID] = s.ActiveIPCount
+	for _, s := range uniformSubs {
+		gotUniform[s.UserID] = s.ActiveIPCount
 	}
-	if gotUniform["sh-1"] != 2 || gotUniform["sh-2"] != 1 {
+	if gotUniform["u-1"] != 2 || gotUniform["u-2"] != 1 {
 		t.Fatalf("unexpected uniform active IP counts: %+v", gotUniform)
 	}
 
-	// Switch sh-1 to 1h window so mixed cutoff query path runs
-	if _, err := database.Writer.ExecContext(ctx, `UPDATE profile_shares SET ip_window_hours = 1 WHERE id = 'sh-1'`); err != nil {
-		t.Fatalf("update sh-1 window: %v", err)
+	// Switch u-1 to 1h window so mixed cutoff query path runs
+	if _, err := database.Writer.ExecContext(ctx, `UPDATE user_subscriptions SET ip_window_hours = 1 WHERE user_id = 'u-1'`); err != nil {
+		t.Fatalf("update u-1 window: %v", err)
 	}
-	mixedShares, err := dr.ListProfileSharesByProfileID(ctx, "prof-1", nowMs)
-	if err != nil || len(mixedShares) != 2 {
-		t.Fatalf("ListProfileSharesByProfileID mixed: len=%d err=%v", len(mixedShares), err)
+	mixedSubs, err := dr.ListAllUserSubscriptions(ctx, nowMs)
+	if err != nil || len(mixedSubs) != 2 {
+		t.Fatalf("ListAllUserSubscriptions mixed: len=%d err=%v", len(mixedSubs), err)
 	}
 	gotMixed := map[string]int{}
-	for _, s := range mixedShares {
-		gotMixed[s.ID] = s.ActiveIPCount
+	for _, s := range mixedSubs {
+		gotMixed[s.UserID] = s.ActiveIPCount
 	}
-	if gotMixed["sh-1"] != 1 || gotMixed["sh-2"] != 1 {
-		t.Fatalf("unexpected mixed active IP counts (1h sh-1=1, 24h sh-2=1): %+v", gotMixed)
+	if gotMixed["u-1"] != 1 || gotMixed["u-2"] != 1 {
+		t.Fatalf("unexpected mixed active IP counts (1h u-1=1, 24h u-2=1): %+v", gotMixed)
 	}
 }
 

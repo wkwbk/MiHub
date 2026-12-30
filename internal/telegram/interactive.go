@@ -209,22 +209,6 @@ func tgFindProfileByID(profiles []map[string]any, id string) map[string]any {
 	return nil
 }
 
-func tgProfilePublicID(profile map[string]any) string {
-	return httpx.TrimmedStr(profile, "linkId")
-}
-
-func tgProfileSubURL(origin, subPath string, profile map[string]any) string {
-	pubID := tgProfilePublicID(profile)
-	if pubID == "" {
-		return ""
-	}
-	cleanOrigin := strings.TrimRight(strings.TrimSpace(origin), "/")
-	if cleanOrigin == "" {
-		return fmt.Sprintf("/%s/%s", subPath, pubID)
-	}
-	return fmt.Sprintf("%s/%s/%s", cleanOrigin, subPath, pubID)
-}
-
 func tgProfileMatchQuery(profiles []map[string]any, query string) map[string]any {
 	q := strings.TrimSpace(query)
 	if q == "" {
@@ -234,8 +218,7 @@ func tgProfileMatchQuery(profiles []map[string]any, query string) map[string]any
 		return profiles[idx-1]
 	}
 	for _, p := range profiles {
-		if strings.EqualFold(httpx.TrimmedStr(p, "linkId"), q) ||
-			strings.EqualFold(httpx.TrimmedStr(p, "id"), q) ||
+		if strings.EqualFold(httpx.TrimmedStr(p, "id"), q) ||
 			strings.EqualFold(httpx.TrimmedStr(p, "name"), q) {
 			return p
 		}
@@ -333,7 +316,6 @@ func (s *Service) tgRenderHelp(ctx context.Context, botToken, chatID string, mes
 		"/sub [订阅组名称或ID] - 获取订阅链接\n" +
 		"/refresh - 刷新订阅缓存\n" +
 		"/backup [webdav|r2] - 触发数据备份\n" +
-		"/rotate - 轮换订阅 Token\n" +
 		"/workers - 查看代理主机状态\n" +
 		"/certs - 查看 TLS 证书有效期\n" +
 		"/restart &lt;主机&gt; [xray|singbox] - 重启内核\n" +

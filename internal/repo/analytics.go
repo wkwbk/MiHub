@@ -23,10 +23,10 @@ const (
 type AnalyticsEvent struct {
 	ID           string  `json:"id"`
 	TsMs         int64   `json:"tsMs"`
+	UserID       string  `json:"userId,omitempty"`
+	UserName     string  `json:"userName,omitempty"`
 	ProfileID    string  `json:"profileId"`
 	ProfileName  string  `json:"profileName"`
-	ShareID      string  `json:"shareId,omitempty"`
-	ShareRemark  string  `json:"shareRemark,omitempty"`
 	AccessType   string  `json:"accessType"`
 	Outcome      string  `json:"outcome"`
 	RejectReason string  `json:"rejectReason,omitempty"`
@@ -63,8 +63,8 @@ type AnalyticsEvent struct {
 
 // AnalyticsQuery configures filtering and time window for analytics queries.
 type AnalyticsQuery struct {
+	UserID     string
 	ProfileID  string
-	ShareID    string
 	Outcome    string
 	ClientKind string
 	Range      string // "1h" | "24h" | "7d" | "30d"
@@ -161,8 +161,6 @@ type AnalyticsGeoResult struct {
 // AnalyticsEventsQueryOptions configures pagination and detail filters for QueryEvents.
 type AnalyticsEventsQueryOptions struct {
 	ProfileName  string
-	ShareMode    string // "" | "main" | "shares"
-	ShareRemark  string
 	RejectReason string
 	Search       string
 	MinTsMs      int64
@@ -218,7 +216,7 @@ func ResolveAnalyticsRetention(settings map[string]any) (maxRows int, maxAge tim
 }
 
 const analyticsEventSelectCols = `
-	id, ts_ms, profile_id, profile_name, share_id, share_remark,
+	id, ts_ms, user_id, user_name, profile_id, profile_name,
 	access_type, outcome, reject_reason, http_status, visitor_hash, client_ip,
 	country_code, country, region, city, lat, lon, timezone, isp, asn,
 	client_kind, client_name, browser, browser_type, os, device, device_type,
@@ -229,7 +227,7 @@ const analyticsEventSelectCols = `
 func scanAnalyticsEvent(scanner interface{ Scan(...any) error }) (AnalyticsEvent, error) {
 	var ev AnalyticsEvent
 	err := scanner.Scan(
-		&ev.ID, &ev.TsMs, &ev.ProfileID, &ev.ProfileName, &ev.ShareID, &ev.ShareRemark,
+		&ev.ID, &ev.TsMs, &ev.UserID, &ev.UserName, &ev.ProfileID, &ev.ProfileName,
 		&ev.AccessType, &ev.Outcome, &ev.RejectReason, &ev.HTTPStatus, &ev.VisitorHash, &ev.ClientIP,
 		&ev.CountryCode, &ev.Country, &ev.Region, &ev.City, &ev.Lat, &ev.Lon, &ev.Timezone, &ev.ISP, &ev.ASN,
 		&ev.ClientKind, &ev.ClientName, &ev.Browser, &ev.BrowserType, &ev.OS, &ev.Device, &ev.DeviceType,
@@ -245,7 +243,7 @@ func insertAnalyticsEventsInTx(txCtx context.Context, tx *sql.Tx, events []Analy
 	}
 	stmt, err := tx.PrepareContext(txCtx, `
 		INSERT OR REPLACE INTO sub_access_events (
-			id, ts_ms, profile_id, profile_name, share_id, share_remark,
+			id, ts_ms, user_id, user_name, profile_id, profile_name,
 			access_type, outcome, reject_reason, http_status, visitor_hash, client_ip,
 			country_code, country, region, city, lat, lon, timezone, isp, asn,
 			client_kind, client_name, browser, browser_type, os, device, device_type,
@@ -266,7 +264,7 @@ func insertAnalyticsEventsInTx(txCtx context.Context, tx *sql.Tx, events []Analy
 		country := strings.TrimSpace(ev.Country)
 		if _, err := stmt.ExecContext(
 			txCtx,
-			ev.ID, ev.TsMs, ev.ProfileID, ev.ProfileName, ev.ShareID, ev.ShareRemark,
+			ev.ID, ev.TsMs, ev.UserID, ev.UserName, ev.ProfileID, ev.ProfileName,
 			ev.AccessType, ev.Outcome, ev.RejectReason, ev.HTTPStatus, ev.VisitorHash, ev.ClientIP,
 			countryCode, country, ev.Region, ev.City, ev.Lat, ev.Lon, ev.Timezone, ev.ISP, ev.ASN,
 			ev.ClientKind, ev.ClientName, ev.Browser, ev.BrowserType, ev.OS, ev.Device, ev.DeviceType,
@@ -396,6 +394,21 @@ func (r *AnalyticsRepo) ClearScoped(ctx context.Context, profileID, profileName 
 	})
 }
 
+// ClearScopedByUser removes analytics events belonging to userID.
+func (r *AnalyticsRepo) ClearScopedByUser(ctx context.Context, userID string) error {
+	if r == nil || r.db == nil {
+		return nil
+	}
+	uid := strings.TrimSpace(userID)
+	if uid == "" {
+		return nil
+	}
+	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(txCtx, `DELETE FROM sub_access_events WHERE user_id = ?`, uid)
+		return err
+	})
+}
+
 func resolveRangeSpec(rawRange string, nowMs int64, allowAll bool) (normRange string, fromMs int64, toMs int64, bucketMs int64) {
 	if nowMs <= 0 {
 		nowMs = time.Now().UnixMilli()
@@ -444,13 +457,13 @@ func buildAnalyticsWhere(q AnalyticsQuery, fromMs, toMs int64, includeOutcome bo
 		clauses = append(clauses, "ts_ms <= ?")
 		args = append(args, toMs)
 	}
+	if uid := strings.TrimSpace(q.UserID); uid != "" {
+		clauses = append(clauses, "user_id = ?")
+		args = append(args, uid)
+	}
 	if pid := strings.TrimSpace(q.ProfileID); pid != "" {
 		clauses = append(clauses, "profile_id = ?")
 		args = append(args, pid)
-	}
-	if sid := strings.TrimSpace(q.ShareID); sid != "" {
-		clauses = append(clauses, "share_id = ?")
-		args = append(args, sid)
 	}
 	if includeOutcome {
 		switch strings.ToLower(strings.TrimSpace(q.Outcome)) {
@@ -838,16 +851,6 @@ func (r *AnalyticsRepo) QueryEvents(ctx context.Context, q AnalyticsQuery, opts 
 			whereArgs = append(whereArgs, pname)
 		}
 	}
-	switch strings.ToLower(strings.TrimSpace(opts.ShareMode)) {
-	case "main":
-		extraClauses = append(extraClauses, "share_id = ''")
-	case "shares":
-		extraClauses = append(extraClauses, "share_id != ''")
-	}
-	if sr := escapeLikePattern(opts.ShareRemark); sr != "" {
-		extraClauses = append(extraClauses, `LOWER(share_remark) LIKE ? ESCAPE '\'`)
-		whereArgs = append(whereArgs, "%"+sr+"%")
-	}
 	if rr := strings.TrimSpace(opts.RejectReason); rr != "" {
 		extraClauses = append(extraClauses, "outcome = 'blocked' AND COALESCE(NULLIF(reject_reason, ''), 'blocked') = ?")
 		whereArgs = append(whereArgs, rr)
@@ -855,10 +858,10 @@ func (r *AnalyticsRepo) QueryEvents(ctx context.Context, q AnalyticsQuery, opts 
 	if sq := escapeLikePattern(opts.Search); sq != "" {
 		pattern := "%" + sq + "%"
 		searchCols := []string{
+			"user_name",
+			"user_id",
 			"profile_name",
 			"profile_id",
-			"share_remark",
-			"share_id",
 			"client_ip",
 			"user_agent",
 			"client_name",

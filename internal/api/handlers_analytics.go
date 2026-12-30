@@ -29,8 +29,8 @@ func parseAnalyticsQuery(r *http.Request) repo.AnalyticsQuery {
 		clientKind = ""
 	}
 	return repo.AnalyticsQuery{
+		UserID:     strings.TrimSpace(q.Get("userId")),
 		ProfileID:  strings.TrimSpace(q.Get("profileId")),
-		ShareID:    strings.TrimSpace(q.Get("shareId")),
 		Outcome:    outcome,
 		ClientKind: clientKind,
 		Range:      rng,
@@ -98,8 +98,6 @@ func (rt *Router) handleAnalyticsEvents(w http.ResponseWriter, r *http.Request) 
 	}
 	opts := repo.AnalyticsEventsQueryOptions{
 		ProfileName:  strings.TrimSpace(uq.Get("profileName")),
-		ShareMode:    strings.ToLower(strings.TrimSpace(uq.Get("shareMode"))),
-		ShareRemark:  strings.TrimSpace(uq.Get("shareRemark")),
 		RejectReason: strings.TrimSpace(uq.Get("rejectReason")),
 		Search:       strings.TrimSpace(uq.Get("q")),
 		Page:         page,
@@ -124,20 +122,18 @@ func (rt *Router) handleAnalyticsRoot(w http.ResponseWriter, r *http.Request) {
 	}
 	rt.FlushAnalytics(r.Context())
 	uq := r.URL.Query()
+	userID := strings.TrimSpace(uq.Get("userId"))
 	profileID := strings.TrimSpace(uq.Get("profileId"))
 	profileName := strings.TrimSpace(uq.Get("profileName"))
-	rawReset := strings.ToLower(strings.TrimSpace(uq.Get("resetCounts")))
-	resetCounts := rawReset != "0" && rawReset != "false"
 
-	if err := rt.analytics.ClearScoped(r.Context(), profileID, profileName); err != nil {
-		rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "analytics.clear", err, "Failed to clear analytics", "INTERNAL_ERROR")
-		return
-	}
-	if resetCounts {
-		if err := rt.resetScopedDownloadCounts(r.Context(), profileID, profileName); err != nil {
-			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "analytics.reset_counts", err, "Failed to reset download counts", "INTERNAL_ERROR")
+	if userID != "" {
+		if err := rt.analytics.ClearScopedByUser(r.Context(), userID); err != nil {
+			rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "analytics.clear", err, "Failed to clear analytics", "INTERNAL_ERROR")
 			return
 		}
+	} else if err := rt.analytics.ClearScoped(r.Context(), profileID, profileName); err != nil {
+		rt.writeInternalStandardError(w, r, http.StatusInternalServerError, "analytics.clear", err, "Failed to clear analytics", "INTERNAL_ERROR")
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }

@@ -299,12 +299,31 @@ func sortInboundSnapshots(snapshots []matchedInboundSnapshot) {
 	})
 }
 
-// When memberID is empty (anonymous bare profile link or temporary share), only clientless inbounds (e.g. WireGuard)
+// ResolveProfileNodesForMember materializes self-hosted nodes for a concrete user.
+// When memberID is empty (anonymous/public), only clientless inbounds (e.g. WireGuard)
 // are materialized while auth-requiring inbounds are skipped cleanly and counted in SkippedAuthRequired.
 func (s *MasterServer) ResolveProfileNodesForMember(
 	ctx context.Context,
 	rawSrc protocol.ProfileSelfHostedSource,
 	memberID string,
+) (SelfHostedResolveResult, error) {
+	return s.resolveProfileNodes(ctx, rawSrc, memberID, false)
+}
+
+// ResolveProfileNodesForPreview materializes all matched self-hosted nodes for admin preview
+// using deterministic placeholder credentials so no real user secrets are exposed.
+func (s *MasterServer) ResolveProfileNodesForPreview(
+	ctx context.Context,
+	rawSrc protocol.ProfileSelfHostedSource,
+) (SelfHostedResolveResult, error) {
+	return s.resolveProfileNodes(ctx, rawSrc, "", true)
+}
+
+func (s *MasterServer) resolveProfileNodes(
+	ctx context.Context,
+	rawSrc protocol.ProfileSelfHostedSource,
+	memberID string,
+	previewPlaceholder bool,
 ) (SelfHostedResolveResult, error) {
 	var res SelfHostedResolveResult
 	src, err := rawSrc.Normalized()
@@ -320,19 +339,32 @@ func (s *MasterServer) ResolveProfileNodesForMember(
 
 	// Phase A (under RLock): copy only matched lightweight snapshots.
 	s.mu.RLock()
-	if !anonymous {
+	if previewPlaceholder {
+		res.Member = protocol.UserSpec{
+			ID:       "__preview__",
+			Email:    "preview",
+			UUID:     "00000000-0000-4000-8000-000000000000",
+			Password: "preview-placeholder",
+			Flow:     "xtls-rprx-vision",
+			Enable:   true,
+		}
+	} else if !anonymous {
 		uPtr, uFound := s.state.Users[memberID]
 		if uFound && uPtr != nil {
-			res.MemberFound = true
-			res.Member = *uPtr
-			res.MemberInactive = isUserInactiveAt(res.Member, nowMs)
+			if protocol.NormalizeUserKind(uPtr.Kind) == protocol.UserKindPublic {
+				anonymous = true
+			} else {
+				res.MemberFound = true
+				res.Member = *uPtr
+				res.MemberInactive = isUserInactiveAt(res.Member, nowMs)
+			}
 		} else {
 			res.MemberInactive = true
 		}
 	}
 
 	var snapshots []matchedInboundSnapshot
-	if src.Enabled && (anonymous || (res.MemberFound && !res.MemberInactive)) {
+	if src.Enabled && (previewPlaceholder || anonymous || (res.MemberFound && !res.MemberInactive)) {
 		snapshots = make([]matchedInboundSnapshot, 0, len(s.state.Inbounds))
 		for _, ib := range s.state.Inbounds {
 			if ib == nil {
@@ -351,7 +383,7 @@ func (s *MasterServer) ResolveProfileNodesForMember(
 				continue
 			}
 			isClientless := xraycfg.IsClientlessProtocol(ib.Protocol)
-			if anonymous && !isClientless {
+			if !previewPlaceholder && anonymous && !isClientless {
 				res.SkippedAuthRequired++
 				continue
 			}

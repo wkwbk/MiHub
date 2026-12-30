@@ -333,7 +333,6 @@ func ExternalAPIOpenAPISpec() map[string]any {
 			"type": "object",
 			"properties": map[string]any{
 				"id":            map[string]any{"type": "string"},
-				"linkId":        map[string]any{"type": "string"},
 				"name":          map[string]any{"type": "string"},
 				"enabled":       map[string]any{"type": "boolean"},
 				"subscriptions": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
@@ -352,7 +351,6 @@ func ExternalAPIOpenAPISpec() map[string]any {
 			"required": []string{"name"},
 			"properties": map[string]any{
 				"name":          map[string]any{"type": "string"},
-				"linkId":        map[string]any{"type": "string"},
 				"enabled":       map[string]any{"type": "boolean", "default": true},
 				"subscriptions": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 				"manualNodes":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
@@ -364,7 +362,6 @@ func ExternalAPIOpenAPISpec() map[string]any {
 			"type": "object",
 			"properties": map[string]any{
 				"name":          map[string]any{"type": "string"},
-				"linkId":        map[string]any{"type": "string"},
 				"enabled":       map[string]any{"type": "boolean"},
 				"subscriptions": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 				"manualNodes":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}},

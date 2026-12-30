@@ -1037,6 +1037,7 @@ onUnmounted(() => {
       :default-worker-id="inboundFilterWorkerId || selectedWorker?.id || ''"
       :editing-inbound="editingInbound"
       :hide-ip="hidePublicIp"
+      :inbounds="inbounds"
       :inbounds-count="inbounds.length"
       :workers="workers"
       @flash="setFlash"

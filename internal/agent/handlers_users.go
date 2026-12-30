@@ -17,22 +17,57 @@ func normalizeUserSpec(
 	existing *protocol.UserSpec,
 	allUsers map[string]*protocol.UserSpec,
 ) (*protocol.UserSpec, error) {
+	rawKind := strings.TrimSpace(req.Kind)
+	if rawKind == "" && existing != nil {
+		rawKind = existing.Kind
+	}
+	kind := protocol.NormalizeUserKind(rawKind)
+
+	var id, createdAt string
+	if existing != nil {
+		id = existing.ID
+		createdAt = existing.CreatedAt
+	} else {
+		rawID, err := xraycfg.GenerateUUIDv4()
+		if err != nil {
+			return nil, err
+		}
+		switch kind {
+		case protocol.UserKindTemporary:
+			id = "tmp-" + rawID[:8]
+		case protocol.UserKindPublic:
+			id = "pub-" + rawID[:8]
+		default:
+			id = "usr-" + rawID[:8]
+		}
+		createdAt = time.Now().UTC().Format(time.RFC3339)
+	}
+
 	email := strings.TrimSpace(req.Email)
 	if email == "" && existing != nil {
 		email = existing.Email
 	}
 	if email == "" {
-		return nil, fmt.Errorf("用户 Email / 名称不能为空")
+		switch kind {
+		case protocol.UserKindTemporary:
+			email = "临时分享-" + strings.TrimPrefix(id, "tmp-")
+		case protocol.UserKindPublic:
+			email = "公开订阅-" + strings.TrimPrefix(id, "pub-")
+		default:
+			return nil, fmt.Errorf("用户 Email / 名称不能为空")
+		}
 	}
-	for _, other := range allUsers {
-		if other == nil {
-			continue
-		}
-		if existing != nil && other.ID == existing.ID {
-			continue
-		}
-		if strings.EqualFold(strings.TrimSpace(other.Email), email) {
-			return nil, fmt.Errorf("用户 Email %q 已存在", email)
+	if kind == protocol.UserKindStandard {
+		for _, other := range allUsers {
+			if other == nil || protocol.NormalizeUserKind(other.Kind) != protocol.UserKindStandard {
+				continue
+			}
+			if existing != nil && other.ID == existing.ID {
+				continue
+			}
+			if strings.EqualFold(strings.TrimSpace(other.Email), email) {
+				return nil, fmt.Errorf("用户 Email %q 已存在", email)
+			}
 		}
 	}
 
@@ -55,41 +90,31 @@ func normalizeUserSpec(
 		return nil, fmt.Errorf("invalid maxIpAction %q (use alert or disable)", req.MaxIPAction)
 	}
 
-	var id, createdAt string
-	if existing != nil {
-		id = existing.ID
-		createdAt = existing.CreatedAt
-	} else {
-		rawID, err := xraycfg.GenerateUUIDv4()
-		if err != nil {
-			return nil, err
+	var uuidVal, passVal string
+	if kind != protocol.UserKindPublic {
+		uuidVal = strings.TrimSpace(req.UUID)
+		if uuidVal == "" && existing != nil {
+			uuidVal = existing.UUID
 		}
-		id = "usr-" + rawID[:8]
-		createdAt = time.Now().UTC().Format(time.RFC3339)
-	}
+		if uuidVal == "" {
+			u, err := xraycfg.GenerateUUIDv4()
+			if err != nil {
+				return nil, err
+			}
+			uuidVal = u
+		}
 
-	uuidVal := strings.TrimSpace(req.UUID)
-	if uuidVal == "" && existing != nil {
-		uuidVal = existing.UUID
-	}
-	if uuidVal == "" {
-		u, err := xraycfg.GenerateUUIDv4()
-		if err != nil {
-			return nil, err
+		passVal = strings.TrimSpace(req.Password)
+		if passVal == "" && existing != nil {
+			passVal = existing.Password
 		}
-		uuidVal = u
-	}
-
-	passVal := strings.TrimSpace(req.Password)
-	if passVal == "" && existing != nil {
-		passVal = existing.Password
-	}
-	if passVal == "" {
-		p, err := xraycfg.GenerateUUIDv4()
-		if err != nil {
-			return nil, err
+		if passVal == "" {
+			p, err := xraycfg.GenerateUUIDv4()
+			if err != nil {
+				return nil, err
+			}
+			passVal = p
 		}
-		passVal = p
 	}
 
 	enable := true
@@ -123,6 +148,7 @@ func normalizeUserSpec(
 	return &protocol.UserSpec{
 		ID:            id,
 		TelemetryKey:  telemetryKey,
+		Kind:          kind,
 		Email:         email,
 		Note:          strings.TrimSpace(req.Note),
 		UUID:          uuidVal,

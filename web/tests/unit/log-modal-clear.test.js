@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import LogModal from '@/components/modals/LogModal.vue';
-import { Select } from '@/components/ui/select/index.js';
 import { createI18n } from '@/i18n/index.js';
 import { appQueryClient } from '@/lib/query-client.js';
 
@@ -75,13 +74,10 @@ describe('LogModal scoped clear', () => {
     apiGet.mockImplementation(async (url) => {
       const u = new URL(String(url), 'http://localhost');
       const pname = u.searchParams.get('profileName') || '';
-      const shareId = u.searchParams.get('shareId') || '';
-      const shareMode = u.searchParams.get('shareMode') || '';
+      const uid = u.searchParams.get('userId') || '';
       const filtered = activeEvents.filter((ev) => {
         if (pname && ev.profileName !== pname) return false;
-        if (shareId && ev.shareId !== shareId) return false;
-        if (shareMode === 'main' && ev.shareId) return false;
-        if (shareMode === 'shares' && !ev.shareId) return false;
+        if (uid && ev.userId !== uid) return false;
         return true;
       });
       return {
@@ -97,7 +93,12 @@ describe('LogModal scoped clear', () => {
     apiDel.mockImplementation(async (url) => {
       const u = new URL(String(url), 'http://localhost');
       const pname = u.searchParams.get('profileName') || '';
-      activeEvents = pname ? activeEvents.filter((ev) => ev.profileName !== pname) : [];
+      const uid = u.searchParams.get('userId') || '';
+      if (uid) {
+        activeEvents = activeEvents.filter((ev) => ev.userId !== uid);
+      } else {
+        activeEvents = pname ? activeEvents.filter((ev) => ev.profileName !== pname) : [];
+      }
       return { success: true };
     });
     confirmActionMock.mockResolvedValue(true);
@@ -118,7 +119,7 @@ describe('LogModal scoped clear', () => {
     await flushPromises();
 
     expect(confirmActionMock).toHaveBeenCalledWith({
-      message: '确定要清空「Share A」的订阅日志并重置其订阅计数吗？',
+      message: '确定要清空「Share A」的订阅访问日志吗？',
       variant: 'danger',
     });
     expect(apiDel).toHaveBeenCalledWith('/api/sub-access?profileName=Share+A');
@@ -140,7 +141,7 @@ describe('LogModal scoped clear', () => {
     await flushPromises();
 
     expect(confirmActionMock).toHaveBeenCalledWith({
-      message: '确定要清空所有日志吗？这将同时重置订阅组的订阅计数。',
+      message: '确定要清空所有订阅访问日志吗？',
       variant: 'danger',
     });
     expect(apiDel).toHaveBeenCalledWith('/api/sub-access');
@@ -165,12 +166,12 @@ describe('LogModal scoped clear', () => {
     expect(apiDel).not.toHaveBeenCalled();
   });
 
-  it('filters access logs by shareId via logs-share-filter and renders share badges', async () => {
+  it('scopes and clears logs by userId when filterUserId and filterUserName are set', async () => {
     activeEvents = [
       {
-        id: 'l-main',
-        profileId: 'p1',
-        profileName: 'VIP',
+        id: 'log-u1',
+        userId: 'usr-1',
+        profileName: 'Plan A',
         tsMs: Date.now(),
         outcome: 'allowed',
         clientIp: '1.1.1.1',
@@ -178,11 +179,9 @@ describe('LogModal scoped clear', () => {
         userAgent: 'Clash',
       },
       {
-        id: 'l-sh1',
-        profileId: 'p1',
-        profileName: 'VIP',
-        shareId: 'shr_1',
-        shareRemark: 'Alice-Phone',
+        id: 'log-u2',
+        userId: 'usr-2',
+        profileName: 'Plan A',
         tsMs: Date.now() - 1000,
         outcome: 'allowed',
         clientIp: '2.2.2.2',
@@ -191,20 +190,29 @@ describe('LogModal scoped clear', () => {
       },
     ];
 
-    const wrapper = mountLogModal();
+    const wrapper = mountLogModal({ filterUserId: 'usr-1', filterUserName: 'alice@example.com' });
     await wrapper.setProps({ show: true });
     await flushPromises();
 
-    expect(wrapper.findAll('[data-testid="log-share-badge"]')).toHaveLength(1);
-    const select = wrapper.findAllComponents(Select).find((s) => s.find('[data-testid="logs-share-filter"]').exists());
-    await select.vm.$emit('update:modelValue', 'shr_1');
-    await flushPromises();
-
+    expect(wrapper.text()).toContain('alice@example.com');
     expect(wrapper.findAll('li')).toHaveLength(1);
-    expect(wrapper.text()).toContain('Alice-Phone');
+    expect(wrapper.text()).toContain('1.1.1.1');
+    expect(wrapper.text()).not.toContain('2.2.2.2');
 
-    await select.vm.$emit('update:modelValue', '__main__');
+    const clearButton = wrapper.findAll('button').find((button) => button.text().trim() === '清空');
+    await clearButton.trigger('click');
     await flushPromises();
-    expect(wrapper.findAll('[data-testid="log-share-badge"]')).toHaveLength(0);
+
+    expect(confirmActionMock).toHaveBeenCalledWith({
+      message: '确定要清空用户「alice@example.com」的订阅日志吗？',
+      variant: 'danger',
+    });
+    expect(apiDel).toHaveBeenCalledWith('/api/sub-access?userId=usr-1');
+    expect(wrapper.text()).toContain('该用户暂无订阅访问日志');
+
+    await wrapper.setProps({ filterUserId: 'usr-2', filterUserName: 'bob@example.com' });
+    await flushPromises();
+    expect(wrapper.findAll('li')).toHaveLength(1);
+    expect(wrapper.text()).toContain('2.2.2.2');
   });
 });

@@ -17,10 +17,10 @@ import (
 )
 
 const (
-	sinkProfileCommentPrefix = "mihub:profile:"
-	sinkListPageLimit        = 100
-	sinkListMaxPages         = 20
-	sinkSyncRequestTimeout   = 10 * time.Second
+	sinkUserCommentPrefix  = "mihub:user:"
+	sinkListPageLimit      = 100
+	sinkListMaxPages       = 20
+	sinkSyncRequestTimeout = 10 * time.Second
 )
 
 type sinkConfig struct {
@@ -81,12 +81,12 @@ func extractActiveSinkConfig(settingsMain map[string]any) (sinkConfig, bool) {
 	return sinkConfig{APIURL: apiURL, APIToken: apiToken}, true
 }
 
-func profileShortLinkComment(profileID string) string {
-	id := strings.TrimSpace(profileID)
+func userShortLinkComment(userID string) string {
+	id := strings.TrimSpace(userID)
 	if id == "" {
 		return ""
 	}
-	return sinkProfileCommentPrefix + id
+	return sinkUserCommentPrefix + id
 }
 
 func extractSlugFromShortURL(shortURL, apiURL string) string {
@@ -104,13 +104,6 @@ func extractSlugFromShortURL(shortURL, apiURL string) string {
 		rest = rest[:idx]
 	}
 	return strings.TrimSpace(rest)
-}
-
-func effectiveProfileIdentifier(p map[string]any) string {
-	if p == nil {
-		return ""
-	}
-	return trimmedStr(p, "linkId")
 }
 
 func parseSubscriptionURLSegments(rawURL string) (*url.URL, []string, bool) {
@@ -375,9 +368,10 @@ func (rt *Router) sinkDeleteLink(ctx context.Context, cfg sinkConfig, slug strin
 	return nil
 }
 
-// syncSinkOnProfilesDeleted removes all Sink short links pointing to the deleted profiles.
-func (rt *Router) syncSinkOnProfilesDeleted(ctx context.Context, profiles []map[string]any, tracked []repo.ProfileShortLinkRecord) *shortLinkSyncSummary {
-	if len(profiles) == 0 {
+// syncSinkOnUserDeleted removes all Sink short links pointing to the deleted user's subscription.
+func (rt *Router) syncSinkOnUserDeleted(ctx context.Context, userID string, sub *repo.UserSubscription, tracked []repo.UserShortLinkRecord) *shortLinkSyncSummary {
+	uid := strings.TrimSpace(userID)
+	if uid == "" && sub == nil && len(tracked) == 0 {
 		return nil
 	}
 	cfg, settingsMain, ok := rt.resolveActiveSinkConfig(ctx)
@@ -388,22 +382,16 @@ func (rt *Router) syncSinkOnProfilesDeleted(ctx context.Context, profiles []map[
 	summary := &shortLinkSyncSummary{Enabled: true}
 
 	slugsToDelete := make(map[string]struct{})
-	allIdentifiers := make([]string, 0, len(profiles))
-	commentTargets := make(map[string]struct{}, len(profiles))
-
-	for _, p := range profiles {
-		pid := trimmedStr(p, "id")
-		if pid != "" {
-			commentTargets[profileShortLinkComment(pid)] = struct{}{}
+	var identifiers []string
+	commentTag := userShortLinkComment(uid)
+	if sub != nil {
+		if tok := strings.TrimSpace(sub.Token); tok != "" {
+			identifiers = append(identifiers, tok)
 		}
-		if id := effectiveProfileIdentifier(p); id != "" {
-			allIdentifiers = append(allIdentifiers, id)
-		}
-		if slug := extractSlugFromShortURL(strVal(p, "shortLink"), cfg.APIURL); slug != "" {
+		if slug := extractSlugFromShortURL(sub.ShortLink, cfg.APIURL); slug != "" {
 			slugsToDelete[slug] = struct{}{}
 		}
 	}
-
 	for _, rec := range tracked {
 		if rec.APIURL == "" || strings.EqualFold(rec.APIURL, cfg.APIURL) {
 			if rec.Slug != "" {
@@ -416,11 +404,11 @@ func (rt *Router) syncSinkOnProfilesDeleted(ctx context.Context, profiles []map[
 		summary.addError("拉取 Sink 短链列表失败: " + err.Error())
 	} else {
 		for _, item := range remoteLinks {
-			if _, ok := commentTargets[item.Comment]; ok {
+			if commentTag != "" && item.Comment == commentTag {
 				slugsToDelete[item.Slug] = struct{}{}
 				continue
 			}
-			if matchSubscriptionURL(item.URL, subPath, allIdentifiers) {
+			if len(identifiers) > 0 && matchSubscriptionURL(item.URL, subPath, identifiers) {
 				slugsToDelete[item.Slug] = struct{}{}
 			}
 		}
@@ -433,20 +421,18 @@ func (rt *Router) syncSinkOnProfilesDeleted(ctx context.Context, profiles []map[
 			summary.addError(err.Error())
 		} else {
 			summary.Deleted++
-			_ = rt.data.DeleteProfileShortLinkBySlug(ctx, cfg.APIURL, slug)
+			_ = rt.data.DeleteUserShortLinkBySlug(ctx, cfg.APIURL, slug)
 		}
 	}
 	return summary
 }
 
-// syncSinkOnProfileUpdated updates all Sink short links when a profile's linkId changes.
-func (rt *Router) syncSinkOnProfileUpdated(ctx context.Context, before, after map[string]any) *shortLinkSyncSummary {
-	if before == nil || after == nil {
-		return nil
-	}
-	oldLink := trimmedStr(before, "linkId")
-	newLink := trimmedStr(after, "linkId")
-	if strings.EqualFold(oldLink, newLink) {
+// syncSinkOnUserTokenUpdated updates all Sink short links when a user's subscription token changes.
+func (rt *Router) syncSinkOnUserTokenUpdated(ctx context.Context, userID, oldToken, newToken string) *shortLinkSyncSummary {
+	uid := strings.TrimSpace(userID)
+	oldTok := strings.TrimSpace(oldToken)
+	newTok := strings.TrimSpace(newToken)
+	if uid == "" || oldTok == "" || newTok == "" || strings.EqualFold(oldTok, newTok) {
 		return nil
 	}
 
@@ -455,24 +441,8 @@ func (rt *Router) syncSinkOnProfileUpdated(ctx context.Context, before, after ma
 		return nil
 	}
 	subPath := normalizeSubPathSegment(settingsMain["profileToken"], "sub")
-	newEffective := effectiveProfileIdentifier(after)
-	if newEffective == "" {
-		return nil
-	}
-
-	profileID := trimmedStr(after, "id")
-	if profileID == "" {
-		profileID = trimmedStr(before, "id")
-	}
-	commentTag := profileShortLinkComment(profileID)
-
-	candidateIDs := make([]string, 0, 2)
-	if id := effectiveProfileIdentifier(before); id != "" {
-		candidateIDs = append(candidateIDs, id)
-	}
-	if id := effectiveProfileIdentifier(after); id != "" {
-		candidateIDs = append(candidateIDs, id)
-	}
+	commentTag := userShortLinkComment(uid)
+	candidateIDs := []string{oldTok}
 	summary := &shortLinkSyncSummary{Enabled: true}
 
 	type syncTarget struct {
@@ -483,7 +453,7 @@ func (rt *Router) syncSinkOnProfileUpdated(ctx context.Context, before, after ma
 	targets := make(map[string]*syncTarget)
 
 	// 1. Local tracked short links.
-	if tracked, err := rt.data.ListProfileShortLinksByProfileIDs(ctx, []string{profileID}); err == nil {
+	if tracked, err := rt.data.ListUserShortLinksByUserIDs(ctx, []string{uid}); err == nil {
 		for _, rec := range tracked {
 			if rec.APIURL != "" && !strings.EqualFold(rec.APIURL, cfg.APIURL) {
 				continue
@@ -497,9 +467,9 @@ func (rt *Router) syncSinkOnProfileUpdated(ctx context.Context, before, after ma
 		}
 	}
 
-	// 2. Profile's primary shortLink field (if not already tracked).
-	for _, sl := range []string{strVal(before, "shortLink"), strVal(after, "shortLink")} {
-		if slug := extractSlugFromShortURL(sl, cfg.APIURL); slug != "" {
+	// 2. User subscription's primary shortLink field (if not already tracked).
+	if sub, found, err := rt.data.GetUserSubscriptionByUserID(ctx, uid); err == nil && found && sub != nil {
+		if slug := extractSlugFromShortURL(sub.ShortLink, cfg.APIURL); slug != "" {
 			if _, exists := targets[slug]; !exists {
 				targets[slug] = &syncTarget{slug: slug}
 			}
@@ -538,7 +508,7 @@ func (rt *Router) syncSinkOnProfileUpdated(ctx context.Context, before, after ma
 		if t.targetURL == "" {
 			continue
 		}
-		nextURL, changed := rewriteSubscriptionURL(t.targetURL, subPath, subPath, candidateIDs, newEffective)
+		nextURL, changed := rewriteSubscriptionURL(t.targetURL, subPath, subPath, candidateIDs, newTok)
 		if !changed {
 			continue
 		}
@@ -548,8 +518,8 @@ func (rt *Router) syncSinkOnProfileUpdated(ctx context.Context, before, after ma
 			summary.addError(err.Error())
 		} else {
 			summary.Updated++
-			_ = rt.data.UpsertProfileShortLink(ctx, repo.ProfileShortLinkRecord{
-				ProfileID: profileID,
+			_ = rt.data.UpsertUserShortLink(ctx, repo.UserShortLinkRecord{
+				UserID:    uid,
 				Slug:      t.slug,
 				ShortURL:  cfg.APIURL + "/" + t.slug,
 				TargetURL: nextURL,
@@ -561,16 +531,11 @@ func (rt *Router) syncSinkOnProfileUpdated(ctx context.Context, before, after ma
 	return summary
 }
 
-// syncSinkOnSettingsUpdated updates Sink short links when global profileToken or myToken changes.
+// syncSinkOnSettingsUpdated updates Sink short links when global profileToken (subPath) changes.
 func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, newSettings map[string]any) *shortLinkSyncSummary {
 	oldSubPath := normalizeSubPathSegment(oldSettings["profileToken"], "sub")
 	newSubPath := normalizeSubPathSegment(newSettings["profileToken"], "sub")
-	oldMyToken := trimmedStr(oldSettings, "myToken")
-	newMyToken := trimmedStr(newSettings, "myToken")
-
-	subPathChanged := oldSubPath != newSubPath
-	myTokenChanged := oldMyToken != "" && newMyToken != "" && oldMyToken != newMyToken
-	if !subPathChanged && !myTokenChanged {
+	if oldSubPath == newSubPath {
 		return nil
 	}
 
@@ -580,23 +545,23 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 	}
 	summary := &shortLinkSyncSummary{Enabled: true}
 
-	profiles, _ := rt.data.ListProfiles(ctx)
-	profileIDs := make([]string, 0, len(profiles))
-	for _, p := range profiles {
-		if id := effectiveProfileIdentifier(p); id != "" {
-			profileIDs = append(profileIDs, id)
+	subs, _ := rt.data.ListAllUserSubscriptions(ctx, time.Now().UnixMilli())
+	userTokens := make([]string, 0, len(subs))
+	for _, sub := range subs {
+		if tok := strings.TrimSpace(sub.Token); tok != "" {
+			userTokens = append(userTokens, tok)
 		}
 	}
 
 	type syncTarget struct {
 		slug      string
-		profileID string
+		userID    string
 		targetURL string
 		raw       map[string]any
 	}
 	targets := make(map[string]*syncTarget)
 
-	if tracked, err := rt.data.ListAllProfileShortLinks(ctx); err == nil {
+	if tracked, err := rt.data.ListAllUserShortLinks(ctx); err == nil {
 		for _, rec := range tracked {
 			if rec.APIURL != "" && !strings.EqualFold(rec.APIURL, cfg.APIURL) {
 				continue
@@ -604,7 +569,7 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 			if rec.Slug != "" {
 				targets[rec.Slug] = &syncTarget{
 					slug:      rec.Slug,
-					profileID: rec.ProfileID,
+					userID:    rec.UserID,
 					targetURL: rec.TargetURL,
 				}
 			}
@@ -622,17 +587,16 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 				}
 				continue
 			}
-			isManagedComment := strings.HasPrefix(item.Comment, sinkProfileCommentPrefix)
-			isGlobalMatch := oldMyToken != "" && matchSubscriptionURL(item.URL, oldSubPath, []string{oldMyToken})
-			isProfileMatch := subPathChanged && matchSubscriptionURL(item.URL, oldSubPath, profileIDs)
-			if isManagedComment || isGlobalMatch || isProfileMatch {
-				pid := ""
+			isManagedComment := strings.HasPrefix(item.Comment, sinkUserCommentPrefix)
+			isUserMatch := len(userTokens) > 0 && matchSubscriptionURL(item.URL, oldSubPath, userTokens)
+			if isManagedComment || isUserMatch {
+				uid := ""
 				if isManagedComment {
-					pid = strings.TrimPrefix(item.Comment, sinkProfileCommentPrefix)
+					uid = strings.TrimPrefix(item.Comment, sinkUserCommentPrefix)
 				}
 				targets[item.Slug] = &syncTarget{
 					slug:      item.Slug,
-					profileID: pid,
+					userID:    uid,
 					targetURL: item.URL,
 					raw:       item.Raw,
 				}
@@ -644,17 +608,7 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 		if t.targetURL == "" {
 			continue
 		}
-		var nextURL string
-		var changed bool
-		if oldMyToken != "" && matchSubscriptionURL(t.targetURL, oldSubPath, []string{oldMyToken}) {
-			targetToken := oldMyToken
-			if myTokenChanged {
-				targetToken = newMyToken
-			}
-			nextURL, changed = rewriteSubscriptionURL(t.targetURL, oldSubPath, newSubPath, []string{oldMyToken}, targetToken)
-		} else if subPathChanged {
-			nextURL, changed = rewriteSubscriptionURL(t.targetURL, oldSubPath, newSubPath, nil, "")
-		}
+		nextURL, changed := rewriteSubscriptionURL(t.targetURL, oldSubPath, newSubPath, nil, "")
 		if !changed {
 			continue
 		}
@@ -664,8 +618,8 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 			summary.addError(err.Error())
 		} else {
 			summary.Updated++
-			if t.profileID != "" {
-				_ = rt.data.UpdateProfileShortLinkTargetURL(ctx, cfg.APIURL, t.slug, nextURL)
+			if t.userID != "" {
+				_ = rt.data.UpdateUserShortLinkTargetURL(ctx, cfg.APIURL, t.slug, nextURL)
 			}
 		}
 	}

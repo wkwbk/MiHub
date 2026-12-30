@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/geoip"
@@ -30,7 +31,8 @@ type accessLogTestHarness struct {
 
 func newAccessLogTestHarness(t *testing.T) *accessLogTestHarness {
 	t.Helper()
-	database, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "access-log-test.db"))
+	dir := t.TempDir()
+	database, err := db.Open(context.Background(), filepath.Join(dir, "access-log-test.db"))
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
@@ -45,6 +47,12 @@ func newAccessLogTestHarness(t *testing.T) *accessLogTestHarness {
 	analyticsRepo := repo.NewAnalyticsRepo(database)
 	errorReportRepo := repo.NewErrorReportRepo(database)
 
+	master, err := agent.NewMasterServerWithDB(database, "access-log-worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServerWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = master.Close() })
+
 	const desktopToken = "access-log-test-desktop-token"
 	authSvc := auth.NewService(auth.ServiceOptions{
 		SettingsRepo: settingsRepo,
@@ -58,6 +66,7 @@ func newAccessLogTestHarness(t *testing.T) *accessLogTestHarness {
 		Settings:     settingsRepo,
 		Cache:        cacheRepo,
 		Data:         dataRepo,
+		Master:       master,
 		Guestbook:    guestbookRepo,
 		Analytics:    analyticsRepo,
 		ErrorReports: errorReportRepo,
@@ -272,33 +281,50 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 
 	ctx := context.Background()
 	if err := h.data.PutProfile(ctx, map[string]any{
-		"id":      "prof-disabled",
-		"linkId":  "disabledlink",
-		"name":    "DisabledProf",
-		"enabled": false,
-	}); err != nil {
-		t.Fatalf("PutProfile disabled: %v", err)
-	}
-	if err := h.data.PutProfile(ctx, map[string]any{
-		"id":               "prof-active",
-		"linkId":           "activelink",
-		"name":             "ActiveProf",
-		"enabled":          true,
-		"fetchMinInterval": 10,
-		"fetchLimitMode":   "strict",
+		"id":      "prof-active",
+		"name":    "ActiveProf",
+		"enabled": true,
 	}); err != nil {
 		t.Fatalf("PutProfile active: %v", err)
 	}
 	pastMs := time.Now().Add(-1 * time.Hour).UnixMilli()
-	if _, err := h.data.CreateProfileShare(ctx, repo.ProfileShare{
-		ID:          "share-exp-1",
-		ProfileID:   "prof-active",
-		Token:       "expiredsharetok",
-		DisplayName: "ExpiredShare",
-		Enabled:     true,
-		ExpiresAt:   &pastMs,
-	}); err != nil {
-		t.Fatalf("CreateProfileShare: %v", err)
+	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/members", map[string]any{
+		"id":               "usr-active",
+		"email":            "ActiveUser",
+		"kind":             "standard",
+		"enable":           true,
+		"token":            "activelink",
+		"fetchMinInterval": 10,
+		"fetchLimitMode":   "strict",
+		"planId":           "prof-active",
+	})
+	if code != http.StatusCreated && code != http.StatusOK {
+		t.Fatalf("create active user failed: %d", code)
+	}
+	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/members", map[string]any{
+		"id":         "usr-disabled",
+		"email":      "DisabledUser",
+		"kind":       "standard",
+		"enable":     false,
+		"token":      "disabledlink",
+		"failAction": "disguise",
+		"planId":     "prof-active",
+	})
+	if code != http.StatusCreated && code != http.StatusOK {
+		t.Fatalf("create disabled user failed: %d", code)
+	}
+	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/members", map[string]any{
+		"id":         "usr-expired",
+		"email":      "ExpiredShare",
+		"kind":       "temporary",
+		"enable":     true,
+		"token":      "expiredsharetok",
+		"failAction": "disguise",
+		"expiresAt":  pastMs,
+		"planId":     "prof-active",
+	})
+	if code != http.StatusCreated && code != http.StatusOK {
+		t.Fatalf("create expired user failed: %d", code)
 	}
 
 	sendSubReq := func(path, ua, ip, cfCountry string) int {
@@ -365,8 +391,8 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 	expectedReasons := []string{
 		"crawler_blocked",
 		"browser_blocked",
-		"profile_disabled",
-		"profile_not_found",
+		"share_denied:disabled",
+		"user_not_found",
 		"share_denied:expired",
 		"rate_limited",
 	}
@@ -380,9 +406,9 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 	if seenReasons["crawler_blocked"]["countryCode"] != "US" {
 		t.Fatalf("expected CF-IPCountry=US on crawler_blocked event, got %+v", seenReasons["crawler_blocked"])
 	}
-	// Verify profile_not_found did NOT leak the raw guessed slug into profileName
-	if pn, _ := seenReasons["profile_not_found"]["profileName"].(string); pn != "" {
-		t.Fatalf("expected empty profileName on profile_not_found, got %q", pn)
+	// Verify user_not_found did NOT leak the raw guessed slug into profileName
+	if pn, _ := seenReasons["user_not_found"]["profileName"].(string); pn != "" {
+		t.Fatalf("expected empty profileName on user_not_found, got %q", pn)
 	}
 
 	// Verify the 6 blocked requests never invoked external GeoIP (0 blocked IPs queried, at most 1 call from allowed req)

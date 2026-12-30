@@ -41,22 +41,30 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 	}
 	srv.mu.Unlock()
 
+	nowMs := time.Now().UnixMilli()
 	alice, err := srv.CreateMemberUser(ctx, protocol.UpsertUserRequest{
-		Email:  "alice@example.com",
-		Enable: boolPtr(true),
+		Email:      "alice@example.com",
+		Enable:     boolPtr(true),
+		ExpiryTime: nowMs + 10_000,
 	})
 	if err != nil {
 		t.Fatalf("CreateMemberUser: %v", err)
 	}
+	pubUser, err := srv.CreateMemberUser(ctx, protocol.UpsertUserRequest{
+		Kind:   protocol.UserKindPublic,
+		Email:  "public-ro",
+		Enable: boolPtr(true),
+	})
+	if err != nil {
+		t.Fatalf("CreateMemberUser public: %v", err)
+	}
 
-	// Parent A (member alice) nests Child B (matches JP); also inject cycle B -> A to verify cycle safety.
-	nowMs := time.Now().UnixMilli()
+	// Parent A (member alice + public user) nests Child B (matches JP); also inject cycle B -> A to verify cycle safety.
 	changed, err := srv.SyncProfileBindings(ctx, []protocol.ProfileAuthBinding{
 		{
 			ProfileID:     "prof-parent",
 			Enabled:       true,
-			ExpiresAtMs:   nowMs + 10_000,
-			MemberIDs:     []string{alice.ID},
+			MemberIDs:     []string{alice.ID, pubUser.ID},
 			SubProfileIDs: []string{"prof-child"},
 		},
 		{
@@ -78,7 +86,7 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 		t.Fatalf("expected only wk-jp bumped, got %+v", changed)
 	}
 
-	// Verify Xray config contains alice's immutable TelemetryKey (not mutable Email).
+	// Verify Xray config contains alice's immutable TelemetryKey (not mutable Email) and excludes public user.
 	srv.mu.RLock()
 	matJP := srv.materializeInboundLocked(srv.state.Inbounds["ib-jp"], time.Now())
 	srv.mu.RUnlock()
@@ -89,10 +97,14 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 	if !strings.Contains(xrayJSON, alice.EffectiveTelemetryKey()) {
 		t.Fatalf("expected Xray config to use immutable TelemetryKey %q, got:\n%s", alice.EffectiveTelemetryKey(), xrayJSON)
 	}
+	if strings.Contains(xrayJSON, pubUser.EffectiveTelemetryKey()) {
+		t.Fatalf("expected public user %q to never be injected into Xray config", pubUser.EffectiveTelemetryKey())
+	}
 
 	// Rename alice's email -> Xray config client email field must remain stable (immutable TelemetryKey).
 	renamed, found, err := srv.UpdateMemberUser(ctx, alice.ID, protocol.UpsertUserRequest{
-		Email: "alice-new-name@example.com",
+		Email:      "alice-new-name@example.com",
+		ExpiryTime: alice.ExpiryTime,
 	})
 	if err != nil || !found || renamed.EffectiveTelemetryKey() != alice.EffectiveTelemetryKey() {
 		t.Fatalf("rename broke telemetryKey: found=%v err=%v before=%q after=%q", found, err, alice.EffectiveTelemetryKey(), renamed.EffectiveTelemetryKey())
@@ -110,8 +122,7 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 		{
 			ProfileID:     "prof-parent",
 			Enabled:       true,
-			ExpiresAtMs:   nowMs + 10_000,
-			MemberIDs:     []string{alice.ID},
+			MemberIDs:     []string{alice.ID, pubUser.ID},
 			SubProfileIDs: []string{"prof-child"},
 		},
 		{

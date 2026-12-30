@@ -129,7 +129,6 @@ async function seedInitialSettings(baseUrl) {
       Cookie: sessionCookie,
     },
     body: JSON.stringify({
-      myToken: 'e2e-default-token',
       profileToken: 'sub',
       fileName: 'MiHub-E2E',
       enablePublicPage: true,

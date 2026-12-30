@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
@@ -137,7 +138,6 @@ func writeSubscriptionResponse(
 
 type subRouteMatch struct {
 	matched    bool
-	isProfile  bool
 	identifier string
 	filename   string
 }
@@ -163,28 +163,14 @@ func matchSubscriptionRoute(reqPath string, settingsMain map[string]any) subRout
 		}
 	}
 	subPath := normalizeSubPathSegment(settingsMain["profileToken"], "sub")
-	myToken := trimmedStr(settingsMain, "myToken")
-
-	// Canonical global subscription: /{subPath}/{myToken} or /{subPath}/{myToken}/{name}.conf
-	if myToken != "" {
-		if len(segs) == 2 && segs[0] == subPath && segs[1] == myToken {
-			return subRouteMatch{matched: true, isProfile: false, identifier: myToken}
-		}
-		if len(segs) == 3 && segs[0] == subPath && segs[1] == myToken && strings.HasSuffix(strings.ToLower(segs[2]), ".conf") {
-			return subRouteMatch{matched: true, isProfile: false, identifier: myToken, filename: segs[2]}
-		}
-	}
-
-	// Profile subscription: /{subPath}/{identifier} or /{subPath}/{identifier}/{name}.conf
 	if segs[0] == subPath {
 		if len(segs) == 2 && segs[1] != "" {
-			return subRouteMatch{matched: true, isProfile: true, identifier: segs[1]}
+			return subRouteMatch{matched: true, identifier: segs[1]}
 		}
 		if len(segs) == 3 && segs[1] != "" && strings.HasSuffix(strings.ToLower(segs[2]), ".conf") {
-			return subRouteMatch{matched: true, isProfile: true, identifier: segs[1], filename: segs[2]}
+			return subRouteMatch{matched: true, identifier: segs[1], filename: segs[2]}
 		}
 	}
-
 	return subRouteMatch{}
 }
 
@@ -221,14 +207,15 @@ func writeSubscriptionBlocked(w http.ResponseWriter, r *http.Request, disguise m
 func (rt *Router) writeSubscriptionBlockedAndLog(
 	w http.ResponseWriter,
 	r *http.Request,
-	settingsMain, profile map[string]any,
-	share *repo.ProfileShare,
+	settingsMain, primaryPlan map[string]any,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
 	routeToken, subName, targetFormat, ua, reason string,
 ) {
 	disguise, _ := settingsMain["disguise"].(map[string]any)
 	writeSubscriptionBlocked(w, r, disguise, reason)
 	rt.recordBlockedSubscriptionAccessAsync(
-		r, settingsMain, profile, share,
+		r, settingsMain, primaryPlan, user, sub,
 		routeToken, subName, targetFormat, ua, reason,
 		resolveDisguiseHTTPStatus(r, disguise),
 	)
@@ -256,25 +243,31 @@ func (rt *Router) checkSubscriptionGlobalGuards(
 	allowBrowser bool,
 ) bool {
 	if parseBoolOrDefault(settingsMain, "blockCrawlerSubAccess", true) && subscription.IsCrawlerOrImAgent(ua) {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "crawler_blocked")
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, nil, match.identifier, "", "", ua, "crawler_blocked")
 		return false
 	}
 	isBrowserUA := subscription.IsBrowserAgent(ua)
 	if !allowBrowser && isBrowserUA {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "browser_blocked")
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, nil, match.identifier, "", "", ua, "browser_blocked")
 		return false
 	}
 	if parseBoolOrDefault(settingsMain, "subClientWhitelistOnly", false) {
 		if !subscription.IsKnownProxyClientAgent(ua) && !(allowBrowser && isBrowserUA) {
-			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "client_whitelist_blocked")
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, nil, match.identifier, "", "", ua, "client_whitelist_blocked")
 			return false
 		}
 	}
 	if parseBoolOrDefault(settingsMain, "blockCnCloudSubAccess", false) && rt.isBlockedDomesticCloudIP(r.Context(), clientIP) {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "cn_cloud_ip_blocked")
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, nil, match.identifier, "", "", ua, "cn_cloud_ip_blocked")
 		return false
 	}
 	return true
+}
+
+type resolvedSubTarget struct {
+	User *protocol.UserSpec
+	Sub  *repo.UserSubscription
+	Plan map[string]any
 }
 
 func (rt *Router) resolveSubscriptionTarget(
@@ -282,39 +275,49 @@ func (rt *Router) resolveSubscriptionTarget(
 	r *http.Request,
 	settingsMain map[string]any,
 	match subRouteMatch,
+	_ map[string]string,
 	ua string,
-) (map[string]any, *repo.ProfileShare, bool) {
-	if !match.isProfile {
-		return nil, nil, true
-	}
-	p, found, err := rt.data.GetProfileByLinkID(r.Context(), match.identifier)
+) (resolvedSubTarget, bool) {
+	ctx := r.Context()
+	sub, found, err := rt.data.GetUserSubscriptionByToken(ctx, match.identifier)
 	if err != nil {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "profile_lookup_error")
-		return nil, nil, false
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, nil, match.identifier, "", "", ua, "user_lookup_error")
+		return resolvedSubTarget{}, false
 	}
-	if found && p != nil {
-		if b, ok := p["enabled"].(bool); ok && !b {
-			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, p, nil, match.identifier, trimmedStr(p, "name"), "", ua, "profile_disabled")
-			return nil, nil, false
-		}
-		return p, nil, true
+	if !found || sub == nil {
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, nil, match.identifier, "", "", ua, "user_not_found")
+		return resolvedSubTarget{}, false
 	}
 
-	sh, shFound, shErr := rt.data.GetProfileShareByToken(r.Context(), match.identifier)
-	if shErr != nil || !shFound || sh == nil {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, match.identifier, "", "", ua, "profile_not_found")
-		return nil, nil, false
+	if rt.master == nil {
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, sub, match.identifier, sub.DisplayName, "", ua, "user_not_found")
+		return resolvedSubTarget{}, false
 	}
-	parentProf, pFound, pErr := rt.data.GetProfileByID(r.Context(), sh.ProfileID)
-	if pErr != nil || !pFound || parentProf == nil {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, sh, match.identifier, sh.DisplayName, "", ua, "share_parent_not_found")
-		return nil, nil, false
+	uSnap, uFound := rt.master.GetUserSnapshot(sub.UserID)
+	if !uFound {
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, nil, nil, sub, match.identifier, sub.DisplayName, "", ua, "user_not_found")
+		return resolvedSubTarget{}, false
 	}
-	if b, ok := parentProf["enabled"].(bool); ok && !b {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, parentProf, sh, match.identifier, sh.DisplayName, "", ua, "share_parent_disabled")
-		return nil, nil, false
+	user := uSnap
+
+	var boundPlan map[string]any
+	if pid := strings.TrimSpace(sub.PlanID); pid != "" {
+		var p map[string]any
+		if catalog, cErr := rt.data.GetSubscriptionCatalog(ctx); cErr == nil && catalog != nil {
+			p = catalog.ProfileByID[pid]
+		} else if loaded, pFound, _ := rt.data.GetProfileByID(ctx, pid); pFound {
+			p = loaded
+		}
+		if p != nil && recordEnabledDefaultTrue(p) {
+			boundPlan = p
+		}
 	}
-	return parentProf, sh, true
+
+	return resolvedSubTarget{
+		User: &user,
+		Sub:  sub,
+		Plan: boundPlan,
+	}, true
 }
 
 type shareGraceEvaluation struct {
@@ -323,70 +326,74 @@ type shareGraceEvaluation struct {
 	cachedResp *shareGraceCachedResp
 }
 
-func (rt *Router) evaluateShareAccessAndGrace(
+func (rt *Router) evaluateUserSubAccessAndGrace(
 	w http.ResponseWriter,
 	r *http.Request,
-	settingsMain, profile map[string]any,
-	share *repo.ProfileShare,
+	settingsMain, primaryPlan map[string]any,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
 	match subRouteMatch,
 	searchParams map[string]string,
 	ua, clientIP, targetFormat, subName, siteTitle string,
 	allowBrowser, isPortalCandidate, memberInactive bool,
 ) (shareGraceEvaluation, bool) {
-	if share == nil {
+	if sub == nil {
 		return shareGraceEvaluation{}, true
 	}
 	nowMs := time.Now().UnixMilli()
-	if share.ClientPolicy == "proxy_only" && !subscription.IsKnownProxyClientAgent(ua) {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_proxy_only")
+	if sub.ClientPolicy == "proxy_only" && !subscription.IsKnownProxyClientAgent(ua) {
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, primaryPlan, user, sub, match.identifier, subName, targetFormat, ua, "share_proxy_only")
 		return shareGraceEvaluation{}, false
 	}
-	if len(share.AllowedClients) > 0 && !isPortalCandidate && !matchesAllowedShareClient(ua, share.AllowedClients) {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_client_not_allowed")
+	if len(sub.AllowedClients) > 0 && !isPortalCandidate && !matchesAllowedShareClient(ua, sub.AllowedClients) {
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, primaryPlan, user, sub, match.identifier, subName, targetFormat, ua, "share_client_not_allowed")
 		return shareGraceEvaluation{}, false
 	}
-	if share.Passcode != "" {
+	if sub.Passcode != "" {
 		candidateKey := strings.TrimSpace(searchParams["key"])
+		if candidateKey == "" {
+			candidateKey = strings.TrimSpace(searchParams["passcode"])
+		}
 		if candidateKey == "" {
 			candidateKey = strings.TrimSpace(r.Header.Get("X-Share-Key"))
 		}
-		if rt.isSharePasscodeLocked(r.Context(), share.ID, clientIP) {
-			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_passcode_locked")
+		if rt.isSharePasscodeLocked(r.Context(), sub.UserID, clientIP) {
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, primaryPlan, user, sub, match.identifier, subName, targetFormat, ua, "share_passcode_locked")
 			return shareGraceEvaluation{}, false
 		}
-		if !checkSharePasscodeMatch(candidateKey, share.Passcode) {
+		if !checkSharePasscodeMatch(candidateKey, sub.Passcode) {
 			if candidateKey != "" {
-				rt.bumpSharePasscodeFail(r.Context(), share.ID, clientIP)
+				rt.bumpSharePasscodeFail(r.Context(), sub.UserID, clientIP)
 			}
 			if isPortalCandidate && allowBrowser {
 				if candidateKey != "" {
-					rt.recordBlockedSubscriptionAccessAsync(r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_denied:passcode_invalid", http.StatusOK)
+					rt.recordBlockedSubscriptionAccessAsync(r, settingsMain, primaryPlan, user, sub, match.identifier, subName, targetFormat, ua, "share_denied:passcode_invalid", http.StatusOK)
 				}
 				rt.writePortalPasscodeGateHTML(w, r, settingsMain, subName, siteTitle, candidateKey != "")
 				return shareGraceEvaluation{}, false
 			}
-			rt.writeShareDeniedResponse(w, r, settingsMain, profile, share, "passcode_invalid", targetFormat, subName, match.filename, match.identifier, ua)
+			rt.writeUserSubDeniedResponse(w, r, settingsMain, primaryPlan, user, sub, "passcode_invalid", targetFormat, subName, match.filename, match.identifier, ua)
 			return shareGraceEvaluation{}, false
 		}
 		if candidateKey != "" {
-			rt.clearSharePasscodeFail(r.Context(), share.ID, clientIP)
+			rt.clearSharePasscodeFail(r.Context(), sub.UserID, clientIP)
 		}
 	}
 
 	var eval shareGraceEvaluation
-	// Always validate member liveness BEFORE consulting share_grace cache so disabled/expired/exhausted members bypass stale cache immediately.
-	if share.GraceSeconds > 0 && rt.cache != nil {
-		eval.key = shareGraceCacheKey(share.ID, share.Token, clientIP, ua)
-		if memberInactive {
+	// Validate user liveness BEFORE consulting grace cache so disabled/expired/exhausted users bypass stale cache immediately.
+	if sub.GraceSeconds > 0 && rt.cache != nil {
+		eval.key = shareGraceCacheKey(sub.UserID, sub.Token, clientIP, ua, targetFormat, r.URL.RawQuery)
+		if memberInactive || (user != nil && !user.Enable) {
 			rt.cache.RuntimeDelete(eval.key)
 		} else if rawGC, foundGC := rt.cache.RuntimeGet(eval.key); foundGC {
 			if gc, ok := rawGC.(shareGraceCachedResp); ok &&
-				strings.EqualFold(gc.Token, share.Token) && gc.UsedCount == share.UsedCount &&
+				strings.EqualFold(gc.Token, sub.Token) && gc.UsedCount == sub.UsedCount &&
 				gc.Content != "" {
 				eval.hit = true
 				eval.cachedResp = &gc
 			} else if gcPtr, ok := rawGC.(*shareGraceCachedResp); ok && gcPtr != nil &&
-				strings.EqualFold(gcPtr.Token, share.Token) && gcPtr.UsedCount == share.UsedCount &&
+				strings.EqualFold(gcPtr.Token, sub.Token) && gcPtr.UsedCount == sub.UsedCount &&
 				gcPtr.Content != "" {
 				eval.hit = true
 				eval.cachedResp = gcPtr
@@ -395,19 +402,19 @@ func (rt *Router) evaluateShareAccessAndGrace(
 	}
 
 	denyReason := ""
-	if !share.Enabled {
+	if user != nil && !user.Enable {
 		denyReason = "disabled"
-	} else if share.ExpiresAt != nil && nowMs >= *share.ExpiresAt {
+	} else if sub.ExpiresAt != nil && nowMs >= *sub.ExpiresAt {
 		denyReason = "expired"
 	} else if !eval.hit {
-		if effMax := share.EffectiveMaxUses(); effMax > 0 && share.UsedCount >= effMax {
-			if share.BurnAfterRead {
+		if effMax := sub.EffectiveMaxUses(); effMax > 0 && sub.UsedCount >= effMax {
+			if sub.BurnAfterRead {
 				denyReason = "burned"
 			} else {
 				denyReason = "exhausted"
 			}
-		} else if share.MaxUniqueIPs > 0 && strings.TrimSpace(clientIP) != "" {
-			allowedIP, _, ipErr := rt.data.CheckShareIPWindowAllowed(r.Context(), share.ID, clientIP, share.MaxUniqueIPs, share.IPWindowHours, nowMs)
+		} else if sub.MaxUniqueIPs > 0 && strings.TrimSpace(clientIP) != "" {
+			allowedIP, _, ipErr := rt.data.CheckUserSubIPWindowAllowed(r.Context(), sub.UserID, clientIP, sub.MaxUniqueIPs, sub.IPWindowHours, nowMs)
 			if ipErr == nil && !allowedIP {
 				denyReason = "ip_limit"
 			}
@@ -415,14 +422,14 @@ func (rt *Router) evaluateShareAccessAndGrace(
 	}
 	if denyReason != "" {
 		if isPortalCandidate && allowBrowser {
-			if share.FailAction == "notice_node" {
-				rt.writePortalHTML(w, r, profile, settingsMain, searchParams, builtSubscriptionPipeline{IsExpired: true}, share, denyReason)
+			if sub.FailAction == "notice_node" {
+				rt.writePortalHTML(w, r, primaryPlan, settingsMain, searchParams, builtSubscriptionPipeline{IsExpired: true}, user, sub, denyReason)
 				return eval, false
 			}
-			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_denied:"+denyReason)
+			rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, primaryPlan, user, sub, match.identifier, subName, targetFormat, ua, "share_denied:"+denyReason)
 			return eval, false
 		}
-		rt.writeShareDeniedResponse(w, r, settingsMain, profile, share, denyReason, targetFormat, subName, match.filename, match.identifier, ua)
+		rt.writeUserSubDeniedResponse(w, r, settingsMain, primaryPlan, user, sub, denyReason, targetFormat, subName, match.filename, match.identifier, ua)
 		return eval, false
 	}
 	return eval, true
@@ -432,8 +439,10 @@ func (rt *Router) evaluateShareAccessAndGrace(
 func (rt *Router) handleSubscriptionPortalRequest(
 	w http.ResponseWriter,
 	r *http.Request,
-	settingsMain, effectiveSettings, profile map[string]any,
-	share *repo.ProfileShare,
+	settingsMain, effectiveSettings map[string]any,
+	primaryPlan map[string]any,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
 	match subRouteMatch,
 	searchParams map[string]string,
 	identity subscriptionRequestIdentity,
@@ -441,13 +450,13 @@ func (rt *Router) handleSubscriptionPortalRequest(
 	allowBrowser bool,
 ) bool {
 	if !allowBrowser {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "portal_browser_blocked")
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, primaryPlan, user, sub, match.identifier, subName, targetFormat, ua, "portal_browser_blocked")
 		return true
 	}
 
 	portalMode := strings.ToLower(trimmedStr(settingsMain, "subPortalMode"))
-	if profile != nil {
-		if pm := strings.ToLower(trimmedStr(profile, "portalMode")); pm != "" && pm != "inherit" {
+	if sub != nil {
+		if pm := strings.ToLower(strings.TrimSpace(sub.PortalMode)); pm != "" && pm != "inherit" {
 			portalMode = pm
 		}
 	}
@@ -456,7 +465,10 @@ func (rt *Router) handleSubscriptionPortalRequest(
 	}
 
 	if portalMode == "redirect" {
-		redir := trimmedStr(profile, "portalRedirectUrl")
+		redir := ""
+		if sub != nil {
+			redir = strings.TrimSpace(sub.PortalRedirectURL)
+		}
 		if redir == "" {
 			redir = trimmedStr(settingsMain, "subPortalRedirectUrl")
 		}
@@ -471,14 +483,14 @@ func (rt *Router) handleSubscriptionPortalRequest(
 
 	if portalMode == "portal" {
 		portalStart := time.Now()
-		pipeline := rt.collectAndBuildSubscriptionWithIdentity(r.Context(), profile, effectiveSettings, searchParams, false, identity)
-		rt.writePortalHTML(w, r, profile, settingsMain, searchParams, pipeline, share, "")
-		rt.recordPortalAccessAsync(r, settingsMain, profile, share, match.identifier, subName, ua, len(pipeline.Nodes), time.Since(portalStart).Milliseconds())
+		pipeline := rt.subSvc.collectAndBuildForPlan(r.Context(), primaryPlan, false, effectiveSettings, searchParams, false, identity)
+		rt.writePortalHTML(w, r, primaryPlan, settingsMain, searchParams, pipeline, user, sub, "")
+		rt.recordPortalAccessAsync(r, settingsMain, primaryPlan, user, sub, match.identifier, subName, ua, len(pipeline.Nodes), time.Since(portalStart).Milliseconds())
 		return true
 	}
 
-	if share != nil && len(share.AllowedClients) > 0 && !matchesAllowedShareClient(ua, share.AllowedClients) {
-		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "share_client_not_allowed")
+	if sub != nil && len(sub.AllowedClients) > 0 && !matchesAllowedShareClient(ua, sub.AllowedClients) {
+		rt.writeSubscriptionBlockedAndLog(w, r, settingsMain, primaryPlan, user, sub, match.identifier, subName, targetFormat, ua, "share_client_not_allowed")
 		return true
 	}
 	return false
@@ -487,20 +499,22 @@ func (rt *Router) handleSubscriptionPortalRequest(
 func (rt *Router) buildRenderedSubscriptionEntry(
 	buildCtx context.Context,
 	r *http.Request,
-	settingsMain, effectiveSettings, profile map[string]any,
-	share *repo.ProfileShare,
+	settingsMain, effectiveSettings map[string]any,
+	primaryPlan map[string]any,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
 	match subRouteMatch,
 	searchParams map[string]string,
 	identity subscriptionRequestIdentity,
-	plan subscription.TransformPlan,
+	tPlan subscription.TransformPlan,
 	multiSocks *subscription.MultiSocksConfig,
 	ua, targetFormat, subName string,
 	headerHours, intervalSec int,
 	explicitZero, forceRefresh bool,
 ) renderedSubEntry {
-	pipeline := rt.collectAndBuildSubscriptionWithIdentity(buildCtx, profile, effectiveSettings, searchParams, forceRefresh, identity)
-	userInfoHdr := applyShareExpiryToUserInfo(&pipeline, share, time.Now().UnixMilli())
-	rendered, tplHeaders := rt.renderPreparedSubscriptionOutput(r, profile, settingsMain, targetFormat, ua, searchParams, subName, plan, multiSocks, pipeline, intervalSec, buildFullRequestURL(r), userInfoHdr)
+	pipeline := rt.subSvc.collectAndBuildForPlan(buildCtx, primaryPlan, false, effectiveSettings, searchParams, forceRefresh, identity)
+	userInfoHdr := applyUserSubExpiryToUserInfo(&pipeline, user, sub, time.Now().UnixMilli())
+	rendered, tplHeaders := rt.renderPreparedSubscriptionOutput(r, primaryPlan, settingsMain, targetFormat, ua, searchParams, subName, tPlan, multiSocks, pipeline, intervalSec, buildFullRequestURL(r), userInfoHdr)
 
 	hdrs := make(map[string]string)
 	for hk, hv := range rendered.Headers {
@@ -557,45 +571,50 @@ func (rt *Router) buildRenderedSubscriptionEntry(
 	}
 }
 
-func (rt *Router) consumeShareAndPersistRenderState(
+func (rt *Router) consumeUserSubAndPersistRenderState(
 	w http.ResponseWriter,
 	r *http.Request,
-	settingsMain, profile map[string]any,
-	share *repo.ProfileShare,
+	settingsMain, primaryPlan map[string]any,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
 	match subRouteMatch,
 	ua, clientIP, targetFormat, subName string,
 	entry renderedSubEntry,
-	needsSyncShareConsume, cooldownEnabled bool,
+	needsSyncConsume, cooldownEnabled bool,
 	guardKey string,
 	cooldownDur time.Duration,
-	shareGraceKey string,
-) (*repo.ProfileShare, bool) {
+	graceKey string,
+) (*repo.UserSubscription, bool) {
 	var effUsed int64
-	if share != nil {
-		effUsed = share.UsedCount
+	if sub != nil {
+		effUsed = sub.UsedCount
 	}
 	totalUpstreamFail := entry.SourceCount > 0 && entry.FailedSources == entry.SourceCount && entry.RealNodeCount == 0
-	if share != nil && r.Method != http.MethodHead && !entry.IsExpired && !totalUpstreamFail {
-		in := repo.ConsumeShareInput{
-			ShareID:   share.ID,
+	if sub != nil && r.Method != http.MethodHead && !entry.IsExpired && !totalUpstreamFail {
+		in := repo.ConsumeUserSubInput{
+			UserID:    sub.UserID,
 			ClientIP:  clientIP,
 			UserAgent: ua,
 			NowMs:     time.Now().UnixMilli(),
 		}
-		if needsSyncShareConsume {
-			consumeRes, cErr := rt.data.ConsumeProfileShareUse(r.Context(), in)
+		if needsSyncConsume {
+			consumeRes, cErr := rt.data.ConsumeUserSubscriptionUse(r.Context(), in)
 			if cErr != nil || !consumeRes.Allowed {
 				reason := consumeRes.Reason
 				if reason == "" {
 					reason = "disabled"
 				}
-				rt.writeShareDeniedResponse(w, r, settingsMain, profile, share, reason, targetFormat, subName, match.filename, match.identifier, ua)
-				return share, false
+				rt.writeUserSubDeniedResponse(w, r, settingsMain, primaryPlan, user, sub, reason, targetFormat, subName, match.filename, match.identifier, ua)
+				return sub, false
 			}
-			share = consumeRes.Share
-			effUsed = share.UsedCount
+			sub = consumeRes.Subscription
+			effUsed = sub.UsedCount
+			if consumeRes.FirstUsedNow && sub.ExpireMode == "after_first_use" && sub.ExpiresAt != nil &&
+				rt.master != nil && user != nil && protocol.NormalizeUserKind(user.Kind) != protocol.UserKindPublic {
+				_, _ = rt.master.SyncTemporaryUserExpiry(r.Context(), user.ID, *sub.ExpiresAt)
+			}
 		} else {
-			rt.recordUnlimitedShareUseAsync(in)
+			rt.recordUnlimitedUserSubUseAsync(in)
 			effUsed++
 		}
 	}
@@ -603,32 +622,33 @@ func (rt *Router) consumeShareAndPersistRenderState(
 	if cooldownEnabled && guardKey != "" {
 		rt.cache.RuntimeSet(guardKey, true, cooldownDur)
 	}
-	if share != nil && r.Method != http.MethodHead && share.GraceSeconds > 0 && rt.cache != nil && shareGraceKey != "" && !entry.IsExpired {
-		rt.cache.RuntimeSet(shareGraceKey, shareGraceCachedResp{
-			Token:       share.Token,
+	if sub != nil && r.Method != http.MethodHead && sub.GraceSeconds > 0 && rt.cache != nil && graceKey != "" && !entry.IsExpired {
+		rt.cache.RuntimeSet(graceKey, shareGraceCachedResp{
+			Token:       sub.Token,
 			UsedCount:   effUsed,
 			Content:     entry.Content,
 			GzipContent: entry.GzipContent,
 			ContentType: entry.ContentType,
 			Headers:     entry.Headers,
-		}, time.Duration(share.GraceSeconds)*time.Second)
+		}, time.Duration(sub.GraceSeconds)*time.Second)
 	}
-	return share, true
+	return sub, true
 }
 
 func (rt *Router) emitSubscriptionSuccessResponse(
 	w http.ResponseWriter,
 	r *http.Request,
-	settingsMain, profile map[string]any,
-	share *repo.ProfileShare,
+	settingsMain, primaryPlan map[string]any,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
 	match subRouteMatch,
 	ua, targetFormat, subName string,
 	entry renderedSubEntry,
 	extraHdrs map[string]string,
-	shareGraceHit, enableAccessLog, shouldNotifyAccess bool,
+	graceHit, enableAccessLog, shouldNotifyAccess bool,
 	durationMs int64,
 ) {
-	allowConditional304 := share == nil || shareGraceHit || share.EffectiveMaxUses() == 0
+	allowConditional304 := sub == nil || graceHit || sub.EffectiveMaxUses() == 0
 	writeSubscriptionResponse(
 		w, r,
 		entry.Content,
@@ -639,14 +659,9 @@ func (rt *Router) emitSubscriptionSuccessResponse(
 		entry.ETag,
 		allowConditional304,
 	)
-	if profile != nil {
-		if id := trimmedStr(profile, "id"); id != "" {
-			rt.recordProfileDownloadAsync(id)
-		}
-	}
 	if enableAccessLog || shouldNotifyAccess {
 		rt.recordSubscriptionAccessWithMetricsAsync(
-			r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua,
+			r, settingsMain, primaryPlan, user, sub, match.identifier, subName, targetFormat, ua,
 			entry.NodeCount, entry.SourceCount, entry.FailedSources, entry.AggregatedUserInfo, entry.IsExpired,
 			durationMs, enableAccessLog, shouldNotifyAccess,
 		)
@@ -663,30 +678,34 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		return
 	}
 
-	profile, share, ok := rt.resolveSubscriptionTarget(w, r, settingsMain, match, ua)
+	resolved, ok := rt.resolveSubscriptionTarget(w, r, settingsMain, match, searchParams, ua)
 	if !ok {
 		return
 	}
+	user := resolved.User
+	sub := resolved.Sub
+	primaryPlan := resolved.Plan
 
 	isPortalCandidate := subscription.ShouldRouteToBrowserPortal(r.Header.Get("Accept"), ua, searchParams)
-	targetFormat := resolveQueryTargetFormat(ua, profile, searchParams)
-	if share != nil && share.LockedTarget != "" {
-		if lt := normalizeShareLockedTarget(share.LockedTarget, ua, searchParams); lt != "" {
+	targetFormat := resolveQueryTargetFormat(ua, primaryPlan, searchParams)
+	if sub != nil && sub.LockedTarget != "" {
+		if lt := normalizeShareLockedTarget(sub.LockedTarget, ua, searchParams); lt != "" {
 			targetFormat = lt
 		}
 	}
 
-	subName := resolveSubscriptionDisplayName(settingsMain, profile, share)
+	subName := resolveSubscriptionDisplayName(settingsMain, primaryPlan, user, sub)
 	siteTitle := trimmedStr(settingsMain, "subPortalTitle")
 	if siteTitle == "" {
 		siteTitle = subName
 	}
 
-	identity := resolveRequestIdentity(share)
+	identity := resolveRequestIdentity(user)
+	identity.UserSub = sub
 	memberInactive := rt.isRequestMemberInactive(identity)
 
-	shareGrace, ok := rt.evaluateShareAccessAndGrace(
-		w, r, settingsMain, profile, share, match, searchParams,
+	shareGrace, ok := rt.evaluateUserSubAccessAndGrace(
+		w, r, settingsMain, primaryPlan, user, sub, match, searchParams,
 		ua, clientIP, targetFormat, subName, siteTitle,
 		allowBrowser, isPortalCandidate, memberInactive,
 	)
@@ -695,28 +714,28 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	}
 
 	effectiveSettings := settingsMain
-	if share != nil && share.HideTrafficInfo {
+	if sub != nil && sub.HideTrafficInfo {
 		effectiveSettings = cloneMap(settingsMain)
 		effectiveSettings["enableTrafficNode"] = false
 	}
 
 	if isPortalCandidate && rt.handleSubscriptionPortalRequest(
-		w, r, settingsMain, effectiveSettings, profile, share, match, searchParams,
+		w, r, settingsMain, effectiveSettings, primaryPlan, user, sub, match, searchParams,
 		identity, ua, targetFormat, subName, allowBrowser,
 	) {
 		return
 	}
 
-	plan := subscription.ResolveEffectiveTransformPlan(profile, settingsMain, searchParams, ua)
-	multiSocks := resolveMultiSocksOptions(profile, settingsMain, searchParams)
+	tPlan := subscription.ResolveEffectiveTransformPlan(primaryPlan, settingsMain, searchParams, ua)
+	multiSocks := resolveMultiSocksOptions(primaryPlan, settingsMain, searchParams)
 	if multiSocks != nil && multiSocks.Enabled && multiSocks.ExplicitByQuery &&
 		(targetFormat == "base64" || targetFormat == "nodes" || targetFormat == "v2rayn") {
 		targetFormat = "clash"
 	}
 
-	headerHours, intervalSec, explicitZero := resolveEffectiveInterval(profile, settingsMain)
+	headerHours, intervalSec, explicitZero := resolveEffectiveInterval(primaryPlan, settingsMain)
 
-	if share != nil && !memberInactive && shareGrace.hit && shareGrace.cachedResp != nil && shareGrace.cachedResp.Content != "" {
+	if sub != nil && !memberInactive && shareGrace.hit && shareGrace.cachedResp != nil && shareGrace.cachedResp.Content != "" {
 		writeSubscriptionResponse(
 			w, r,
 			shareGrace.cachedResp.Content,
@@ -735,27 +754,25 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 
 	// Fetch cooldown guard (subFetchMinInterval / fetchMinInterval is in minutes) + always-on L1 render cache.
 	forceRefresh := searchParams["refresh"] == "1" || searchParams["refresh"] == "true" || searchParams["nocache"] == "1" || searchParams["debug"] == "1"
-	minIntervalMinutes := resolveFetchMinIntervalMinutes(profile, settingsMain)
-	limitMode := resolveFetchLimitMode(profile, settingsMain)
+	minIntervalMinutes := resolveFetchMinIntervalMinutes(sub, settingsMain)
+	limitMode := resolveFetchLimitMode(sub, settingsMain)
 	cooldownDur := time.Duration(minIntervalMinutes) * time.Minute
-	needsSyncShareConsume := share != nil && (share.EffectiveMaxUses() > 0 ||
-		share.MaxUniqueIPs > 0 ||
-		(share.ExpireMode == "after_first_use" && share.FirstUsedAt == nil))
+	needsSyncConsume := sub != nil && (sub.EffectiveMaxUses() > 0 ||
+		sub.MaxUniqueIPs > 0 ||
+		(sub.ExpireMode == "after_first_use" && sub.FirstUsedAt == nil))
 
 	idScope := ":anonymous"
-	if identity.MemberID != "" {
-		idScope = ":" + identity.MemberID
+	if identity.UserID != "" {
+		idScope = ":" + identity.UserID
 	}
-	cacheScopeID := "global" + idScope
-	if share != nil {
-		cacheScopeID = "share:" + share.ID + idScope
-	} else if profile != nil {
-		cacheScopeID = "profile:" + trimmedStr(profile, "id") + idScope
+	cacheScopeID := "user:" + sub.UserID + idScope
+	if primaryPlan != nil {
+		cacheScopeID += ":p:" + trimmedStr(primaryPlan, "id")
 	}
 
 	ipHashBytes := sha256.Sum256([]byte(clientIPSimple(r)))
 	guardKey := ""
-	cooldownEnabled := minIntervalMinutes > 0 && rt.cache != nil && !needsSyncShareConsume && !memberInactive
+	cooldownEnabled := minIntervalMinutes > 0 && rt.cache != nil && !needsSyncConsume && !memberInactive
 	if cooldownEnabled {
 		guardKey = fmt.Sprintf("%s%s:%s:%s", repo.RuntimePrefixSubGuard, cacheScopeID, hex.EncodeToString(ipHashBytes[:8]), targetFormat)
 	}
@@ -768,8 +785,8 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	uaVariant := buildSubCacheUAVariant(targetFormat, ua, searchParams, match.filename)
 	reqFP := sha256.Sum256([]byte(r.Host + "|" + r.URL.Path + "|" + r.URL.RawQuery))
 	var memberTag string
-	if identity.IsMemberShare && rt.master != nil {
-		if u, ok := rt.master.GetUserSnapshot(identity.MemberID); ok {
+	if identity.IsConcreteUser && rt.master != nil {
+		if u, ok := rt.master.GetUserSnapshot(identity.UserID); ok {
 			memberTag = fmt.Sprintf("%d_%d_%d_%d_%t_%t", u.Up, u.Down, u.TotalGB, u.ExpiryTime, u.Enable, u.QuotaDisabled)
 		} else {
 			memberTag = "missing"
@@ -787,16 +804,16 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 			topoRev = rt.master.TopologyRevision()
 		}
 		epochTag := fmt.Sprintf("%d_%d_%d_%d", settingsGen, catalogGen, runtimeEpoch, topoRev)
-		shareTag := "none"
-		if share != nil {
-			dnSum := sha256.Sum256([]byte(share.DisplayName))
+		subTag := "none"
+		if sub != nil {
+			dnSum := sha256.Sum256([]byte(sub.DisplayName))
 			var expVal int64
-			if share.ExpiresAt != nil {
-				expVal = *share.ExpiresAt
+			if sub.ExpiresAt != nil {
+				expVal = *sub.ExpiresAt
 			}
-			shareTag = fmt.Sprintf("%d_%t_%d_%s_%s", share.UpdatedAt, share.HideTrafficInfo, expVal, share.LockedTarget, hex.EncodeToString(dnSum[:4]))
+			subTag = fmt.Sprintf("%d_%t_%d_%s_%s", sub.UpdatedAt, sub.HideTrafficInfo, expVal, sub.LockedTarget, hex.EncodeToString(dnSum[:4]))
 		}
-		return fmt.Sprintf("%s%s:%s:%s:cn%d:%s:e%s:m%s:s%s", repo.RuntimePrefixSubResp, cacheScopeID, targetFormat, uaVariant, cnFlag, hex.EncodeToString(reqFP[:8]), epochTag, memberTag, shareTag)
+		return fmt.Sprintf("%s%s:%s:%s:cn%d:%s:e%s:m%s:s%s", repo.RuntimePrefixSubResp, cacheScopeID, targetFormat, uaVariant, cnFlag, hex.EncodeToString(reqFP[:8]), epochTag, memberTag, subTag)
 	}
 	renderCacheKey := buildRenderCacheKey()
 
@@ -821,7 +838,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 					"error":      "Too Many Requests",
 					"retryAfter": retryAfterSec,
 				})
-				rt.recordBlockedSubscriptionAccessAsync(r, settingsMain, profile, share, match.identifier, subName, targetFormat, ua, "rate_limited", http.StatusTooManyRequests)
+				rt.recordBlockedSubscriptionAccessAsync(r, settingsMain, primaryPlan, user, sub, match.identifier, subName, targetFormat, ua, "rate_limited", http.StatusTooManyRequests)
 				return
 			}
 			// Gentle cache mode: serve cached rendered output inside cooldown window without bumping counters/logs.
@@ -849,14 +866,9 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	}
 
 	enableAccessLog := toBoolFlag(settingsMain["enableAccessLog"]) && rt.analytics != nil && !shouldSkipInternalAccessUA(ua)
-	profileNotifyEnabled := true
-	if profile != nil {
-		if b, ok := profile["notifyOnAccess"].(bool); ok {
-			profileNotifyEnabled = b
-		}
-	}
-	shouldNotifyAccess := profileNotifyEnabled && r.Method != http.MethodHead && !shouldSkipInternalAccessUA(ua)
-	renderEligible := rt.cache != nil && !forceRefresh && !memberInactive && !isProfileExpired(profile)
+	userNotifyEnabled := sub == nil || sub.NotifyOnAccess
+	shouldNotifyAccess := userNotifyEnabled && r.Method != http.MethodHead && !shouldSkipInternalAccessUA(ua)
+	renderEligible := rt.cache != nil && !forceRefresh && !memberInactive
 	renderCacheTTL := defaultRenderCacheTTL
 	if cooldownDur > renderCacheTTL {
 		renderCacheTTL = cooldownDur
@@ -866,15 +878,15 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 	if renderEligible {
 		if rawEntry, ok := rt.cache.RuntimeGet(renderCacheKey); ok {
 			if entry, ok2 := rawEntry.(renderedSubEntry); ok2 && entry.Content != "" {
-				updatedShare, allowed := rt.consumeShareAndPersistRenderState(
-					w, r, settingsMain, profile, share, match,
+				updatedSub, allowed := rt.consumeUserSubAndPersistRenderState(
+					w, r, settingsMain, primaryPlan, user, sub, match,
 					ua, clientIP, targetFormat, subName, entry,
-					needsSyncShareConsume, cooldownEnabled, guardKey, cooldownDur, shareGrace.key,
+					needsSyncConsume, cooldownEnabled, guardKey, cooldownDur, shareGrace.key,
 				)
 				if !allowed {
 					return
 				}
-				share = updatedShare
+				sub = updatedSub
 				cacheStatus := "HIT"
 				if entry.ServedStale {
 					cacheStatus = "STALE"
@@ -884,7 +896,7 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 					extraHdrs["X-MiHub-Template-Cache"] = "HIT"
 				}
 				rt.emitSubscriptionSuccessResponse(
-					w, r, settingsMain, profile, share, match, ua, targetFormat, subName,
+					w, r, settingsMain, primaryPlan, user, sub, match, ua, targetFormat, subName,
 					entry, extraHdrs, shareGrace.hit, enableAccessLog, shouldNotifyAccess,
 					time.Since(start).Milliseconds(),
 				)
@@ -895,8 +907,8 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 
 	buildEntry := func(buildCtx context.Context) (renderedSubEntry, error) {
 		return rt.buildRenderedSubscriptionEntry(
-			buildCtx, r, settingsMain, effectiveSettings, profile, share, match, searchParams,
-			identity, plan, multiSocks, ua, targetFormat, subName, headerHours, intervalSec,
+			buildCtx, r, settingsMain, effectiveSettings, primaryPlan, user, sub, match, searchParams,
+			identity, tPlan, multiSocks, ua, targetFormat, subName, headerHours, intervalSec,
 			explicitZero, forceRefresh,
 		), nil
 	}
@@ -911,15 +923,15 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		return
 	}
 
-	updatedShare, allowed := rt.consumeShareAndPersistRenderState(
-		w, r, settingsMain, profile, share, match,
+	updatedSub, allowed := rt.consumeUserSubAndPersistRenderState(
+		w, r, settingsMain, primaryPlan, user, sub, match,
 		ua, clientIP, targetFormat, subName, entry,
-		needsSyncShareConsume, cooldownEnabled, guardKey, cooldownDur, shareGrace.key,
+		needsSyncConsume, cooldownEnabled, guardKey, cooldownDur, shareGrace.key,
 	)
 	if !allowed {
 		return
 	}
-	share = updatedShare
+	sub = updatedSub
 
 	totalUpstreamFail := entry.SourceCount > 0 && entry.FailedSources == entry.SourceCount && entry.RealNodeCount == 0
 	if renderEligible && !entry.IsExpired && !totalUpstreamFail {
@@ -933,21 +945,15 @@ func (rt *Router) serveSubscription(w http.ResponseWriter, r *http.Request, sett
 		cacheStatus = "HIT"
 	}
 	rt.emitSubscriptionSuccessResponse(
-		w, r, settingsMain, profile, share, match, ua, targetFormat, subName,
+		w, r, settingsMain, primaryPlan, user, sub, match, ua, targetFormat, subName,
 		entry, map[string]string{"X-Cache-Status": cacheStatus}, shareGrace.hit, enableAccessLog, shouldNotifyAccess,
 		time.Since(start).Milliseconds(),
 	)
 }
 
-func resolveFetchMinIntervalMinutes(profile, settingsMain map[string]any) int {
-	if profile != nil {
-		if raw, exists := profile["fetchMinInterval"]; exists && raw != nil {
-			if s, ok := raw.(string); !ok || strings.TrimSpace(s) != "" {
-				if n, ok := repo.ToInt64(raw); ok && n >= 0 {
-					return int(n)
-				}
-			}
-		}
+func resolveFetchMinIntervalMinutes(sub *repo.UserSubscription, settingsMain map[string]any) int {
+	if sub != nil && sub.FetchMinInterval != nil && *sub.FetchMinInterval >= 0 {
+		return int(*sub.FetchMinInterval)
 	}
 	if n, ok := repo.ToInt64(settingsMain["subFetchMinInterval"]); ok && n > 0 {
 		return int(n)
@@ -955,8 +961,11 @@ func resolveFetchMinIntervalMinutes(profile, settingsMain map[string]any) int {
 	return 0
 }
 
-func resolveFetchLimitMode(profile, settingsMain map[string]any) string {
-	mode := strings.ToLower(trimmedStr(profile, "fetchLimitMode"))
+func resolveFetchLimitMode(sub *repo.UserSubscription, settingsMain map[string]any) string {
+	mode := ""
+	if sub != nil {
+		mode = strings.ToLower(strings.TrimSpace(sub.FetchLimitMode))
+	}
 	if mode == "" {
 		mode = strings.ToLower(trimmedStr(settingsMain, "subFetchLimitMode"))
 	}
@@ -964,31 +973,6 @@ func resolveFetchLimitMode(profile, settingsMain map[string]any) string {
 		return "strict"
 	}
 	return "cache"
-}
-
-func parseProfileExpiresAt(profile map[string]any) (time.Time, bool) {
-	if profile == nil {
-		return time.Time{}, false
-	}
-	raw, exists := profile["expiresAt"]
-	if !exists || raw == nil {
-		return time.Time{}, false
-	}
-	if n, ok := repo.ToInt64(raw); ok && n > 0 {
-		if n < 1e12 {
-			n *= 1000
-		}
-		return time.UnixMilli(n), true
-	}
-	if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
-		s = strings.TrimSpace(s)
-		for _, layout := range []string{time.RFC3339Nano, time.RFC3339, "2006-01-02 15:04:05", "2006-01-02"} {
-			if t, err := time.Parse(layout, s); err == nil {
-				return t, true
-			}
-		}
-	}
-	return time.Time{}, false
 }
 
 func formatTrafficBytes(bytes int64) string {
@@ -1032,8 +1016,17 @@ func buildTrafficInfoNodes(info map[string]int64) []string {
 	return out
 }
 
-func formatSubNotifyExpire(profile map[string]any, aggUserInfo map[string]int64, expired bool) (status string, expireTime string) {
-	expTime, _ := parseProfileExpiresAt(profile)
+func formatSubNotifyExpire(user *protocol.UserSpec, sub *repo.UserSubscription, aggUserInfo map[string]int64, expired bool) (status string, expireTime string) {
+	var expTime time.Time
+	if user != nil && user.ExpiryTime > 0 {
+		expTime = time.UnixMilli(user.ExpiryTime)
+	}
+	if sub != nil && sub.ExpiresAt != nil && *sub.ExpiresAt > 0 {
+		subExp := time.UnixMilli(*sub.ExpiresAt)
+		if expTime.IsZero() || subExp.Before(expTime) {
+			expTime = subExp
+		}
+	}
 	if expTime.IsZero() && aggUserInfo != nil {
 		if sec := aggUserInfo["expire"]; sec > 0 {
 			expTime = time.Unix(sec, 0)

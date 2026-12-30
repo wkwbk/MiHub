@@ -75,8 +75,9 @@ func TestSubscriptionClientWhitelistAndCnCloudBlock(t *testing.T) {
 		t.Fatalf("create node failed: %d %+v", code, res)
 	}
 
+	nodeID := res["data"].(map[string]any)["id"].(string)
+
 	code, res = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
-		"myToken":                "guardtok",
 		"allowBrowserSubAccess":  true,
 		"blockCrawlerSubAccess":  true,
 		"subClientWhitelistOnly": true,
@@ -84,6 +85,23 @@ func TestSubscriptionClientWhitelistAndCnCloudBlock(t *testing.T) {
 	})
 	if code != http.StatusOK {
 		t.Fatalf("patch settings failed: %d %+v", code, res)
+	}
+	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name":        "GuardPlan",
+		"enabled":     true,
+		"manualNodes": []string{nodeID},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create profile failed: %d %+v", code, profRes)
+	}
+	profID := profRes["data"].(map[string]any)["id"].(string)
+	code, guardUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "guard@example.com",
+		"token":  "guardtok",
+		"planId": profID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create user failed: %d %+v", code, guardUserRes)
 	}
 
 	fetch := func(ua, ip, accept string) int {
@@ -221,7 +239,7 @@ func TestSubscriptionClientWhitelistAndCnCloudBlock(t *testing.T) {
 	if !findRejectLog("/sub/guardtok", "cn_cloud_ip_blocked", "clash-verge/v2.0.0") {
 		t.Fatalf("expected cn_cloud_ip_blocked log with ua, entries=%+v", logsRes.Entries)
 	}
-	if !findRejectLog("/sub/p_missing_token_123", "profile_not_found", "v2rayNG/2.4.5") {
-		t.Fatalf("expected profile_not_found log with ua, entries=%+v", logsRes.Entries)
+	if !findRejectLog("/sub/p_missing_token_123", "user_not_found", "v2rayNG/2.4.5") {
+		t.Fatalf("expected user_not_found log with ua, entries=%+v", logsRes.Entries)
 	}
 }

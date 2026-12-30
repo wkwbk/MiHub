@@ -167,9 +167,6 @@ export interface CoreProtocolCapability {
   id: string;
   label: string;
   category: 'proxy' | 'quic' | 'tunnel' | 'local' | string;
-  summary?: string;
-  guide?: string;
-  clientsSupported?: string[];
   protocolSection?: string;
   fields?: FieldSchema[];
   canTransport: boolean;
@@ -241,9 +238,6 @@ export interface FieldSchema {
 export interface TransportDescriptor {
   id: string;
   label: string;
-  summary?: string;
-  guide?: string;
-  clientsSupported?: string[];
   allowedSecurities?: string[];
   fields?: FieldSchema[];
 }
@@ -544,12 +538,15 @@ export type ProtocolName =
   | 'http'
   | 'dokodemo-door'
   | string;
-export type InboundModalTab = 'basic' | 'network' | 'advanced';
+export type InboundModalTab = 'basic' | 'network' | 'advanced' | 'preview';
+
+export type UserKind = 'standard' | 'temporary' | 'public';
 
 export interface UserSpec {
   id: string;
   email: string;
   note?: string;
+  kind?: UserKind;
   telemetryKey?: string;
   uuid?: string;
   password?: string;

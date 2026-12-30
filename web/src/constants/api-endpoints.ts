@@ -17,7 +17,6 @@ export const API_ENDPOINTS = {
   DATA: '/api/data',
   SETTINGS: '/api/settings',
   SETTINGS_RESET: '/api/settings/reset',
-  SETTINGS_ROTATE_TOKEN: '/api/settings/rotate-token',
   RULE_TEMPLATES: '/api/rule-templates',
   ANALYTICS: '/api/sub-access',
   ANALYTICS_SUMMARY: '/api/sub-access/summary',
@@ -198,32 +197,16 @@ export const AGENT_PATHS = {
   dnsProviderTest: (id: string) => `${API_ENDPOINTS.AGENT_DNS_PROVIDERS}/${encodeURIComponent(id)}/test`,
 } as const;
 
-export const PROFILE_SHARES_PATHS = {
-  list: (profileId: string) => `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares`,
-  item: (profileId: string, shareId: string) =>
-    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}`,
-  rotateToken: (profileId: string, shareId: string) =>
-    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/rotate-token`,
-  resetUsage: (profileId: string, shareId: string) =>
-    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/reset-usage`,
-  batch: (profileId: string) => `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/batch`,
-  ips: (profileId: string, shareId: string) =>
-    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/ips`,
-  kickIp: (profileId: string, shareId: string) =>
-    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/shares/${encodeURIComponent(shareId)}/ips/kick`,
-} as const;
-
-export const PROFILE_MEMBERS_PATHS = {
-  list: (profileId: string) => `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/members`,
-  item: (profileId: string, memberId: string) =>
-    `${API_ENDPOINTS.PROFILES}/${encodeURIComponent(profileId)}/members/${encodeURIComponent(memberId)}`,
-} as const;
-
 export const MEMBERS_PATHS = {
-  list: () => API_ENDPOINTS.MEMBERS,
+  list: (kind?: string) =>
+    kind && kind !== 'all' ? `${API_ENDPOINTS.MEMBERS}?kind=${encodeURIComponent(kind)}` : API_ENDPOINTS.MEMBERS,
   item: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}`,
+  rotateToken: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/rotate-token`,
+  resetUsage: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/reset-usage`,
   resetTraffic: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/reset-traffic`,
   kick: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/kick`,
   trafficHistory: (memberId: string, hours = 24) =>
     `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/traffic-history?hours=${encodeURIComponent(String(hours))}`,
+  subIps: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/sub-ips`,
+  kickSubIp: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/sub-ips/kick`,
 } as const;

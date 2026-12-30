@@ -64,10 +64,10 @@ func (s *subscriptionService) newOperatorContext(ctx context.Context, subName st
 }
 
 func (s *subscriptionService) isRequestMemberInactive(identity subscriptionRequestIdentity) bool {
-	if !identity.IsMemberShare || s == nil || s.deps.master == nil {
+	if !identity.IsConcreteUser || s == nil || s.deps.master == nil {
 		return false
 	}
-	u, ok := s.deps.master.GetUserSnapshot(identity.MemberID)
+	u, ok := s.deps.master.GetUserSnapshot(identity.UserID)
 	if !ok {
 		return true
 	}
@@ -86,15 +86,16 @@ func (s *subscriptionService) resolveSubscriptionWithCache(
 	return s.fetcher.ResolveWithCache(ctx, s.deps.cache, s.deps.data, sub, opts)
 }
 
-func (s *subscriptionService) collectAndBuild(
+func (s *subscriptionService) collectAndBuildForPlan(
 	ctx context.Context,
-	profile map[string]any,
+	plan map[string]any,
+	globalAllMode bool,
 	settingsMain map[string]any,
 	searchParams map[string]string,
 	forceRefresh bool,
 	identity subscriptionRequestIdentity,
 ) builtSubscriptionPipeline {
-	b := newSubscriptionPipelineBuilder(s, ctx, profile, settingsMain, searchParams, forceRefresh, identity)
+	b := newSubscriptionPipelineBuilder(s, ctx, plan, globalAllMode, settingsMain, searchParams, forceRefresh, identity)
 	if res, blocked := b.checkInactiveOrExpired(time.Now().UnixMilli()); blocked {
 		return res
 	}
@@ -102,10 +103,10 @@ func (s *subscriptionService) collectAndBuild(
 	b.fetchUpstreamSubs()
 
 	var combinedIRs []*core.NodeIR
-	if b.profile == nil {
+	if b.globalAllMode {
 		combinedIRs = b.assembleGlobalNodes()
-	} else {
-		combinedIRs = b.assembleProfileNodes()
+	} else if b.profile != nil && recordEnabledDefaultTrue(b.profile) {
+		combinedIRs = b.assemblePlanNodes(b.profile)
 	}
 	return b.finalizeNodes(combinedIRs)
 }

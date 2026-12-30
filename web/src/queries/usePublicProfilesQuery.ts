@@ -8,7 +8,6 @@ import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 interface PublicProfileSummary extends PublicProfileItem {
   description: string;
   tags: string[];
-  linkId: string;
   shortLink: string;
   subscriptionCount: number;
   manualNodeCount: number;

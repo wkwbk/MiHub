@@ -21,9 +21,6 @@ type ProtocolCapability struct {
 	ID                    string        `json:"id"`
 	Label                 string        `json:"label"`
 	Category              string        `json:"category"` // proxy | quic | tunnel | local
-	Summary               string        `json:"summary,omitempty"`
-	Guide                 string        `json:"guide,omitempty"`
-	ClientsSupported      []string      `json:"clientsSupported,omitempty"`
 	ProtocolSection       string        `json:"protocolSection,omitempty"`
 	Fields                []FieldSchema `json:"fields,omitempty"`
 	CanTransport          bool          `json:"canTransport"`
@@ -97,14 +94,11 @@ type FieldSchema struct {
 	VisibleWhen *FieldCondition `json:"visibleWhen,omitempty"`
 }
 
-// TransportDescriptor provides user-facing guidance, compatibility badges, constraints, and declarative fields
+// TransportDescriptor provides constraints and declarative fields
 // for a transport network (e.g. "xdrive"). Frontends render these automatically without bespoke Vue views.
 type TransportDescriptor struct {
 	ID                string        `json:"id"`
 	Label             string        `json:"label"`
-	Summary           string        `json:"summary,omitempty"`
-	Guide             string        `json:"guide,omitempty"`
-	ClientsSupported  []string      `json:"clientsSupported,omitempty"`
 	AllowedSecurities []string      `json:"allowedSecurities,omitempty"` // Optional tighter security restriction (e.g. xdrive forbids reality)
 	Fields            []FieldSchema `json:"fields,omitempty"`
 }

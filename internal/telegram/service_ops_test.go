@@ -210,7 +210,6 @@ func TestTelegramProfilesDualModeBadgesAndPureNodes(t *testing.T) {
 	if err := data.PutProfile(ctx, map[string]any{
 		"id":      "prof-1",
 		"name":    "Family DualMode",
-		"linkId":  "family-dm",
 		"enabled": true,
 		"selfHostedSource": map[string]any{
 			"enabled": true,
@@ -219,11 +218,20 @@ func TestTelegramProfilesDualModeBadgesAndPureNodes(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("PutProfile: %v", err)
 	}
-	if err := data.UpsertProfileMember(ctx, repo.ProfileMemberRecord{
-		ProfileID: "prof-1",
-		MemberID:  "usr-alice",
+	if _, err := database.Writer.ExecContext(ctx,
+		`INSERT INTO agent_users (id, kind, enabled, email, data, updated_at) VALUES (?, 'standard', 1, ?, ?, '2026-01-01T00:00:00Z')`,
+		"usr-alice", "Alice", `{"id":"usr-alice","email":"Alice","kind":"standard","enable":true,"uuid":"11111111-2222-3333-4444-555555555555","password":"pw-alice"}`,
+	); err != nil {
+		t.Fatalf("insert agent_user: %v", err)
+	}
+	if _, err := data.UpsertUserSubscription(ctx, repo.UserSubscription{
+		UserID:         "usr-alice",
+		PlanID:         "prof-1",
+		Token:          "tok-alice",
+		NotifyOnAccess: true,
+		PortalMode:     "inherit",
 	}); err != nil {
-		t.Fatalf("UpsertProfileMember: %v", err)
+		t.Fatalf("UpsertUserSubscription: %v", err)
 	}
 
 	var (

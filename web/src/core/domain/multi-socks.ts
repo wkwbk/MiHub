@@ -1,10 +1,8 @@
 /**
- * 订阅门户与多端口 SOCKS5 覆写参数规范化工具
+ * 多端口 SOCKS5 覆写参数规范化工具
  */
 
 export type MultiSocksListen = '127.0.0.1' | '0.0.0.0';
-type PortalMode = 'portal' | 'redirect' | 'raw';
-type ProfilePortalMode = 'inherit' | PortalMode;
 
 export interface MultiSocksBinding {
   port: number;
@@ -15,10 +13,6 @@ export interface MultiSocksBinding {
   countryCode: string;
   username?: string;
   password?: string;
-}
-
-function normalizeProfilePortalMode(raw: unknown): ProfilePortalMode {
-  return raw === 'portal' || raw === 'redirect' || raw === 'raw' ? raw : 'inherit';
 }
 
 function normalizeOptionalBooleanOverride(raw: unknown): boolean | null {
@@ -44,9 +38,6 @@ export function normalizeProfilePortalSocksOverrides(
   const stringify = Boolean(options.stringifyNumbers);
 
   return {
-    portalMode: normalizeProfilePortalMode(source.portalMode),
-    portalRedirectUrl: typeof source.portalRedirectUrl === 'string' ? source.portalRedirectUrl.trim() : '',
-    portalNotice: typeof source.portalNotice === 'string' ? source.portalNotice.trim() : '',
     multiSocksEnabled: normalizeOptionalBooleanOverride(source.multiSocksEnabled),
     multiSocksLite: normalizeOptionalBooleanOverride(source.multiSocksLite),
     multiSocksStartPort: stringify ? (startPort === null ? '' : String(startPort)) : startPort,

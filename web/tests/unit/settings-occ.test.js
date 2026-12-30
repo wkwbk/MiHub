@@ -235,12 +235,10 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
     );
   });
 
-  it('BasicSettings, WebdavBackupSettings, and TwoFactorSettingsCard propagate configVersion via inject without dirtying Settings', async () => {
+  it('WebdavBackupSettings and TwoFactorSettingsCard propagate configVersion via inject without dirtying Settings', async () => {
     const serverSettings = {
       ...structuredClone(DEFAULT_SETTINGS),
       configVersion: 3,
-      myToken: 'tok-v3',
-      tokenAutoRotate: { enabled: true, intervalDays: 2, lastRotatedAt: null },
       webdavBackup: { ...DEFAULT_SETTINGS.webdavBackup, enabled: true, endpoint: 'https://dav.example.com' },
     };
     getMock.mockImplementation(async (url) => {
@@ -249,19 +247,13 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
       return { success: true, data: [] };
     });
     postMock.mockImplementation(async (url) => {
-      if (url === '/api/settings/rotate-token') {
-        return {
-          success: true,
-          data: { myToken: 'tok-v4', rotatedAt: '2026-12-15T12:00:00Z', notifyQueued: false, configVersion: 4 },
-        };
-      }
       if (url === '/api/backup/webdav/run') {
         return {
           success: true,
           timestamp: '2026-12-15T12:05:00Z',
-          file: 'bak-v5.json',
+          file: 'bak-v4.json',
           message: 'OK',
-          configVersion: 5,
+          configVersion: 4,
         };
       }
       return { success: true };
@@ -273,11 +265,11 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
           success: true,
           secret: 'JBSWY3DPEHPK3PXP',
           otpauthUri: 'otpauth://totp/MiHub?secret=JBSWY3DPEHPK3PXP',
-          configVersion: 6,
+          configVersion: 5,
         };
       }
       if (url === '/api/auth/2fa/enable')
-        return { success: true, enabled: true, recoveryCodes: ['ABCD-1234'], configVersion: 7 };
+        return { success: true, enabled: true, recoveryCodes: ['ABCD-1234'], configVersion: 6 };
       return { success: true };
     });
 
@@ -309,24 +301,18 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
     await flushPromises();
     expect(wrapper.vm.hasChanges).toBe(false);
 
-    await wrapper.get('[data-testid="rotate-mytoken-now-btn"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.vm.settings.myToken).toBe('tok-v4');
-    expect(wrapper.vm.settings.configVersion).toBe(4);
-    expect(wrapper.vm.hasChanges).toBe(false);
-
     await wrapper
       .findAll('button')
       .find((b) => b.text().trim() === '立即备份')
       .trigger('click');
     await flushPromises();
-    expect(wrapper.vm.settings.webdavBackup.lastBackupFile).toBe('bak-v5.json');
-    expect(wrapper.vm.settings.configVersion).toBe(5);
+    expect(wrapper.vm.settings.webdavBackup.lastBackupFile).toBe('bak-v4.json');
+    expect(wrapper.vm.settings.configVersion).toBe(4);
     expect(wrapper.vm.hasChanges).toBe(false);
 
     await wrapper.get('[data-testid="two-factor-enable-switch"]').trigger('click');
     await flushPromises();
-    expect(wrapper.vm.settings.configVersion).toBe(6);
+    expect(wrapper.vm.settings.configVersion).toBe(5);
 
     await wrapper.find('input[placeholder="123456"]').setValue('123456');
     await wrapper
@@ -334,7 +320,7 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
       .find((b) => b.text().trim() === '确认并启用')
       .trigger('click');
     await flushPromises();
-    expect(wrapper.vm.settings.configVersion).toBe(7);
+    expect(wrapper.vm.settings.configVersion).toBe(6);
     expect(wrapper.vm.hasChanges).toBe(false);
   });
 });

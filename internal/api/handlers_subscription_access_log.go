@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -58,8 +59,9 @@ func extractAccessLogClientMeta(r *http.Request, ua string) accessLogClientMeta 
 func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 	r *http.Request,
 	settingsMain map[string]any,
-	profile map[string]any,
-	share *repo.ProfileShare,
+	primaryPlan map[string]any,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
 	routeToken string,
 	subName, targetFormat, ua string,
 	nodeCount, sourceCount, failedSources int,
@@ -79,7 +81,7 @@ func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 	}
 
 	meta := extractAccessLogClientMeta(r, ua)
-	profileID := trimmedStr(profile, "id")
+	profileID := trimmedStr(primaryPlan, "id")
 	if isExpired {
 		nodeCount = 0
 	}
@@ -93,28 +95,25 @@ func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 		accessStatus = "partial"
 	}
 
-	expireStatus, expireTime := formatSubNotifyExpire(profile, aggUserInfo, isExpired)
-	if share != nil && share.ExpiresAt != nil {
-		cst := time.FixedZone("UTC+8", 8*3600)
-		expT := time.UnixMilli(*share.ExpiresAt)
-		expireTime = expT.In(cst).Format("2006-01-02 15:04:05")
-		if !expT.After(time.Now()) {
-			expireStatus = "已到期"
-		} else if days := int(time.Until(expT).Hours() / 24); days <= 0 {
-			expireStatus = "即将到期 (<1天)"
-		} else {
-			expireStatus = fmt.Sprintf("正常 (剩余 %d 天)", days)
-		}
+	expireStatus, expireTime := formatSubNotifyExpire(user, sub, aggUserInfo, isExpired)
+	var userID, userName, shareUsageText string
+	isTempUser := user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindTemporary
+	if user != nil {
+		userID = user.ID
+		userName = user.Email
 	}
-	var shareID, shareRemark, shareUsageText string
-	if share != nil {
-		shareID = share.ID
-		shareRemark = share.Remark
-		effMax := share.EffectiveMaxUses()
+	if sub != nil {
+		if userID == "" {
+			userID = sub.UserID
+		}
+		if userName == "" {
+			userName = sub.DisplayName
+		}
+		effMax := sub.EffectiveMaxUses()
 		if effMax > 0 {
-			shareUsageText = fmt.Sprintf("%d/%d", share.UsedCount, effMax)
+			shareUsageText = fmt.Sprintf("%d/%d", sub.UsedCount, effMax)
 		} else {
-			shareUsageText = fmt.Sprintf("%d/不限", share.UsedCount)
+			shareUsageText = fmt.Sprintf("%d/不限", sub.UsedCount)
 		}
 	}
 	settingsCopy := cloneMap(settingsMain)
@@ -134,11 +133,11 @@ func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 		}
 		displayCity := geoip.FormatCityDisplay(geo)
 
-		logType := "token"
-		if shareID != "" {
+		logType := "user"
+		if user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindTemporary {
 			logType = "share"
-		} else if profile != nil {
-			logType = "profile"
+		} else if user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindPublic {
+			logType = "public"
 		}
 
 		if writeAccessLog && rt.analytics != nil {
@@ -152,7 +151,7 @@ func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 			}
 			rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
 				tsMs,
-				profileID, subName, shareID, shareRemark, logType, outcome, "",
+				userID, userName, profileID, subName, logType, outcome, "",
 				http.StatusOK,
 				meta.clientIP, meta.clientUA, meta.domain, targetFormat, meta.refererHost, meta.acceptLang,
 				geo, durationMs, nodeCount, sourceCount, succSources, failedSources,
@@ -167,7 +166,7 @@ func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 		htmlText, plainText := buildSubAccessNotifyBodies(
 			meta, geo, hasGeo, displayCity,
 			targetFormat, subName, nodeCount, expireStatus, expireTime,
-			shareID, shareRemark, shareUsageText,
+			isTempUser, userName, shareUsageText,
 		)
 		rt.bus.Publish(ctx, events.TopicPanelNotify, events.PanelNotificationEvent{
 			SettingsMain: settingsCopy,
@@ -186,7 +185,7 @@ func buildSubAccessNotifyBodies(
 	displayCity, targetFormat, subName string,
 	nodeCount int,
 	expireStatus, expireTime string,
-	shareID, shareRemark, shareUsageText string,
+	isTempUser bool, shareRemark, shareUsageText string,
 ) (string, string) {
 	cst := time.FixedZone("UTC+8", 8*3600)
 	nowStr := time.Now().In(cst).Format("2006-01-02 15:04:05")
@@ -238,7 +237,7 @@ func buildSubAccessNotifyBodies(
 		"\n域名: %s\n请求格式: %s\n客户端: %s\n订阅组: %s\n节点数: %d\n状态: %s\n到期时间: %s",
 		meta.domain, targetFormat, meta.clientUA, subName, nodeCount, expireStatus, expireTime,
 	))
-	if shareID != "" {
+	if isTempUser {
 		if shareRemark != "" {
 			htmlBuf.WriteString("\n<b>分享备注:</b> <code>" + html.EscapeString(shareRemark) + "</code>")
 			plainBuf.WriteString("\n分享备注: " + shareRemark)
@@ -276,8 +275,9 @@ func extractPrimaryLanguage(raw string) string {
 func (rt *Router) recordBlockedSubscriptionAccessAsync(
 	r *http.Request,
 	settingsMain map[string]any,
-	profile map[string]any,
-	share *repo.ProfileShare,
+	primaryPlan map[string]any,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
 	routeToken, subName, targetFormat, ua, reason string,
 	httpStatus int,
 ) {
@@ -293,32 +293,42 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 	}
 
 	meta := extractAccessLogClientMeta(r, ua)
-	profileID := trimmedStr(profile, "id")
+	profileID := trimmedStr(primaryPlan, "id")
 	profileName := strings.TrimSpace(subName)
-	if profileName == "" && profile != nil {
-		profileName = trimmedStr(profile, "name")
+	if profileName == "" && primaryPlan != nil {
+		profileName = trimmedStr(primaryPlan, "name")
 	}
 
-	var shareID, shareRemark string
-	if share != nil {
-		shareID = share.ID
-		shareRemark = share.Remark
+	var userID, userName string
+	if user != nil {
+		userID = user.ID
+		userName = user.Email
+	}
+	if sub != nil {
+		if userID == "" {
+			userID = sub.UserID
+		}
+		if userName == "" {
+			userName = sub.DisplayName
+		}
 	}
 
 	logType := "unknown"
 	switch {
-	case shareID != "":
+	case user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindTemporary:
 		logType = "share"
-	case profile != nil:
-		logType = "profile"
-	case routeToken != "" && reason != "profile_not_found":
+	case user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindPublic:
+		logType = "public"
+	case user != nil || sub != nil:
+		logType = "user"
+	case routeToken != "" && reason != "user_not_found":
 		logType = "token"
 	}
 
 	tsMs := time.Now().UnixMilli()
 
 	rt.bus.SubmitAsync(func(ctx context.Context) {
-		fpKey := fmt.Sprintf("blocked|%s|%s|%s|%s", meta.clientIP, profileID, shareID, reason)
+		fpKey := fmt.Sprintf("blocked|%s|%s|%s|%s", meta.clientIP, userID, profileID, reason)
 		if rt.limiters.blockedLog != nil && !allowBlockedAccessLog(rt.limiters.blockedLog, fpKey) {
 			return
 		}
@@ -334,7 +344,7 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 
 		rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
 			tsMs,
-			profileID, profileName, shareID, shareRemark, logType, "blocked", reason,
+			userID, userName, profileID, profileName, logType, "blocked", reason,
 			httpStatus,
 			meta.clientIP, meta.clientUA, meta.domain, targetFormat, meta.refererHost, meta.acceptLang,
 			geo, 0, 0, 0, 0, 0,
@@ -345,8 +355,9 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 func (rt *Router) recordPortalAccessAsync(
 	r *http.Request,
 	settingsMain map[string]any,
-	profile map[string]any,
-	share *repo.ProfileShare,
+	primaryPlan map[string]any,
+	user *protocol.UserSpec,
+	sub *repo.UserSubscription,
 	routeToken, subName, ua string,
 	nodeCount int,
 	durationMs int64,
@@ -358,15 +369,23 @@ func (rt *Router) recordPortalAccessAsync(
 		return
 	}
 	meta := extractAccessLogClientMeta(r, ua)
-	profileID := trimmedStr(profile, "id")
+	profileID := trimmedStr(primaryPlan, "id")
 	profileName := strings.TrimSpace(subName)
-	if profileName == "" && profile != nil {
-		profileName = trimmedStr(profile, "name")
+	if profileName == "" && primaryPlan != nil {
+		profileName = trimmedStr(primaryPlan, "name")
 	}
-	var shareID, shareRemark string
-	if share != nil {
-		shareID = share.ID
-		shareRemark = share.Remark
+	var userID, userName string
+	if user != nil {
+		userID = user.ID
+		userName = user.Email
+	}
+	if sub != nil {
+		if userID == "" {
+			userID = sub.UserID
+		}
+		if userName == "" {
+			userName = sub.DisplayName
+		}
 	}
 	tsMs := time.Now().UnixMilli()
 	_ = routeToken
@@ -382,7 +401,7 @@ func (rt *Router) recordPortalAccessAsync(
 
 		rt.submitAnalyticsEvent(buildAnalyticsEventFromContext(
 			tsMs,
-			profileID, profileName, shareID, shareRemark, "portal", "allowed", "",
+			userID, userName, profileID, profileName, "portal", "allowed", "",
 			http.StatusOK,
 			meta.clientIP, meta.clientUA, meta.domain, "portal", meta.refererHost, meta.acceptLang,
 			geo, durationMs, nodeCount, 0, 0, 0,

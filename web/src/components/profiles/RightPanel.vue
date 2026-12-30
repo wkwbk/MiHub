@@ -5,12 +5,11 @@ import type { AppSettingsConfig } from '@/queries/useAppDataQueries.js';
 import { ArrowRight, Check, Copy, Link2, Loader2, QrCode } from '@lucide/vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import { useDataStore } from '@/stores/useDataStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
-import { createShortLink } from '@/lib/api/resources.js';
+import { createUserShortLink, type GlobalMemberItem } from '@/lib/api/members.js';
+import { useMembersSnapshotQuery } from '@/queries/useMembersQueries.js';
 import { isReservedSubPath, normalizeSubPath } from '@/core/domain/reserved-paths.js';
-import { getProfileLinkId } from '@/core/domain/profile-link.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 
 const props = withDefaults(
@@ -29,8 +28,10 @@ const emit = defineEmits<{
 }>();
 
 const { showToast } = useToastStore();
-const dataStore = useDataStore();
 const { t } = useI18n();
+
+const membersQuery = useMembersSnapshotQuery();
+const memberItems = computed<GlobalMemberItem[]>(() => membersQuery.data.value?.items ?? []);
 
 const copied = ref(false);
 const shortCopied = ref(false);
@@ -42,7 +43,7 @@ let shortCopyTimeout: ReturnType<typeof setTimeout> | undefined;
 
 const formats = ['universal', 'nodes', 'Base64', 'Clash', 'Sing-Box', 'Surge', 'Loon'];
 const selectedFormat = ref('universal');
-const selectedId = ref('default');
+const selectedUserId = ref('');
 
 const formatLabel = (format: string) => {
   if (format === 'universal') return t('dashboard.linkCard.universalFormat');
@@ -60,10 +61,38 @@ const effectiveSubPath = computed(() => normalizeSubPath(rawSubPath.value, 'sub'
 const subPathReady = computed(
   () => isStableToken(effectiveSubPath.value) && !isReservedSubPath(effectiveSubPath.value),
 );
-const mainTokenReady = computed(() => isStableToken(props.config?.myToken));
+
+const selectableUsers = computed(() => memberItems.value.filter((item) => Boolean(item.subscription?.token)));
+
+watch(
+  selectableUsers,
+  (users) => {
+    if (users.length === 0) {
+      selectedUserId.value = '';
+      return;
+    }
+    if (!users.some((u) => u.member.id === selectedUserId.value)) {
+      selectedUserId.value = users[0].member.id;
+    }
+  },
+  { immediate: true },
+);
+
+const selectedUserItem = computed<GlobalMemberItem | null>(() => {
+  if (!selectedUserId.value) return selectableUsers.value[0] || null;
+  return (
+    selectableUsers.value.find((item) => item.member.id === selectedUserId.value) || selectableUsers.value[0] || null
+  );
+});
+
+const activeUserToken = computed(() => {
+  const userTok = selectedUserItem.value?.subscription?.token;
+  return isStableToken(userTok) ? userTok : '';
+});
+const activeTokenReady = computed(() => isStableToken(activeUserToken.value));
 
 type SetupTask = {
-  id: 'profile-token' | 'main-token' | 'profile';
+  id: 'profile-token' | 'missing-user' | 'profile';
   title: string;
   description: string;
   to: string;
@@ -79,12 +108,12 @@ const setupTasks = computed(() => {
       to: `${buildPanelPath('/settings')}?focus=profileToken`,
     });
   }
-  if (!mainTokenReady.value) {
+  if (!activeTokenReady.value) {
     tasks.push({
-      id: 'main-token',
-      title: t('dashboard.linkCard.mainTokenTitle'),
-      description: t('dashboard.linkCard.mainTokenDesc'),
-      to: `${buildPanelPath('/settings')}?focus=mytoken`,
+      id: 'missing-user',
+      title: t('dashboard.linkCard.missingUserTitle'),
+      description: t('dashboard.linkCard.missingUserDesc'),
+      to: `${buildPanelPath('/subscriptions')}?tab=users`,
     });
   }
   if (!hasProfiles.value) {
@@ -108,22 +137,14 @@ const requiredToken = computed(() => {
       name: t('dashboard.linkCard.tokenNameShare'),
     };
   }
-  return selectedId.value === 'default'
-    ? {
-        type: 'mytoken',
-        value: props.config?.myToken,
-        name: t('dashboard.linkCard.tokenNameMain'),
-      }
-    : {
-        type: 'profileToken',
-        value: effectiveSubPath.value,
-        name: t('dashboard.linkCard.tokenNameShare'),
-      };
+  return {
+    type: 'user',
+    value: activeUserToken.value,
+    name: t('dashboard.linkCard.tokenNameUser'),
+  };
 });
 
-const isLinkValid = computed(() =>
-  selectedId.value === 'default' ? subPathReady.value && mainTokenReady.value : subPathReady.value,
-);
+const isLinkValid = computed(() => subPathReady.value && activeTokenReady.value);
 
 const subLink = computed(() => {
   if (!isLinkValid.value) {
@@ -131,17 +152,15 @@ const subLink = computed(() => {
   }
 
   const origin = window.location.origin;
-  const identifier = selectedId.value === 'default' ? props.config?.myToken || '' : selectedId.value;
-  const baseUrl = `${origin}/${effectiveSubPath.value}/${identifier}`;
-
-  if (selectedFormat.value === 'universal') {
-    return baseUrl;
+  const params: string[] = [];
+  if (selectedFormat.value !== 'universal') {
+    const targetMapping: Record<string, string> = { 'Sing-Box': 'singbox', QuanX: 'quanx' };
+    const formatKey = targetMapping[selectedFormat.value] || selectedFormat.value.toLowerCase();
+    params.push(formatKey);
   }
 
-  const targetMapping: Record<string, string> = { 'Sing-Box': 'singbox', QuanX: 'quanx' };
-  const formatKey = targetMapping[selectedFormat.value] || selectedFormat.value.toLowerCase();
-  const separator = baseUrl.includes('?') ? '&' : '?';
-  return `${baseUrl}${separator}${formatKey}`;
+  const baseUrl = `${origin}/${effectiveSubPath.value}/${activeUserToken.value}`;
+  return params.length > 0 ? `${baseUrl}?${params.join('&')}` : baseUrl;
 });
 
 const copyToClipboard = async () => {
@@ -162,22 +181,15 @@ const copyToClipboard = async () => {
   }, 2000);
 };
 
-const selectableProfiles = computed(() => (props.profiles || []).filter((p) => Boolean(getProfileLinkId(p))));
-
-const selectedProfile = computed<ProfileConfig | null>(() => {
-  if (selectedId.value === 'default') return null;
-  return selectableProfiles.value.find((p) => getProfileLinkId(p) === selectedId.value) || null;
-});
-
 const shortLinkEnabled = computed(() =>
   Boolean(props.config?.shortLink?.enabled && String(props.config?.shortLink?.apiUrl || '').trim()),
 );
 
 watch(
-  [selectedId, selectedFormat, () => selectedProfile.value?.shortLink],
+  [selectedUserId, selectedFormat, () => selectedUserItem.value?.subscription?.shortLink],
   () => {
-    if (selectedProfile.value && selectedFormat.value === 'universal' && selectedProfile.value.shortLink) {
-      generatedShortLink.value = selectedProfile.value.shortLink;
+    if (selectedUserItem.value?.subscription?.shortLink && selectedFormat.value === 'universal') {
+      generatedShortLink.value = selectedUserItem.value.subscription.shortLink;
     } else {
       generatedShortLink.value = '';
     }
@@ -190,13 +202,13 @@ const handleGenerateShortLink = async () => {
   if (!isLinkValid.value || isGeneratingShortLink.value) return;
   isGeneratingShortLink.value = true;
   try {
-    const activeProfile = selectedProfile.value;
-    const shouldSaveToProfile = Boolean(activeProfile && selectedFormat.value === 'universal');
-    const result = await createShortLink({
+    const targetUser = selectedUserItem.value;
+    const shouldSaveToUser = Boolean(targetUser?.member.id && selectedFormat.value === 'universal');
+    const result = await createUserShortLink({
       url: subLink.value,
       slug: customSlug.value.trim(),
-      profileId: activeProfile ? activeProfile.id : '',
-      saveToProfile: shouldSaveToProfile,
+      userId: targetUser?.member.id || '',
+      saveToUser: shouldSaveToUser,
     });
 
     if (!result?.success || !result.shortUrl) {
@@ -207,12 +219,8 @@ const handleGenerateShortLink = async () => {
     generatedShortLink.value = result.shortUrl;
     customSlug.value = '';
 
-    if (result.savedToProfile && activeProfile) {
-      if (result.profile) {
-        dataStore.syncProfileFromServer(result.profile);
-      } else {
-        dataStore.updateProfile(activeProfile.id, { shortLink: result.shortUrl });
-      }
+    if (result.savedToUser) {
+      void membersQuery.refetch();
       showToast(t('dashboard.linkCard.shortLinkCreatedAndSaved'), 'success');
     } else {
       showToast(t('dashboard.linkCard.shortLinkCreated'), 'success');
@@ -287,14 +295,13 @@ onUnmounted(() => {
             <label class="block text-xs font-medium text-fg-muted uppercase tracking-wider mb-1.5">{{
               t('dashboard.linkCard.selectContent')
             }}</label>
-            <Select v-model="selectedId">
-              <SelectTrigger class="font-mono">
-                <SelectValue />
+            <Select v-model="selectedUserId" :disabled="selectableUsers.length === 0">
+              <SelectTrigger class="font-mono" data-testid="right-panel-user-select">
+                <SelectValue :placeholder="t('dashboard.linkCard.missingUserTitle')" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="default">{{ t('dashboard.linkCard.defaultSubscription') }}</SelectItem>
-                <SelectItem v-for="profile in selectableProfiles" :key="profile.id" :value="getProfileLinkId(profile)">
-                  {{ profile.name }}
+                <SelectItem v-for="u in selectableUsers" :key="u.member.id" :value="u.member.id">
+                  {{ u.member.email }}{{ u.plan?.planName ? ` · ${u.plan.planName}` : '' }}
                 </SelectItem>
               </SelectContent>
             </Select>

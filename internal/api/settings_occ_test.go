@@ -65,24 +65,14 @@ func TestSettingsOCCVersionConflictAndForceOverride(t *testing.T) {
 		t.Fatalf("expected configVersion=%v after forced save, got %#v", v2+1, forced["configVersion"])
 	}
 
-	// 5. Token rotation, 2FA setup/enable/disable all return bumped configVersion usable in subsequent settings save.
-	code, rotRes := doAdminJSON(t, base, http.MethodPost, "/api/settings/rotate-token", map[string]any{})
-	if code != http.StatusOK {
-		t.Fatalf("rotate-token failed: %d %+v", code, rotRes)
-	}
-	rotData, _ := rotRes["data"].(map[string]any)
-	vRot, _ := rotData["configVersion"].(float64)
-	if vRot != v3+1 {
-		t.Fatalf("expected configVersion=%v after rotate-token, got %#v", v3+1, rotData["configVersion"])
-	}
-
+	// 5. 2FA setup/enable/disable return bumped configVersion usable in subsequent settings save.
 	code, setup2FA := doAdminJSON(t, base, http.MethodPost, "/api/auth/2fa/setup", map[string]any{})
 	if code != http.StatusOK {
 		t.Fatalf("2fa/setup failed: %d %+v", code, setup2FA)
 	}
 	vSetup, _ := setup2FA["configVersion"].(float64)
-	if vSetup != vRot+1 {
-		t.Fatalf("expected configVersion=%v after 2fa/setup, got %#v", vRot+1, setup2FA["configVersion"])
+	if vSetup != v3+1 {
+		t.Fatalf("expected configVersion=%v after 2fa/setup, got %#v", v3+1, setup2FA["configVersion"])
 	}
 	secret, _ := setup2FA["secret"].(string)
 	totpCode, err := auth.GenerateTotpCodeAt(secret, time.Now().UnixMilli(), auth.DefaultTotpStepSec, auth.DefaultTotpDigits)

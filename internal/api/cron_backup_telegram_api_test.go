@@ -634,10 +634,10 @@ func TestBatch4CronEndpointsAuthAndExecution(t *testing.T) {
 		t.Fatalf("/cron/maintenance?force=1 failed: %d %s", resp.StatusCode, string(body))
 	}
 
-	// /cron/rotate-token?force=1.
+	// Removed /cron/rotate-token task must return 400.
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/cron/rotate-token?force=1", cronH, nil)
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"success":true`) {
-		t.Fatalf("/cron/rotate-token?force=1 failed: %d %s", resp.StatusCode, string(body))
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400 for removed /cron/rotate-token, got %d %s", resp.StatusCode, string(body))
 	}
 }
 
@@ -717,6 +717,16 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 		t.Fatalf("save settings failed: %d %s", resp.StatusCode, string(body))
 	}
 
+	// Create a user with subscription token "subnotifytok".
+	uResp, uBody := doReqWithHeaders(t, http.MethodPost, base+"/api/members", adminH, map[string]any{
+		"email":       "notify-user@example.com",
+		"displayName": "MySharedSub",
+		"token":       "subnotifytok",
+	})
+	if uResp.StatusCode != http.StatusCreated {
+		t.Fatalf("create user failed: %d %s", uResp.StatusCode, string(uBody))
+	}
+
 	// Simulate a proxy client pulling the shared subscription behind a local proxy with public IP.
 	req, _ := http.NewRequest(http.MethodGet, base+"/sub/subnotifytok?target=clash", nil)
 	req.Header.Set("User-Agent", "ClashMeta/1.18.0")
@@ -785,15 +795,12 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 		t.Fatalf("unexpected analytics event timing/node metrics: entry=%+v", entry)
 	}
 
-	// Per-profile notifyOnAccess=false should mute pull notifications even when global subscriptionAccess is enabled.
+	// Per-user notifyOnAccess=false should mute pull notifications even when global subscriptionAccess is enabled.
 	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/profiles", adminH, map[string]any{
-		"name":           "MutedProfile",
-		"linkId":         "muted-prof",
-		"enabled":        true,
-		"isPublic":       false,
-		"notifyOnAccess": false,
-		"subscriptions":  []any{},
-		"manualNodes":    []any{},
+		"name":          "MutedProfile",
+		"enabled":       true,
+		"subscriptions": []any{},
+		"manualNodes":   []any{},
 	})
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
 		t.Fatalf("create muted profile failed: %d %s", resp.StatusCode, string(body))
@@ -804,45 +811,70 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 	if err := json.Unmarshal(body, &createdProf); err != nil || createdProf.Data == nil {
 		t.Fatalf("unmarshal created profile failed: %s", string(body))
 	}
-	if v, ok := createdProf.Data["notifyOnAccess"].(bool); !ok || v {
-		t.Fatalf("expected created profile notifyOnAccess=false, got %#v", createdProf.Data["notifyOnAccess"])
-	}
 	mutedID, _ := createdProf.Data["id"].(string)
+
+	uMutedResp, uMutedBody := doReqWithHeaders(t, http.MethodPost, base+"/api/members", adminH, map[string]any{
+		"email":          "MutedPublic",
+		"kind":           "public",
+		"token":          "muted-prof",
+		"notifyOnAccess": false,
+		"planId":         mutedID,
+	})
+	if uMutedResp.StatusCode != http.StatusCreated {
+		t.Fatalf("create muted public user failed: %d %s", uMutedResp.StatusCode, string(uMutedBody))
+	}
+	var createdMutedUser struct {
+		Data struct {
+			Member struct {
+				ID string `json:"id"`
+			} `json:"member"`
+			Subscription struct {
+				NotifyOnAccess bool `json:"notifyOnAccess"`
+			} `json:"subscription"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(uMutedBody, &createdMutedUser); err != nil || createdMutedUser.Data.Member.ID == "" {
+		t.Fatalf("unmarshal created muted user failed: %s", string(uMutedBody))
+	}
+	if createdMutedUser.Data.Subscription.NotifyOnAccess {
+		t.Fatalf("expected created user notifyOnAccess=false, got true")
+	}
+	mutedUserID := createdMutedUser.Data.Member.ID
 
 	reqMuted, _ := http.NewRequest(http.MethodGet, base+"/sub/muted-prof?target=clash", nil)
 	reqMuted.Header.Set("User-Agent", "ClashMeta/1.18.0")
 	mutedResp, err := http.DefaultClient.Do(reqMuted)
 	if err != nil {
-		t.Fatalf("fetch muted profile failed: %v", err)
+		t.Fatalf("fetch muted user failed: %v", err)
 	}
 	mutedResp.Body.Close()
 	if mutedResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 on muted profile fetch, got %d", mutedResp.StatusCode)
+		t.Fatalf("expected 200 on muted user fetch, got %d", mutedResp.StatusCode)
 	}
 	time.Sleep(150 * time.Millisecond)
 	mu.Lock()
 	if len(tgTexts) != 0 || len(whEvents) != 0 {
 		mu.Unlock()
-		t.Fatalf("expected no notification when profile notifyOnAccess=false, got tg=%d wh=%d", len(tgTexts), len(whEvents))
+		t.Fatalf("expected no notification when user notifyOnAccess=false, got tg=%d wh=%d", len(tgTexts), len(whEvents))
 	}
 	mu.Unlock()
 
-	// Re-enabling notifyOnAccess=true on the profile should resume notifications.
-	resp, body = doReqWithHeaders(t, http.MethodPatch, base+"/api/profiles/"+mutedID, adminH, map[string]any{
+	// Re-enabling notifyOnAccess=true on the user should resume notifications.
+	resp, body = doReqWithHeaders(t, http.MethodPatch, base+"/api/members/"+mutedUserID, adminH, map[string]any{
 		"notifyOnAccess": true,
 	})
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("patch profile notifyOnAccess=true failed: %d %s", resp.StatusCode, string(body))
+		t.Fatalf("patch user notifyOnAccess=true failed: %d %s", resp.StatusCode, string(body))
 	}
 	reqUnmuted, _ := http.NewRequest(http.MethodGet, base+"/sub/muted-prof?target=clash", nil)
 	reqUnmuted.Header.Set("User-Agent", "ClashMeta/1.18.0")
 	unmutedResp, err := http.DefaultClient.Do(reqUnmuted)
 	if err != nil {
-		t.Fatalf("fetch unmuted profile failed: %v", err)
+		t.Fatalf("fetch unmuted user failed: %v", err)
 	}
 	unmutedResp.Body.Close()
 	if unmutedResp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200 on unmuted profile fetch, got %d", unmutedResp.StatusCode)
+		t.Fatalf("expected 200 on unmuted user fetch, got %d", unmutedResp.StatusCode)
 	}
 	deadline = time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {

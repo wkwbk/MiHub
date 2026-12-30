@@ -587,15 +587,11 @@ func toExtManualNodeDTO(item map[string]any) map[string]any {
 	}
 }
 
-func (rt *Router) toExtProfileDTO(ctx context.Context, item map[string]any, memberCounts map[string]int) map[string]any {
+func (rt *Router) toExtProfileDTO(ctx context.Context, item map[string]any, userCounts map[string]int) map[string]any {
 	si, _ := repo.ToFloat64(item["sortIndex"])
 	enabled := true
 	if b, ok := item["enabled"].(bool); ok {
 		enabled = b
-	}
-	notifyOnAccess := true
-	if b, ok := item["notifyOnAccess"].(bool); ok {
-		notifyOnAccess = b
 	}
 	target := strVal(item, "target")
 	if target == "" {
@@ -608,12 +604,12 @@ func (rt *Router) toExtProfileDTO(ctx context.Context, item map[string]any, memb
 		mnIDs = []string{}
 	}
 	pid := strVal(item, "id")
-	memberCount := 0
-	if memberCounts != nil {
-		memberCount = memberCounts[pid]
+	userCount := 0
+	if userCounts != nil {
+		userCount = userCounts[pid]
 	} else if pid != "" && rt != nil && rt.data != nil {
-		if counts, err := rt.data.CountProfileMembersByProfile(ctx); err == nil {
-			memberCount = counts[pid]
+		if counts, err := rt.data.CountUsersByPlan(ctx); err == nil {
+			userCount = counts[pid]
 		}
 	}
 	var shMap map[string]any
@@ -632,13 +628,10 @@ func (rt *Router) toExtProfileDTO(ctx context.Context, item map[string]any, memb
 		"description":         desc,
 		"tags":                repo.NormalizeTagArray(item["tags"]),
 		"enabled":             enabled,
-		"isPublic":            toBoolFlag(item["isPublic"]),
-		"notifyOnAccess":      notifyOnAccess,
-		"linkId":              strVal(item, "linkId"),
 		"subscriptionIds":     subIDs,
 		"manualNodeIds":       mnIDs,
 		"selfHostedSource":    shMap,
-		"memberCount":         memberCount,
+		"userCount":           userCount,
 		"selfHostedNodeCount": selfHostedNodeCount,
 		"target":              target,
 		"sortIndex":           si,
@@ -1109,11 +1102,11 @@ func (rt *Router) extListProfiles(w http.ResponseWriter, r *http.Request) {
 	tagQ := strings.TrimSpace(q.Get("tag"))
 	kwQ := strings.TrimSpace(q.Get("keyword"))
 
-	memberCounts, _ := rt.data.CountProfileMembersByProfile(r.Context())
+	userCounts, _ := rt.data.CountUsersByPlan(r.Context())
 	filtered := make([]map[string]any, 0, len(profiles))
 	for _, p := range profiles {
-		if matchesQueryFilters(p, enabledQ, tagQ, kwQ, []string{"name", "description", "linkId"}) {
-			filtered = append(filtered, rt.toExtProfileDTO(r.Context(), p, memberCounts))
+		if matchesQueryFilters(p, enabledQ, tagQ, kwQ, []string{"name", "description"}) {
+			filtered = append(filtered, rt.toExtProfileDTO(r.Context(), p, userCounts))
 		}
 	}
 	paged, meta := paginateSlice(filtered, page, pageSize)

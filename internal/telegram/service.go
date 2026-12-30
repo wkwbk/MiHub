@@ -42,7 +42,6 @@ var telegramBotCommands = []telegramBotCommand{
 	{Command: "dup", Description: "检测或清理重复节点"},
 	{Command: "refresh", Description: "刷新订阅缓存"},
 	{Command: "backup", Description: "触发云端备份"},
-	{Command: "rotate", Description: "轮换订阅 Token"},
 	{Command: "workers", Description: "查看代理主机状态"},
 	{Command: "certs", Description: "查看 TLS 证书有效期"},
 	{Command: "restart", Description: "重启主机代理内核"},
@@ -114,19 +113,18 @@ type SubscriptionSyncOps interface {
 
 // Deps supplies repository, scheduler, backup, and callback dependencies to the Telegram service.
 type Deps struct {
-	Settings                *repo.SettingsRepo
-	Data                    *repo.DataRepo
-	Cache                   *repo.CacheRepo
-	Backup                  BackupOps
-	Cron                    SubscriptionSyncOps
-	Agent                   AgentOps
-	Notifier                *NotificationDispatcher
-	PublicURL               string
-	Logger                  *log.Logger
-	LogManager              *logging.Manager
-	OutboundPolicy          netutil.OutboundPolicy
-	TestBaseURL             string
-	RotateSubscriptionToken func(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int)
+	Settings       *repo.SettingsRepo
+	Data           *repo.DataRepo
+	Cache          *repo.CacheRepo
+	Backup         BackupOps
+	Cron           SubscriptionSyncOps
+	Agent          AgentOps
+	Notifier       *NotificationDispatcher
+	PublicURL      string
+	Logger         *log.Logger
+	LogManager     *logging.Manager
+	OutboundPolicy netutil.OutboundPolicy
+	TestBaseURL    string
 }
 
 const (
@@ -138,18 +136,16 @@ const (
 
 // Service orchestrates interactive Telegram Bot commands and delegates outbound delivery to NotificationDispatcher.
 type Service struct {
-	settings                *repo.SettingsRepo
-	notifier                *NotificationDispatcher
-	data                    *repo.DataRepo
-	cache                   *repo.CacheRepo
-	backup                  BackupOps
-	cron                    SubscriptionSyncOps
-	agent                   AgentOps
-	publicURL               string
-	logger                  *log.Logger
-	logMgr                  *logging.Manager
-	rotateSubscriptionToken func(ctx context.Context, baseOrigin string, force bool, source string) (map[string]any, int)
-
+	settings        *repo.SettingsRepo
+	notifier        *NotificationDispatcher
+	data            *repo.DataRepo
+	cache           *repo.CacheRepo
+	backup          BackupOps
+	cron            SubscriptionSyncOps
+	agent           AgentOps
+	publicURL       string
+	logger          *log.Logger
+	logMgr          *logging.Manager
 	webhookSem      chan struct{}
 	webhookWG       sync.WaitGroup
 	webhookMu       sync.Mutex
@@ -165,19 +161,18 @@ func NewService(deps Deps) *Service {
 		notifier = NewNotificationDispatcher(deps.Settings, deps.OutboundPolicy, deps.TestBaseURL)
 	}
 	return &Service{
-		settings:                deps.Settings,
-		notifier:                notifier,
-		data:                    deps.Data,
-		cache:                   deps.Cache,
-		backup:                  deps.Backup,
-		cron:                    deps.Cron,
-		agent:                   deps.Agent,
-		publicURL:               deps.PublicURL,
-		logger:                  deps.Logger,
-		logMgr:                  deps.LogManager,
-		rotateSubscriptionToken: deps.RotateSubscriptionToken,
-		webhookSem:              make(chan struct{}, defaultTelegramWebhookWorkers),
-		seenUpdates:             make(map[int64]time.Time),
+		settings:    deps.Settings,
+		notifier:    notifier,
+		data:        deps.Data,
+		cache:       deps.Cache,
+		backup:      deps.Backup,
+		cron:        deps.Cron,
+		agent:       deps.Agent,
+		publicURL:   deps.PublicURL,
+		logger:      deps.Logger,
+		logMgr:      deps.LogManager,
+		webhookSem:  make(chan struct{}, defaultTelegramWebhookWorkers),
+		seenUpdates: make(map[int64]time.Time),
 	}
 }
 
@@ -284,7 +279,7 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 		args := fields[1:]
 
 		switch cmd {
-		case "/export", "/refresh", "/backup", "/rotate", "/workers", "/certs", "/restart":
+		case "/export", "/refresh", "/backup", "/workers", "/certs", "/restart":
 			if allowed, rateReason := s.checkTelegramRateLimit(ctx, userID, tgCfg); !allowed {
 				cmdCtx.reply("⏳ " + html.EscapeString(rateReason))
 				return
@@ -358,8 +353,6 @@ func (s *Service) dispatchTelegramText(r *http.Request, chatID, userID, text, bo
 			cmdCtx.handleRefresh()
 		case "/backup":
 			cmdCtx.handleBackup(args)
-		case "/rotate":
-			cmdCtx.handleRotate()
 		case "/workers":
 			cmdCtx.handleWorkers()
 		case "/certs":

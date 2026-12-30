@@ -26,16 +26,10 @@ import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import { collectTags, getItemTags, matchesTagFilter, normalizeTagList } from '@/utils/tags.js';
 import { filterManualNodes } from '@/composables/manual-nodes/filters.js';
 import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
-import {
-  ensureProfileLinkId,
-  generateProfileLinkId,
-  normalizeProfileIdentifier,
-  validateProfileLinkId,
-} from '@/core/domain/profile-link.js';
 import { getProfileSubscriptionId } from '@/core/domain/profile-subscription-ref.js';
 import { normalizeProfilePortalSocksOverrides } from '@/core/domain/multi-socks.js';
 import { normalizeCustomVisualRules } from '@/core/domain/visual-rules-catalog.js';
-import { isRemoteSubscriptionItem, isValidHttpUrlString } from '@/core/utils/url-validators.js';
+import { isRemoteSubscriptionItem } from '@/core/utils/url-validators.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 
 export type ProfileModalTab = 'basic' | 'resources' | 'transform' | 'extensions';
@@ -283,12 +277,7 @@ export function useProfileModalForm(
     return list.filter((p) => {
       const pNameLower = p.name ? p.name.toLowerCase() : '';
       const pDescLower = p.description ? p.description.toLowerCase() : '';
-      const pLinkLower = p.linkId ? p.linkId.toLowerCase() : '';
-      if (
-        pNameLower.includes(lowerCaseSearchTerm) ||
-        pDescLower.includes(lowerCaseSearchTerm) ||
-        pLinkLower.includes(lowerCaseSearchTerm)
-      ) {
+      if (pNameLower.includes(lowerCaseSearchTerm) || pDescLower.includes(lowerCaseSearchTerm)) {
         return true;
       }
       const tags = getItemTags(p);
@@ -337,22 +326,6 @@ export function useProfileModalForm(
     return parts.join(' · ');
   });
 
-  const hasLinkIdError = computed(() => {
-    const currentLinkId = normalizeProfileIdentifier(localProfile.value?.linkId);
-    if (!currentLinkId) return false;
-    const check = validateProfileLinkId(currentLinkId, {
-      currentProfileId: localProfile.value?.id || '',
-      profiles: storeProfiles.value,
-    });
-    return !check.valid;
-  });
-
-  const portalRedirectUrlError = computed(() => {
-    const val = String(localProfile.value?.portalRedirectUrl || '').trim();
-    if (!val) return '';
-    return isValidHttpUrlString(val) ? '' : t('profileModal.invalidHttpUrl');
-  });
-
   const multiSocksStartPortError = computed(() => {
     const raw = localProfile.value?.multiSocksStartPort;
     if (raw === '' || raw === null || raw === undefined || String(raw).trim() === '') return '';
@@ -367,9 +340,7 @@ export function useProfileModalForm(
     return Number.isInteger(num) && num >= 1 && num <= 65535 ? '' : t('profileModal.invalidMaxPortsRange');
   });
 
-  const extensionsErrorMessage = computed(
-    () => portalRedirectUrlError.value || multiSocksStartPortError.value || multiSocksMaxPortsError.value || '',
-  );
+  const extensionsErrorMessage = computed(() => multiSocksStartPortError.value || multiSocksMaxPortsError.value || '');
 
   const hasExtensionsError = computed(() => Boolean(extensionsErrorMessage.value));
 
@@ -392,9 +363,6 @@ export function useProfileModalForm(
       typeof p.enableUdp === 'boolean' ||
       typeof p.skipCertVerify === 'boolean' ||
       typeof p.enableRelay === 'boolean' ||
-      String(p.expiresAt || '').trim() ||
-      String(p.fetchMinInterval ?? '').trim() ||
-      p.fetchLimitMode ||
       hasPrefixOverride ||
       (Array.isArray(p.operators) && p.operators.length > 0),
     );
@@ -404,9 +372,6 @@ export function useProfileModalForm(
     const p = localProfile.value;
     if (!p) return false;
     return Boolean(
-      (p.portalMode && p.portalMode !== 'inherit') ||
-      String(p.portalRedirectUrl || '').trim() ||
-      String(p.portalNotice || '').trim() ||
       typeof p.multiSocksEnabled === 'boolean' ||
       typeof p.multiSocksLite === 'boolean' ||
       Boolean(p.multiSocksListen) ||
@@ -438,14 +403,6 @@ export function useProfileModalForm(
       if (newProfile) {
         const profileCopy = JSON.parse(JSON.stringify(newProfile));
         profileCopy.tags = getItemTags(profileCopy);
-        if (profileCopy.expiresAt) {
-          try {
-            profileCopy.expiresAt = new Date(profileCopy.expiresAt).toISOString().split('T')[0];
-          } catch (e) {
-            console.error('Error parsing expiresAt date:', e);
-            profileCopy.expiresAt = '';
-          }
-        }
         if (!profileCopy.prefixSettings || typeof profileCopy.prefixSettings !== 'object') {
           profileCopy.prefixSettings = {};
         }
@@ -491,19 +448,9 @@ export function useProfileModalForm(
         } else {
           profileCopy.selfHostedSource = createDefaultSelfHostedSource();
         }
-        profileCopy.notifyOnAccess = profileCopy.notifyOnAccess !== false;
-        profileCopy.shortLink = typeof profileCopy.shortLink === 'string' ? profileCopy.shortLink : '';
-        profileCopy.fetchMinInterval =
-          profileCopy.fetchMinInterval === undefined || profileCopy.fetchMinInterval === null
-            ? ''
-            : String(profileCopy.fetchMinInterval);
-        profileCopy.fetchLimitMode =
-          profileCopy.fetchLimitMode === 'strict' || profileCopy.fetchLimitMode === 'cache'
-            ? profileCopy.fetchLimitMode
-            : '';
         Object.assign(profileCopy, normalizeProfilePortalSocksOverrides(profileCopy, { stringifyNumbers: true }));
 
-        localProfile.value = ensureProfileLinkId(profileCopy) as EditableProfile;
+        localProfile.value = profileCopy as EditableProfile;
       } else {
         localProfile.value = {
           name: '',
@@ -513,14 +460,6 @@ export function useProfileModalForm(
           manualNodes: [],
           selfHostedSource: createDefaultSelfHostedSource(),
           tags: [],
-          linkId: generateProfileLinkId(),
-          shortLink: '',
-          expiresAt: '',
-          fetchMinInterval: '',
-          fetchLimitMode: '',
-          portalMode: 'inherit',
-          portalRedirectUrl: '',
-          portalNotice: '',
           multiSocksEnabled: null,
           multiSocksLite: null,
           multiSocksStartPort: '',
@@ -528,8 +467,6 @@ export function useProfileModalForm(
           multiSocksUsername: '',
           multiSocksPassword: '',
           multiSocksMaxPorts: '',
-          isPublic: true,
-          notifyOnAccess: true,
           description: '',
           transformMode: null,
           smartPreset: null,
@@ -554,30 +491,6 @@ export function useProfileModalForm(
   function buildPreparedProfile(): EditableProfile {
     const profileToSave = JSON.parse(JSON.stringify(localProfile.value));
     profileToSave.tags = normalizeTagList(profileToSave.tags);
-    if (profileToSave.expiresAt) {
-      try {
-        const date = new Date(profileToSave.expiresAt);
-        date.setHours(23, 59, 59, 999);
-        profileToSave.expiresAt = date.toISOString();
-      } catch (e) {
-        console.error('Error processing expiresAt date:', e);
-        profileToSave.expiresAt = '';
-      }
-    }
-    const rawFetchInterval = profileToSave.fetchMinInterval;
-    if (rawFetchInterval === '' || rawFetchInterval === null || rawFetchInterval === undefined) {
-      delete profileToSave.fetchMinInterval;
-    } else {
-      const parsed = Number.parseInt(String(rawFetchInterval), 10);
-      if (Number.isNaN(parsed)) {
-        delete profileToSave.fetchMinInterval;
-      } else {
-        profileToSave.fetchMinInterval = Math.min(1440, Math.max(0, parsed));
-      }
-    }
-    if (profileToSave.fetchLimitMode !== 'strict' && profileToSave.fetchLimitMode !== 'cache') {
-      delete profileToSave.fetchLimitMode;
-    }
     Object.assign(profileToSave, normalizeProfilePortalSocksOverrides(profileToSave));
 
     const isValidMode = profileToSave.transformMode === 'smart' || profileToSave.transformMode === 'template';
@@ -675,7 +588,7 @@ export function useProfileModalForm(
   }
 
   function validateBeforeSubmit(): boolean {
-    if (!String(localProfile.value?.name || '').trim() || hasLinkIdError.value) {
+    if (!String(localProfile.value?.name || '').trim()) {
       activeModalTab.value = 'basic';
       return true;
     }
@@ -791,7 +704,6 @@ export function useProfileModalForm(
     filteredManualNodes,
     totalSelectedResourcesCount,
     resourceSummaryLabel,
-    hasLinkIdError,
     hasExtensionsError,
     hasTransformOverrides,
     hasExtensionsOverrides,

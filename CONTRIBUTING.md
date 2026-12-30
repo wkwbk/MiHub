@@ -39,5 +39,3 @@ pnpm --dir web typecheck
 pnpm --dir web lint
 pnpm --dir web test
 ```
-
-更多后端/前端测试架构与模块扩展指南，请参考 [docs/architecture/testing-and-contributing.md](docs/architecture/testing-and-contributing.md)。

@@ -10,11 +10,13 @@ const props = withDefaults(
     modelValue?: unknown[] | null;
     suggestions?: unknown[];
     placeholder?: string;
+    size?: 'default' | 'sm';
   }>(),
   {
     modelValue: () => [],
     suggestions: () => [],
     placeholder: () => t('tags.placeholder'),
+    size: 'default',
   },
 );
 
@@ -224,13 +226,19 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
       <PopoverAnchor as-child>
         <div
           ref="containerRef"
-          :class="isOpen ? 'border-line-strong' : 'border-line hover:border-line-strong'"
-          class="flex min-h-9 w-full flex-wrap items-center gap-1.5 rounded-md border bg-inset pl-8 pr-8 py-1.5 text-sm transition-colors duration-200 cursor-text"
+          :class="[
+            isOpen ? 'border-line-strong' : 'border-line hover:border-line-strong',
+            size === 'sm' ? 'min-h-8 pl-7.5 pr-7.5 py-1' : 'min-h-9 pl-8 pr-8 py-1.5',
+          ]"
+          class="flex w-full flex-wrap items-center gap-1.5 rounded-md border bg-inset text-sm transition-colors duration-200 cursor-text"
           @click="focusInput"
         >
-          <div class="pointer-events-none absolute left-2.5 top-2.5 text-fg-subtle">
+          <div
+            :class="size === 'sm' ? 'left-2.5 top-2' : 'left-2.5 top-2.5'"
+            class="pointer-events-none absolute text-fg-subtle"
+          >
             <slot name="icon">
-              <Tag class="h-4 w-4" />
+              <Tag :class="size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'" />
             </slot>
           </div>
 
@@ -272,7 +280,8 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
           <button
             :aria-expanded="isDropdownVisible"
             :aria-label="placeholder"
-            class="absolute right-2 top-2 rounded-sm p-0.5 text-fg-subtle hover:text-fg transition-colors cursor-pointer"
+            :class="size === 'sm' ? 'right-2 top-1.5' : 'right-2 top-2'"
+            class="absolute rounded-sm p-0.5 text-fg-subtle hover:text-fg transition-colors cursor-pointer"
             data-testid="tag-input-toggle"
             tabindex="-1"
             type="button"

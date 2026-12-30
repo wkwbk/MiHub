@@ -500,17 +500,12 @@ export interface ProfileConfig {
   id: string;
   name: string;
   description?: string;
-  linkId?: string;
-  shortLink?: string;
   enabled: boolean;
-  isPublic: boolean;
-  notifyOnAccess?: boolean;
-  downloadCount: number;
   subscriptions: ProfileSubscriptionRef[];
   manualNodes: string[];
   subProfiles: string[];
   selfHostedSource?: ProfileSelfHostedSource;
-  memberCount?: number;
+  userCount?: number;
   selfHostedNodeCount?: number;
   tags?: string[];
   transformMode?: TransformMode;
@@ -523,10 +518,6 @@ export interface ProfileConfig {
   target?: string;
   prefixSettings?: ProfilePrefixSettings;
   operators?: OperatorRule[];
-  expiresAt?: string | null;
-  portalMode?: 'inherit' | 'portal' | 'redirect' | 'raw';
-  portalRedirectUrl?: string;
-  portalNotice?: string;
   multiSocksEnabled?: boolean | null;
   multiSocksLite?: boolean | null;
   multiSocksStartPort?: number | null;
@@ -536,82 +527,16 @@ export interface ProfileConfig {
   multiSocksMaxPorts?: number | null;
   sortIndex?: number;
   configVersion?: number;
-  shareCount?: number;
   createdAt?: string | null;
   updatedAt?: string | null;
 
   [key: string]: unknown;
 }
 
-export type ProfileShareExpireMode = 'never' | 'duration' | 'after_first_use' | 'fixed';
-export type ProfileShareClientPolicy = 'inherit' | 'proxy_only';
-export type ProfileShareFailAction = 'disguise' | 'notice_node';
-export type ProfileShareStatus = 'active' | 'pending' | 'disabled' | 'expired' | 'burned' | 'exhausted';
-
-export type ProfileShareKind = 'temporary' | 'member';
-
-export interface ProfileShareItem {
-  id: string;
-  profileId: string;
-  shareKind?: ProfileShareKind;
-  memberId?: string;
-  token: string;
-  remark: string;
-  displayName: string;
-  enabled: boolean;
-  burnAfterRead: boolean;
-  maxUses: number;
-  usedCount: number;
-  graceSeconds: number;
-  expireMode: ProfileShareExpireMode;
-  expireDurationSec: number;
-  expiresAt: number | null;
-  firstUsedAt: number | null;
-  passcode: string;
-  lockedTarget: string;
-  hideTrafficInfo: boolean;
-  clientPolicy: ProfileShareClientPolicy;
-  allowedClients: string[];
-  maxUniqueIps: number;
-  ipWindowHours: number;
-  failAction: ProfileShareFailAction;
-  lastUsedAt: number | null;
-  lastUsedIp: string;
-  lastUsedUa: string;
-  createdAt: number;
-  updatedAt: number;
-  activeIpCount: number;
-  status: ProfileShareStatus;
-}
-
-export interface ProfileShareIPItem {
-  shareId: string;
-  ipKey: string;
-  firstSeenAt: number;
-  lastSeenAt: number;
-  hitCount: number;
-}
-
-export interface ProfileSharePayload {
-  token?: string;
-  remark?: string;
-  displayName?: string;
-  enabled?: boolean;
-  burnAfterRead?: boolean;
-  maxUses?: number;
-  graceSeconds?: number;
-  expireMode?: ProfileShareExpireMode;
-  expireDurationSec?: number;
-  expiresAt?: number | string | null;
-  passcode?: string;
-  lockedTarget?: string;
-  hideTrafficInfo?: boolean;
-  clientPolicy?: ProfileShareClientPolicy;
-  allowedClients?: string[];
-  maxUniqueIps?: number;
-  ipWindowHours?: number;
-  failAction?: ProfileShareFailAction;
-}
+export type UserSubExpireMode = 'never' | 'duration' | 'after_first_use' | 'fixed';
+export type UserSubClientPolicy = 'inherit' | 'proxy_only';
+export type UserSubFailAction = 'disguise' | 'notice_node';
+export type UserSubStatus = 'active' | 'pending' | 'disabled' | 'expired' | 'burned' | 'exhausted';
 
 export type StoreProfileConfig = ProfileConfig;
 
@@ -620,17 +545,10 @@ export interface PublicProfileItem {
   name: string;
   description?: string;
   tags?: string[];
-  linkId?: string;
   shortLink?: string;
   updatedAt?: string | null;
   subscriptionCount?: number;
   manualNodeCount?: number;
-}
-
-export interface TokenAutoRotateConfig {
-  enabled: boolean;
-  intervalDays: number;
-  lastRotatedAt?: string | null;
 }
 
 interface DisguiseConfig {
@@ -848,10 +766,8 @@ export interface RuleTemplate {
 export interface SettingsConfig {
   configVersion?: number;
   fileName?: string;
-  myToken?: string;
   profileToken?: string;
   publicUrl?: string;
-  tokenAutoRotate?: TokenAutoRotateConfig;
   defaultLocale?: string;
   cronSecret?: string;
   hasCronSecret?: boolean;

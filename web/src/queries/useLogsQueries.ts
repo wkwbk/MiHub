@@ -166,7 +166,9 @@ export function useWorkerLogDetailQuery(workerIdSource: MaybeRefOrGetter<string>
     {
       queryKey,
       queryFn: () => fetchWorkerLogDetailData(toValue(workerIdSource), { refresh: false }),
-      enabled: computed(() => Boolean(toValue(workerIdSource)) && (options.enabled === undefined || Boolean(toValue(options.enabled)))),
+      enabled: computed(
+        () => Boolean(toValue(workerIdSource)) && (options.enabled === undefined || Boolean(toValue(options.enabled))),
+      ),
       placeholderData: keepPreviousData,
       staleTime: options.staleTime ?? TIMING.CACHE_TTL_MS,
     },

@@ -124,7 +124,7 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 					"id":        "shr-init-m1",
 					"profileId": "prof-legacy",
 					"token":     "initmemtok1",
-					"shareKind": repo.ShareKindMember,
+					"shareKind": "member",
 					"memberId":  "usr-legacy",
 					"enabled":   true,
 				},
@@ -198,13 +198,9 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	if parseErr != nil || !present || !sh.Enabled {
 		t.Fatalf("expected enabled selfHostedSource after legacy restore, got %+v err=%v", sh, parseErr)
 	}
-	pms, err := data1.ListProfileMembersByProfileID(ctx, "prof-legacy")
-	if err != nil || len(pms) != 1 || pms[0].MemberID != "usr-legacy" {
-		t.Fatalf("expected usr-legacy bound in profile_members, got %+v err=%v", pms, err)
-	}
-	shares1, err := data1.ListProfileSharesByProfileID(ctx, "prof-legacy", time.Now().UnixMilli())
-	if err != nil || len(shares1) != 1 || shares1[0].ShareKind != repo.ShareKindMember || shares1[0].MemberID != "usr-legacy" {
-		t.Fatalf("expected member share auto-created for usr-legacy, got %+v err=%v", shares1, err)
+	sub1, subOk, err := data1.GetUserSubscriptionByUserID(ctx, "usr-legacy")
+	if err != nil || !subOk || sub1 == nil || sub1.Token != "initmemtok1" || sub1.PlanID != "prof-legacy" {
+		t.Fatalf("expected user_subscription migrated for usr-legacy with token=initmemtok1 & planId=prof-legacy, got %+v ok=%v err=%v", sub1, subOk, err)
 	}
 	if _, hasOwner := master1.GetUserSnapshot("usr_owner"); hasOwner {
 		t.Fatalf("expected unused residual usr_owner cleaned up during legacy backup normalization")
@@ -217,40 +213,22 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 		t.Fatalf("expected runtime sub_resp cache cleared after restore")
 	}
 
-	// Reconnect wk-1 over WebSocket and verify anonymous /sub/legacy-vip renders only manual node,
-	// while the migrated member share renders both usr-legacy self-hosted node and manual node.
+	// Reconnect wk-1 over WebSocket and verify the migrated user subscription renders both usr-legacy self-hosted node and manual node.
 	connectRecordingWorker(t, srv1.URL, "wk-1", "Tokyo-1", "JP", "198.51.100.10")
-	respAnon, err := http.Get(srv1.URL + "/sub/legacy-vip?target=nodes")
+	resp, err := http.Get(srv1.URL + "/sub/" + sub1.Token + "?target=nodes")
 	if err != nil {
-		t.Fatalf("GET /sub/legacy-vip: %v", err)
-	}
-	anonBytes, _ := io.ReadAll(respAnon.Body)
-	_ = respAnon.Body.Close()
-	if respAnon.StatusCode != http.StatusOK || !strings.Contains(string(anonBytes), "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb") || strings.Contains(string(anonBytes), "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa") {
-		t.Fatalf("expected anonymous bare link to contain only manual node, got status=%d body=%q", respAnon.StatusCode, string(anonBytes))
-	}
-
-	resp, err := http.Get(srv1.URL + "/sub/" + shares1[0].Token + "?target=nodes")
-	if err != nil {
-		t.Fatalf("GET /sub/%s: %v", shares1[0].Token, err)
+		t.Fatalf("GET /sub/%s: %v", sub1.Token, err)
 	}
 	bodyBytes, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	bodyStr := string(bodyBytes)
 	if resp.StatusCode != http.StatusOK || !strings.Contains(bodyStr, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa") || !strings.Contains(bodyStr, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb") {
-		t.Fatalf("expected migrated member share to contain usr-legacy UUID + manual node UUID, got status=%d body=%q", resp.StatusCode, bodyStr)
+		t.Fatalf("expected migrated user subscription to contain usr-legacy UUID + manual node UUID, got status=%d body=%q", resp.StatusCode, bodyStr)
 	}
 
-	// 2. New v3 backup export -> restore full round-trip into a brand-new Router instance.
-	if _, err := data1.CreateProfileShare(ctx, repo.ProfileShare{
-		ID:        "sh-legacy-m1",
-		ProfileID: "prof-legacy",
-		Token:     "membertok99",
-		ShareKind: repo.ShareKindMember,
-		MemberID:  "usr-legacy",
-		Enabled:   true,
-	}); err != nil {
-		t.Fatalf("CreateProfileShare: %v", err)
+	// 2. Plan B backup export -> restore full round-trip into a brand-new Router instance.
+	if _, _, err := data1.RotateUserSubscriptionToken(ctx, "usr-legacy", "membertok99", time.Now().UnixMilli()); err != nil {
+		t.Fatalf("RotateUserSubscriptionToken: %v", err)
 	}
 	incAgent := true
 	exported, err := backupSvc1.Export(ctx, backup.ExportOptions{
@@ -258,10 +236,10 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 		IncludeAgentState: &incAgent,
 	})
 	if err != nil {
-		t.Fatalf("Export v3 backup: %v", err)
+		t.Fatalf("Export backup: %v", err)
 	}
-	if len(exported.Data.ProfileMembers) != 1 || exported.Data.ProfileMembers[0].MemberID != "usr-legacy" {
-		t.Fatalf("expected exported profileMembers, got %+v", exported.Data.ProfileMembers)
+	if len(exported.Data.UserSubscriptions) != 1 || exported.Data.UserSubscriptions[0].UserID != "usr-legacy" || exported.Data.UserSubscriptions[0].PlanID != "prof-legacy" {
+		t.Fatalf("expected exported userSubscription with planId, got %+v", exported.Data.UserSubscriptions)
 	}
 
 	_, srv2, backupSvc2, master2, data2, _, _ := setupPhase5TestEnv(t)
@@ -269,18 +247,18 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	var rawObj any
 	_ = json.Unmarshal(rawExport, &rawObj)
 	if _, err := backupSvc2.Restore(ctx, rawObj, backup.RestoreOptions{Scope: "full"}); err != nil {
-		t.Fatalf("Restore v3 backup into instance 2: %v", err)
+		t.Fatalf("Restore backup into instance 2: %v", err)
 	}
 
 	if _, ok := master2.GetUserSnapshot("usr-legacy"); !ok {
 		t.Fatalf("expected usr-legacy restored on instance 2")
 	}
-	restoredMembers, err := data2.ListAllProfileMembers(ctx)
-	if err != nil || len(restoredMembers) != 1 || restoredMembers[0].MemberID != "usr-legacy" {
-		t.Fatalf("expected profile_members restored on instance 2, got %+v err=%v", restoredMembers, err)
+	restoredSub, okRS, err := data2.GetUserSubscriptionByUserID(ctx, "usr-legacy")
+	if err != nil || !okRS || restoredSub == nil || restoredSub.PlanID != "prof-legacy" {
+		t.Fatalf("expected user_subscription with planId restored on instance 2, got %+v ok=%v err=%v", restoredSub, okRS, err)
 	}
 
-	// Reconnect wk-1 on instance 2 and verify member share link works live!
+	// Reconnect wk-1 on instance 2 and verify rotated user token works live!
 	connectRecordingWorker(t, srv2.URL, "wk-1", "Tokyo-1", "JP", "198.51.100.10")
 	resp2, err := http.Get(srv2.URL + "/sub/membertok99?target=nodes")
 	if err != nil {
@@ -401,25 +379,37 @@ func TestPhase5ExternalOpenAPIDualModeProfilesAndPureManualNodes(t *testing.T) {
 	}
 	profData := createdProf["data"].(map[string]any)
 	profID := profData["id"].(string)
-	if profData["selfHostedNodeCount"] != float64(1) || profData["memberCount"] != float64(0) {
-		t.Fatalf("expected selfHostedNodeCount=1 memberCount=0, got %+v", profData)
+	if profData["selfHostedNodeCount"] != float64(1) || profData["userCount"] != float64(0) {
+		t.Fatalf("expected selfHostedNodeCount=1 userCount=0, got %+v", profData)
 	}
 	shMap, _ := profData["selfHostedSource"].(map[string]any)
 	if shMap == nil || shMap["enabled"] != true || shMap["mode"] != "selector" {
 		t.Fatalf("expected selfHostedSource returned in DTO, got %+v", profData["selfHostedSource"])
 	}
 
-	// Attach one real user (must be counted cleanly in memberCount).
-	_ = data.UpsertProfileMember(ctx, repo.ProfileMemberRecord{ProfileID: profID, MemberID: "usr-bob"})
+	// Attach one real user (must be counted cleanly in userCount).
+	bobUser, err := master.CreateMemberUser(ctx, protocol.UpsertUserRequest{Email: "bob@example.com"})
+	if err != nil {
+		t.Fatalf("CreateMemberUser usr-bob: %v", err)
+	}
+	if _, err := data.UpsertUserSubscription(ctx, repo.UserSubscription{
+		UserID:         bobUser.ID,
+		PlanID:         profID,
+		Token:          "bob-tok",
+		NotifyOnAccess: true,
+		PortalMode:     "inherit",
+	}); err != nil {
+		t.Fatalf("UpsertUserSubscription usr-bob: %v", err)
+	}
 
-	// 3. GET /api/ext/v1/profiles/{id} must report memberCount=1 and selfHostedNodeCount=1.
+	// 3. GET /api/ext/v1/profiles/{id} must report userCount=1 and selfHostedNodeCount=1.
 	resp, getProf := doExt(http.MethodGet, "/api/ext/v1/profiles/"+profID, nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("get profile status=%d body=%+v", resp.StatusCode, getProf)
 	}
 	getData := getProf["data"].(map[string]any)
-	if getData["memberCount"] != float64(1) || getData["selfHostedNodeCount"] != float64(1) {
-		t.Fatalf("expected memberCount=1 selfHostedNodeCount=1, got %+v", getData)
+	if getData["userCount"] != float64(1) || getData["selfHostedNodeCount"] != float64(1) {
+		t.Fatalf("expected userCount=1 selfHostedNodeCount=1, got %+v", getData)
 	}
 
 	// 4. POST /api/ext/v1/profiles/{id}/preview includes selfHostedNodes in counts.
@@ -550,7 +540,6 @@ func TestPhase5FullBackupV3AndEncryptedExportRestoreEndToEnd(t *testing.T) {
 	if err := data1.PutProfile(ctx, map[string]any{
 		"id":      "prof-v3",
 		"name":    "V3 Profile",
-		"linkId":  "v3-vip",
 		"enabled": true,
 		"selfHostedSource": map[string]any{
 			"enabled": true,
@@ -559,28 +548,21 @@ func TestPhase5FullBackupV3AndEncryptedExportRestoreEndToEnd(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("PutProfile prof-v3: %v", err)
 	}
-	if err := data1.UpsertProfileMember(ctx, repo.ProfileMemberRecord{
-		ProfileID:      "prof-v3",
-		MemberID:       "usr-v3",
-		PrimaryShareID: "sh-v3-m1",
-	}); err != nil {
-		t.Fatalf("UpsertProfileMember: %v", err)
-	}
-	if _, err := data1.CreateProfileShare(ctx, repo.ProfileShare{
-		ID:            "sh-v3-m1",
-		ProfileID:     "prof-v3",
+	nowV3 := time.Now().UnixMilli()
+	if _, err := data1.UpsertUserSubscription(ctx, repo.UserSubscription{
+		UserID:        "usr-v3",
+		PlanID:        "prof-v3",
 		Token:         "v3sharetok",
-		ShareKind:     repo.ShareKindMember,
-		MemberID:      "usr-v3",
-		Enabled:       true,
 		IPWindowHours: 24,
+		CreatedAt:     nowV3,
+		UpdatedAt:     nowV3,
 	}); err != nil {
-		t.Fatalf("CreateProfileShare: %v", err)
+		t.Fatalf("UpsertUserSubscription: %v", err)
 	}
 	if err := data1.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		nowMs := time.Now().UnixMilli()
-		if err := data1.ReplaceAllProfileShareIPsInTx(txCtx, tx, []repo.ProfileShareIPRecord{
-			{ShareID: "sh-v3-m1", IPKey: "203.0.113.99", FirstSeenAt: nowMs, LastSeenAt: nowMs, HitCount: 3},
+		if err := data1.ReplaceAllUserSubIPsInTx(txCtx, tx, []repo.UserSubIPRecord{
+			{UserID: "usr-v3", IPKey: "203.0.113.99", FirstSeenAt: nowMs, LastSeenAt: nowMs, HitCount: 3},
 		}); err != nil {
 			return err
 		}
@@ -588,16 +570,16 @@ func TestPhase5FullBackupV3AndEncryptedExportRestoreEndToEnd(t *testing.T) {
 			MemberID: "usr-v3", WorkerID: "wk-v3", InboundID: "ib-v3", Hour: "2026-12-15 10:00", Up: 4096, Down: 8192,
 		})
 	}); err != nil {
-		t.Fatalf("seed share IPs and member traffic history: %v", err)
+		t.Fatalf("seed user_sub_ips and member traffic history: %v", err)
 	}
-	if err := data1.UpsertProfileShortLink(ctx, repo.ProfileShortLinkRecord{
-		ProfileID: "prof-v3",
+	if err := data1.UpsertUserShortLink(ctx, repo.UserShortLinkRecord{
+		UserID:    "usr-v3",
 		APIURL:    "https://sink.example.com",
 		Slug:      "v3slug",
 		ShortURL:  "https://sink.example.com/v3slug",
-		TargetURL: "https://panel.example.com/sub/v3-vip",
+		TargetURL: "https://panel.example.com/sub/v3sharetok",
 	}); err != nil {
-		t.Fatalf("UpsertProfileShortLink: %v", err)
+		t.Fatalf("UpsertUserShortLink: %v", err)
 	}
 
 	// 3. Export plaintext v3 via Service and verify full restore onto clean instance 2.
@@ -657,11 +639,11 @@ func TestPhase5FullBackupV3AndEncryptedExportRestoreEndToEnd(t *testing.T) {
 	if tlsMap, ok, _ := settings2.GetMap(ctx, "panel_tls"); !ok || tlsMap["managedCertDomain"] != "v3panel.example.com" {
 		t.Fatalf("expected panel_tls settings restored, got ok=%v map=%+v", ok, tlsMap)
 	}
-	if ips, err := data2.ListAllProfileShareIPs(ctx); err != nil || len(ips) != 1 || ips[0].IPKey != "203.0.113.99" {
-		t.Fatalf("expected profile_share_ips restored, got %+v err=%v", ips, err)
+	if ips, err := data2.ListAllUserSubIPs(ctx); err != nil || len(ips) != 1 || ips[0].IPKey != "203.0.113.99" {
+		t.Fatalf("expected user_sub_ips restored, got %+v err=%v", ips, err)
 	}
-	if links, err := data2.ListAllProfileShortLinks(ctx); err != nil || len(links) != 1 || links[0].Slug != "v3slug" {
-		t.Fatalf("expected profile_short_links restored, got %+v err=%v", links, err)
+	if links, err := data2.ListAllUserShortLinks(ctx); err != nil || len(links) != 1 || links[0].Slug != "v3slug" {
+		t.Fatalf("expected user_short_links restored, got %+v err=%v", links, err)
 	}
 	if hist, err := data2.ListAllMemberTrafficHistory(ctx); err != nil || len(hist) != 1 || hist[0].Down != 8192 {
 		t.Fatalf("expected agent_member_traffic_history restored, got %+v err=%v", hist, err)

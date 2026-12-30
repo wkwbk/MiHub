@@ -61,21 +61,21 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 7 {
-		t.Fatalf("expected 7 migrations, got %d", migCount)
+	if migCount != 1 {
+		t.Fatalf("expected 1 baseline migration, got %d", migCount)
 	}
 
-	// Verify native 0001_init.sql tables and columns exist.
-	for _, tbl := range []string{"profile_members", "agent_member_traffic_history"} {
+	// Verify core schema tables and columns exist.
+	for _, tbl := range []string{"user_subscriptions", "user_sub_ips", "user_short_links", "agent_member_traffic_history"} {
 		var name string
 		if err := database.Reader.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&name); err != nil || name != tbl {
 			t.Fatalf("expected table %q after migration, got name=%q err=%v", tbl, name, err)
 		}
 	}
-	for _, col := range []string{"share_kind", "member_id"} {
+	for _, col := range []string{"kind"} {
 		var found int
-		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('profile_shares') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
-			t.Fatalf("expected column profile_shares.%s after migration, got found=%d err=%v", col, found, err)
+		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('agent_users') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
+			t.Fatalf("expected column agent_users.%s after migration, got found=%d err=%v", col, found, err)
 		}
 	}
 
@@ -184,35 +184,41 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	if err := database.Reader.QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&userVer); err != nil {
 		t.Fatalf("query user_version: %v", err)
 	}
-	if userVer != 7 {
-		t.Fatalf("expected user_version=7, got %d", userVer)
+	if userVer != 1 {
+		t.Fatalf("expected user_version=1, got %d", userVer)
 	}
 
 	var migCount int
 	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&migCount); err != nil {
 		t.Fatalf("count schema_migrations: %v", err)
 	}
-	if migCount != 7 {
-		t.Fatalf("expected 7 migrations, got %d", migCount)
+	if migCount != 1 {
+		t.Fatalf("expected 1 baseline migration, got %d", migCount)
 	}
 
-	// Verify native 0001_init.sql and 0002_analytics_source_details.sql tables and columns exist.
-	for _, tbl := range []string{"profile_members", "agent_member_traffic_history"} {
+	// Verify core single-outlet tables and columns exist.
+	for _, tbl := range []string{"user_subscriptions", "agent_member_traffic_history"} {
 		var name string
 		if err := database.Reader.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&name); err != nil || name != tbl {
 			t.Fatalf("expected table %q after migration, got name=%q err=%v", tbl, name, err)
 		}
 	}
-	for _, col := range []string{"share_kind", "member_id"} {
+	for _, col := range []string{"kind"} {
 		var found int
-		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('profile_shares') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
-			t.Fatalf("expected column profile_shares.%s after migration, got found=%d err=%v", col, found, err)
+		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('agent_users') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
+			t.Fatalf("expected column agent_users.%s after migration, got found=%d err=%v", col, found, err)
 		}
 	}
-	for _, col := range []string{"source_count", "success_count", "fail_count"} {
+	for _, col := range []string{"user_id", "user_name", "source_count", "success_count", "fail_count"} {
 		var found int
 		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('sub_access_events') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
 			t.Fatalf("expected column sub_access_events.%s after migration, got found=%d err=%v", col, found, err)
+		}
+	}
+	for _, deadCol := range []string{"share_id", "share_remark"} {
+		var found int
+		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('sub_access_events') WHERE name = ?`, deadCol).Scan(&found); err != nil || found != 0 {
+			t.Fatalf("expected column sub_access_events.%s absent, got found=%d err=%v", deadCol, found, err)
 		}
 	}
 
@@ -240,12 +246,6 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	migRows.Close()
 	wantMigs := []migEntry{
 		{ver: 1, name: "0001_init.sql"},
-		{ver: 2, name: "0002_analytics_source_details.sql"},
-		{ver: 3, name: "0003_drop_access_logs.sql"},
-		{ver: 4, name: "0004_public_icons.sql"},
-		{ver: 5, name: "0005_foreign_key_constraints.sql"},
-		{ver: 6, name: "0006_auth_sessions.sql"},
-		{ver: 7, name: "0007_normalize_core_entities.sql"},
 	}
 	if len(migEntries) != len(wantMigs) {
 		t.Fatalf("expected %d migrations, got %+v", len(wantMigs), migEntries)
@@ -294,10 +294,9 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		"agent_traffic_history",
 		"agent_netdiag_history",
 		"audit_logs",
-		"profile_short_links",
-		"profile_shares",
-		"profile_share_ips",
-		"profile_members",
+		"user_short_links",
+		"user_subscriptions",
+		"user_sub_ips",
 		"agent_member_traffic_history",
 		"sub_access_events",
 		"public_icons",
@@ -333,8 +332,15 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 	}
 
 	profileCols := getTableColumns("profiles")
-	if !profileCols["link_id"] {
-		t.Fatalf("expected profiles.link_id column to exist")
+	for _, wantCol := range []string{"id", "name", "enabled", "sort_index", "data", "config_version"} {
+		if !profileCols[wantCol] {
+			t.Fatalf("expected profiles.%s column to exist", wantCol)
+		}
+	}
+	for _, deadCol := range []string{"link_id", "is_public", "download_count", "short_link"} {
+		if profileCols[deadCol] {
+			t.Fatalf("expected dead column profiles.%s to be absent", deadCol)
+		}
 	}
 	settingsCols := getTableColumns("settings")
 	if !settingsCols["config_version"] {
@@ -347,12 +353,14 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		}
 	}
 
-	var legacyAccessLogsCnt int
-	if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'access_logs'`).Scan(&legacyAccessLogsCnt); err != nil {
-		t.Fatalf("check dropped access_logs table: %v", err)
-	}
-	if legacyAccessLogsCnt != 0 {
-		t.Fatalf("expected legacy access_logs table to be dropped, got count=%d", legacyAccessLogsCnt)
+	for _, deadTbl := range []string{"access_logs", "profile_shares", "profile_members", "profile_share_ips", "profile_short_links", "user_plans"} {
+		var cnt int
+		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, deadTbl).Scan(&cnt); err != nil {
+			t.Fatalf("check absent table %s: %v", deadTbl, err)
+		}
+		if cnt != 0 {
+			t.Fatalf("expected dead table %s to be absent, got count=%d", deadTbl, cnt)
+		}
 	}
 
 	assertIndexExists := func(name string, want bool) {
@@ -376,9 +384,11 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 
 	expectedIndexes := []string{
 		"idx_subscriptions_updated_at",
+		"idx_subscriptions_enabled_sort",
 		"idx_nodes_updated_at",
-		"idx_profiles_link_id_nocase",
+		"idx_nodes_enabled_sort",
 		"idx_profiles_updated_at",
+		"idx_profiles_enabled_sort",
 		"idx_guestbook_created_at",
 		"idx_guestbook_updated_at",
 		"idx_settings_updated_at",
@@ -386,23 +396,23 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		"idx_cache_updated_at",
 		"idx_error_reports_timestamp",
 		"idx_agent_inbounds_worker_id",
+		"idx_agent_inbounds_worker_tag",
 		"idx_agent_workers_last_seen",
 		"idx_audit_logs_timestamp",
 		"idx_audit_logs_category",
 		"idx_audit_logs_action",
 		"idx_audit_logs_status",
-		"idx_profile_short_links_profile_id",
-		"idx_profile_shares_token_nocase",
-		"idx_profile_shares_profile_id",
-		"idx_profile_shares_member_id",
-		"idx_profile_shares_profile_kind",
-		"idx_profile_members_member_id",
+		"idx_agent_users_email",
+		"idx_agent_users_kind",
+		"idx_user_short_links_user_id",
+		"idx_user_subscriptions_token_nocase",
+		"idx_user_subscriptions_plan_id",
+		"idx_user_sub_ips_last_seen",
 		"idx_member_traffic_hour",
 		"idx_member_traffic_worker_hour",
-		"idx_profile_share_ips_last_seen",
 		"idx_sub_access_events_ts",
+		"idx_sub_access_events_user_ts",
 		"idx_sub_access_events_profile_ts",
-		"idx_sub_access_events_share_ts",
 		"idx_sub_access_events_outcome_ts",
 		"idx_sub_access_events_kind_ts",
 	}
@@ -447,13 +457,6 @@ func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
 		mustNotHave []string
 	}{
 		{
-			name:        "ProfilesLinkIDNoCase",
-			query:       `SELECT id, data, config_version FROM profiles WHERE link_id = ? COLLATE NOCASE`,
-			args:        []any{"p_123456"},
-			mustContain: []string{"idx_profiles_link_id_nocase"},
-			mustNotHave: []string{"SCAN profiles"},
-		},
-		{
 			name:        "GuestbookCreatedAtDesc",
 			query:       `SELECT id, data FROM guestbook ORDER BY created_at DESC`,
 			mustContain: []string{"idx_guestbook_created_at"},
@@ -488,11 +491,11 @@ func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
 			mustNotHave: []string{"SCAN audit_logs", "USE TEMP B-TREE FOR ORDER BY"},
 		},
 		{
-			name:        "ProfileSharesTokenNoCase",
-			query:       `SELECT id, profile_id FROM profile_shares WHERE token = ? COLLATE NOCASE`,
-			args:        []any{"sh_test123"},
-			mustContain: []string{"idx_profile_shares_token_nocase"},
-			mustNotHave: []string{"SCAN profile_shares"},
+			name:        "UserSubscriptionsTokenNoCase",
+			query:       `SELECT user_id, token FROM user_subscriptions WHERE token = ? COLLATE NOCASE`,
+			args:        []any{"u_test123"},
+			mustContain: []string{"idx_user_subscriptions_token_nocase"},
+			mustNotHave: []string{"SCAN user_subscriptions"},
 		},
 		{
 			name:        "SubAccessEventsKindTsDesc",
@@ -568,5 +571,46 @@ func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMigrateRejectsLegacyPreSquashDatabaseWithActionableHint(t *testing.T) {
+	ctx := context.Background()
+	legacyPath := filepath.Join(t.TempDir(), "legacy.db")
+
+	rawDB, err := sql.Open("sqlite", legacyPath)
+	if err != nil {
+		t.Fatalf("sql.Open legacy db: %v", err)
+	}
+	if _, err := rawDB.ExecContext(ctx, `
+		CREATE TABLE schema_migrations (
+			version INTEGER PRIMARY KEY,
+			name TEXT NOT NULL,
+			checksum TEXT NOT NULL,
+			applied_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		);
+		INSERT INTO schema_migrations (version, name, checksum) VALUES
+			(1, '0001_init.sql', 'legacy_v1_checksum'),
+			(7, '0007_legacy.sql', 'legacy_v7_checksum');
+	`); err != nil {
+		_ = rawDB.Close()
+		t.Fatalf("seed legacy schema_migrations: %v", err)
+	}
+	if err := rawDB.Close(); err != nil {
+		t.Fatalf("close raw legacy db: %v", err)
+	}
+
+	database, err := db.Open(ctx, legacyPath)
+	if database != nil {
+		_ = database.Close()
+	}
+	if err == nil {
+		t.Fatalf("expected db.Open to reject legacy pre-squash database")
+	}
+	msg := err.Error()
+	for _, want := range []string{"checksum mismatch", "JSON", "mihub.db"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("expected actionable legacy upgrade error containing %q, got: %s", want, msg)
+		}
 	}
 }

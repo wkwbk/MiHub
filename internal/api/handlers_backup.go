@@ -128,6 +128,7 @@ func (rt *Router) finalizeBackupRestoreResponse(w http.ResponseWriter, r *http.R
 	if dryRun || res == nil {
 		return
 	}
+	_, _ = rt.SyncMasterProfileBindings(r.Context())
 
 	var settingsMain map[string]any
 	if rt.settings != nil {

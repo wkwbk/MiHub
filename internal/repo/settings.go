@@ -25,7 +25,6 @@ const (
 
 var (
 	mainSecretPaths = [][]string{
-		{"myToken"},
 		{"cronSecret"},
 		{"botToken"},
 		{"webdavBackup", "password"},

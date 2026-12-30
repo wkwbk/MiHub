@@ -97,18 +97,10 @@ func (f *telemetryFlusher) Stop(ctx context.Context) {
 	_ = f.data.FlushTelemetry(flushCtx)
 }
 
-func (rt *Router) recordProfileDownloadAsync(profileID string) {
-	if rt == nil || rt.data == nil || profileID == "" {
+func (rt *Router) recordUnlimitedUserSubUseAsync(in repo.ConsumeUserSubInput) {
+	if rt == nil || rt.data == nil || in.UserID == "" {
 		return
 	}
-	rt.data.RecordProfileDownloadPending(profileID)
-	rt.telemetry.Ensure()
-}
-
-func (rt *Router) recordUnlimitedShareUseAsync(in repo.ConsumeShareInput) {
-	if rt == nil || rt.data == nil || in.ShareID == "" {
-		return
-	}
-	rt.data.RecordUnlimitedShareUsePending(in)
+	rt.data.RecordUnlimitedUserSubUsePending(in)
 	rt.telemetry.Ensure()
 }

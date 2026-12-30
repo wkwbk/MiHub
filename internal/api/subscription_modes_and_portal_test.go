@@ -70,22 +70,11 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 	}
 	childID := cRes["data"].(map[string]any)["id"].(string)
 
-	code, expRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
-		"name":      "ExpiredChild",
-		"linkId":    "expchild",
-		"expiresAt": "2020-01-01T00:00:00Z",
-	})
-	if code != http.StatusCreated {
-		t.Fatalf("create expired child failed: %d %+v", code, expRes)
-	}
-	expChildID := expRes["data"].(map[string]any)["id"].(string)
-
-	// Parent profile referencing manual node + child + expired child + interval: 0
+	// Parent profile referencing manual node + child + interval: 0
 	code, pRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":                "MainProf",
-		"linkId":              "mainprof",
 		"manualNodes":         []string{manualID},
-		"subProfiles":         []string{childID, expChildID},
+		"subProfiles":         []string{childID},
 		"interval":            0,
 		"multiSocksEnabled":   true,
 		"multiSocksStartPort": 42100,
@@ -94,10 +83,21 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create main profile failed: %d %+v", code, pRes)
 	}
+	mainProfID := pRes["data"].(map[string]any)["id"].(string)
 
-	// Update settings with myToken, profileToken, portalCustomPage
+	code, mainUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":           "MainProfPublic",
+		"kind":            "public",
+		"token":           "mainprof",
+		"hideTrafficInfo": false,
+		"planId":          mainProfID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create main user failed: %d %+v", code, mainUserRes)
+	}
+
+	// Update settings with profileToken, portalCustomPage
 	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
-		"myToken":        "tok2",
 		"profileToken":   "sub2",
 		"subPortalTitle": "CustomPortalTitle",
 		"portalCustomPage": map[string]any{
@@ -202,13 +202,22 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 	// 4) Remote template caching headers (MISS -> HIT) + external 302 redirect & callback bypass
 	code, tplProfRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":           "RemoteTplProf",
-		"linkId":         "rtpl",
 		"manualNodes":    []string{manualID},
 		"transformMode":  "template",
 		"templateConfig": upSrv.URL + "/tpl.yaml",
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create remote tpl profile failed: %d %+v", code, tplProfRes)
+	}
+	tplProfID := tplProfRes["data"].(map[string]any)["id"].(string)
+	code, rtplUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "RemoteTplPublic",
+		"kind":   "public",
+		"token":  "rtpl",
+		"planId": tplProfID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create rtpl user failed: %d %+v", code, rtplUserRes)
 	}
 	for i, wantCache := range []string{"MISS", "HIT"} {
 		tReq, _ := http.NewRequest(http.MethodGet, base+"/sub2/rtpl?target=clash", nil)
@@ -238,8 +247,19 @@ func TestPhase2DefaultMultiSocksSettings(t *testing.T) {
 		t.Fatalf("create manual node failed: %d %+v", code, manualRes)
 	}
 
+	manualID := manualRes["data"].(map[string]any)["id"].(string)
+
+	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name":        "DefaultMSPlan",
+		"enabled":     true,
+		"manualNodes": []string{manualID},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create profile failed: %d %+v", code, profRes)
+	}
+	profID := profRes["data"].(map[string]any)["id"].(string)
+
 	code, saveRes := doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
-		"myToken":                    "ms-main",
 		"defaultMultiSocksEnabled":   true,
 		"defaultMultiSocksLite":      false,
 		"defaultMultiSocksStartPort": 43001,
@@ -247,6 +267,15 @@ func TestPhase2DefaultMultiSocksSettings(t *testing.T) {
 	})
 	if code != http.StatusOK || saveRes["success"] != true {
 		t.Fatalf("save default multi-socks settings failed: %d %+v", code, saveRes)
+	}
+
+	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "ms-user@example.com",
+		"token":  "ms-main",
+		"planId": profID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create user failed: %d %+v", code, userRes)
 	}
 
 	req, _ := http.NewRequest(http.MethodGet, base+"/sub/ms-main?target=clash", nil)

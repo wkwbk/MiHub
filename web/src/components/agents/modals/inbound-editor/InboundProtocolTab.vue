@@ -2,12 +2,15 @@
 import { computed } from 'vue';
 import { Plus, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
+import { Button } from '@/components/ui/button/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { HY2_OBFS_OPTIONS, SS_METHOD_OPTIONS, TUIC_CC_OPTIONS } from '../../constants.js';
 import type { CoreProtocolCapability } from '../../types.js';
 import InboundFallbacksEditor from '../InboundFallbacksEditor.vue';
+import InboundFormField from './InboundFormField.vue';
 import InboundWireguardSection from './InboundWireguardSection.vue';
 import {
   type InboundEditorFormState,
@@ -16,13 +19,24 @@ import {
   SS_NETWORK_OPTIONS,
 } from './useInboundEditorForm.js';
 
-defineProps<{
-  mode?: 'inline' | 'advanced';
-  cap: CoreProtocolCapability;
-  form: InboundEditorFormState;
-  generatingWgKeys?: boolean;
-  generatingVlessEnc?: boolean;
-}>();
+withDefaults(
+  defineProps<{
+    mode?: 'inline' | 'advanced';
+    bare?: boolean;
+    hasTrailingSchema?: boolean;
+    cap: CoreProtocolCapability;
+    form: InboundEditorFormState;
+    generatingWgKeys?: boolean;
+    generatingVlessEnc?: boolean;
+  }>(),
+  {
+    mode: 'inline',
+    bare: false,
+    hasTrailingSchema: false,
+    generatingWgKeys: false,
+    generatingVlessEnc: false,
+  },
+);
 
 const emit = defineEmits<{
   'generate-wg-keys': [];
@@ -56,82 +70,88 @@ const mixedAuthOptions = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div :class="bare ? 'contents' : 'grid grid-cols-1 sm:grid-cols-12 gap-x-3.5 gap-y-3'">
+    <!-- VLESS Advanced (Tab 3) -->
     <template v-if="mode === 'advanced' && form.protocol === 'vless'">
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <div class="flex items-center gap-1 sm:justify-end">
-          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.vlessEncActionLabel') }}</span>
+      <div
+        class="sm:col-span-12 rounded-md border border-line bg-inset/40 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2"
+      >
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="font-medium text-xs text-fg">{{ t('agents.modals.inboundEditor.vlessEncActionLabel') }}</span>
           <SettingHelpTip :content="t('agents.modals.inboundEditor.vlessEncActionHint')" />
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            :disabled="generatingVlessEnc"
-            class="inline-flex h-7 px-2.5 items-center rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg disabled:opacity-50"
-            data-testid="generate-vless-enc-btn"
-            type="button"
-            @click="emit('generate-vless-enc-keys')"
-          >
-            {{
-              generatingVlessEnc
-                ? t('agents.modals.inboundEditor.generatingKeys')
-                : t('agents.modals.inboundEditor.generateVlessEncKeypair')
-            }}
-          </button>
-        </div>
+        <Button
+          :disabled="generatingVlessEnc"
+          data-testid="generate-vless-enc-btn"
+          size="xs"
+          type="button"
+          variant="secondary"
+          @click="emit('generate-vless-enc-keys')"
+        >
+          {{
+            generatingVlessEnc
+              ? t('agents.modals.inboundEditor.generatingKeys')
+              : t('agents.modals.inboundEditor.generateVlessEncKeypair')
+          }}
+        </Button>
       </div>
-      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">Decryption</span>
-        <input
-          v-model="form.decryption"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-          placeholder="none"
-          type="text"
-        />
-      </label>
-      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">Encryption</span>
-        <input
+
+      <InboundFormField class="sm:col-span-6" label="Decryption">
+        <Input v-model="form.decryption" class="font-mono" placeholder="none" size="sm" type="text" />
+      </InboundFormField>
+
+      <InboundFormField class="sm:col-span-6" label="Encryption">
+        <Input
           v-model="form.encryption"
           :placeholder="t('agents.modals.inboundEditor.encryptionPlaceholder')"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          class="font-mono"
+          size="sm"
           type="text"
         />
-      </label>
-      <label
+      </InboundFormField>
+
+      <InboundFormField
         v-if="
           cap.supportsTestseed && form.network === 'tcp' && (form.security === 'tls' || form.security === 'reality')
         "
-        class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
+        class="sm:col-span-12"
+        label="Vision Testseed"
       >
-        <span class="text-fg-muted sm:text-right">Vision Testseed</span>
-        <input
+        <Input
           v-model="form.testseedText"
           :placeholder="t('agents.modals.inboundEditor.testseedPlaceholder')"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          class="font-mono"
+          size="sm"
           type="text"
         />
-      </label>
-      <InboundFallbacksEditor
+      </InboundFormField>
+
+      <div
         v-if="
           cap.supportsFallbacks && form.network === 'tcp' && (form.security === 'tls' || form.security === 'reality')
         "
-        v-model="form.fallbacks"
-      />
+        class="sm:col-span-12"
+      >
+        <InboundFallbacksEditor v-model="form.fallbacks" />
+      </div>
     </template>
 
+    <!-- Trojan Advanced (Tab 3) -->
     <template v-else-if="mode === 'advanced' && form.protocol === 'trojan' && cap.supportsFallbacks">
-      <InboundFallbacksEditor
-        v-if="form.network === 'tcp' && (form.security === 'tls' || form.security === 'reality')"
-        v-model="form.fallbacks"
-      />
-      <p v-else class="text-fg-muted py-2">
-        {{ t('agents.modals.inboundEditor.trojanFallbacksHint') }}
-      </p>
+      <div class="sm:col-span-12">
+        <InboundFallbacksEditor
+          v-if="form.network === 'tcp' && (form.security === 'tls' || form.security === 'reality')"
+          v-model="form.fallbacks"
+        />
+        <p v-else class="text-fg-muted py-1">
+          {{ t('agents.modals.inboundEditor.trojanFallbacksHint') }}
+        </p>
+      </div>
     </template>
 
+    <!-- Shadowsocks / SS2022 -->
     <template v-else-if="mode !== 'advanced' && form.protocol === 'shadowsocks'">
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.ssMethodLabel') }}</span>
+      <InboundFormField :label="t('agents.modals.inboundEditor.ssMethodLabel')" class="sm:col-span-6">
         <Select v-model="form.method">
           <SelectTrigger size="sm">
             <SelectValue />
@@ -142,18 +162,9 @@ const mixedAuthOptions = computed(() =>
             </SelectItem>
           </SelectContent>
         </Select>
-      </div>
-      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.ssPasswordLabel') }}</span>
-        <input
-          v-model="form.password"
-          :placeholder="t('agents.modals.inboundEditor.ssPasswordPlaceholder')"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-          type="text"
-        />
-      </label>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.ssNetworkLabel') }}</span>
+      </InboundFormField>
+
+      <InboundFormField :label="t('agents.modals.inboundEditor.ssNetworkLabel')" class="sm:col-span-6">
         <Select v-model="form.ssNetwork">
           <SelectTrigger size="sm">
             <SelectValue />
@@ -164,13 +175,27 @@ const mixedAuthOptions = computed(() =>
             </SelectItem>
           </SelectContent>
         </Select>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">IV Check</span>
-        <Switch v-model="form.ivCheck" :aria-label="t('agents.modals.inboundEditor.ivCheckAria')" />
+      </InboundFormField>
+
+      <InboundFormField :label="t('agents.modals.inboundEditor.ssPasswordLabel')" class="sm:col-span-12">
+        <Input
+          v-model="form.password"
+          :placeholder="t('agents.modals.inboundEditor.ssPasswordPlaceholder')"
+          class="font-mono"
+          size="sm"
+          type="text"
+        />
+      </InboundFormField>
+
+      <div class="sm:col-span-12 order-last">
+        <label class="setting-switch-card cursor-pointer select-none">
+          <span class="text-xs font-medium text-fg">IV Check</span>
+          <Switch v-model="form.ivCheck" :aria-label="t('agents.modals.inboundEditor.ivCheckAria')" />
+        </label>
       </div>
     </template>
 
+    <!-- WireGuard -->
     <template v-else-if="mode !== 'advanced' && form.protocol === 'wireguard'">
       <InboundWireguardSection
         :form="form"
@@ -180,9 +205,12 @@ const mixedAuthOptions = computed(() =>
       />
     </template>
 
+    <!-- Mixed (SOCKS + HTTP) -->
     <template v-else-if="mode !== 'advanced' && form.protocol === 'mixed'">
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.authModeLabel') }}</span>
+      <InboundFormField
+        :class="form.mixedUdp ? 'sm:col-span-6' : 'sm:col-span-12'"
+        :label="t('agents.modals.inboundEditor.authModeLabel')"
+      >
         <Select v-model="form.mixedAuth">
           <SelectTrigger size="sm">
             <SelectValue />
@@ -193,47 +221,57 @@ const mixedAuthOptions = computed(() =>
             </SelectItem>
           </SelectContent>
         </Select>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.udpForwardLabel') }}</span>
-        <div class="flex items-center gap-3">
+      </InboundFormField>
+
+      <InboundFormField
+        v-if="form.mixedUdp"
+        :label="t('agents.modals.inboundEditor.udpForwardLabel')"
+        class="sm:col-span-6"
+      >
+        <Input
+          v-model="form.mixedIp"
+          :placeholder="t('agents.modals.inboundEditor.udpIpPlaceholder')"
+          class="font-mono"
+          size="sm"
+          type="text"
+        />
+      </InboundFormField>
+
+      <div class="sm:col-span-12">
+        <label class="setting-switch-card cursor-pointer select-none">
+          <span class="text-xs font-medium text-fg">{{ t('agents.modals.inboundEditor.udpForwardLabel') }}</span>
           <Switch v-model="form.mixedUdp" class="shrink-0" />
-          <input
-            v-if="form.mixedUdp"
-            v-model="form.mixedIp"
-            :placeholder="t('agents.modals.inboundEditor.udpIpPlaceholder')"
-            class="flex-1 min-w-0 h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-            type="text"
-          />
-        </div>
+        </label>
       </div>
-      <div v-if="form.mixedAuth === 'password'" class="rounded-md border border-line bg-inset/50 p-3 space-y-2">
+
+      <div
+        v-if="form.mixedAuth === 'password'"
+        class="sm:col-span-12 rounded-md border border-line bg-inset/40 p-3 space-y-2.5"
+      >
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.authAccountsTitle') }}</span>
-          <button
-            class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line text-xs text-fg hover:bg-hover"
-            type="button"
-            @click="form.mixedAccounts.push({ user: '', pass: '' })"
-          >
+          <span class="font-medium text-xs text-fg">{{ t('agents.modals.inboundEditor.authAccountsTitle') }}</span>
+          <Button size="xs" type="button" variant="secondary" @click="form.mixedAccounts.push({ user: '', pass: '' })">
             <Plus class="h-3.5 w-3.5" />
             {{ t('agents.modals.inboundEditor.addAccount') }}
-          </button>
+          </Button>
         </div>
         <div v-for="(acc, idx) in form.mixedAccounts" :key="idx" class="flex items-center gap-2">
-          <input
+          <Input
             v-model="acc.user"
             :placeholder="t('agents.modals.inboundEditor.usernamePlaceholder')"
-            class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            class="flex-1 min-w-0 font-mono"
+            size="sm"
             type="text"
           />
-          <input
+          <Input
             v-model="acc.pass"
             :placeholder="t('agents.modals.inboundEditor.passwordPlaceholder')"
-            class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            class="flex-1 min-w-0 font-mono"
+            size="sm"
             type="text"
           />
           <button
-            class="p-1 shrink-0 text-status-danger hover:bg-status-danger-bg rounded-sm"
+            class="p-1.5 shrink-0 text-status-danger hover:bg-status-danger-bg rounded-md transition-colors"
             type="button"
             @click="form.mixedAccounts.splice(idx, 1)"
           >
@@ -243,41 +281,43 @@ const mixedAuthOptions = computed(() =>
       </div>
     </template>
 
+    <!-- HTTP Proxy -->
     <template v-else-if="mode !== 'advanced' && form.protocol === 'http'">
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.transparentModeLabel') }}</span>
-        <Switch
-          v-model="form.httpAllowTransparent"
-          :aria-label="t('agents.modals.inboundEditor.allowTransparentAria')"
-        />
+      <div class="sm:col-span-12">
+        <label class="setting-switch-card cursor-pointer select-none">
+          <span class="text-xs font-medium text-fg">{{ t('agents.modals.inboundEditor.transparentModeLabel') }}</span>
+          <Switch
+            v-model="form.httpAllowTransparent"
+            :aria-label="t('agents.modals.inboundEditor.allowTransparentAria')"
+          />
+        </label>
       </div>
-      <div class="rounded-md border border-line bg-inset/50 p-3 space-y-2">
+
+      <div class="sm:col-span-12 rounded-md border border-line bg-inset/40 p-3 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-medium text-fg">{{ t('agents.modals.inboundEditor.httpAuthAccountsTitle') }}</span>
-          <button
-            class="inline-flex h-7 px-2.5 items-center gap-1 whitespace-nowrap shrink-0 rounded-md border border-line text-xs text-fg hover:bg-hover"
-            type="button"
-            @click="form.httpAccounts.push({ user: '', pass: '' })"
-          >
+          <span class="font-medium text-xs text-fg">{{ t('agents.modals.inboundEditor.httpAuthAccountsTitle') }}</span>
+          <Button size="xs" type="button" variant="secondary" @click="form.httpAccounts.push({ user: '', pass: '' })">
             <Plus class="h-3.5 w-3.5" />
             {{ t('agents.modals.inboundEditor.addAccount') }}
-          </button>
+          </Button>
         </div>
         <div v-for="(acc, idx) in form.httpAccounts" :key="idx" class="flex items-center gap-2">
-          <input
+          <Input
             v-model="acc.user"
             :placeholder="t('agents.modals.inboundEditor.usernamePlaceholder')"
-            class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            class="flex-1 min-w-0 font-mono"
+            size="sm"
             type="text"
           />
-          <input
+          <Input
             v-model="acc.pass"
             :placeholder="t('agents.modals.inboundEditor.passwordPlaceholder')"
-            class="flex-1 min-w-0 h-7 px-2 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+            class="flex-1 min-w-0 font-mono"
+            size="sm"
             type="text"
           />
           <button
-            class="p-1 shrink-0 text-status-danger hover:bg-status-danger-bg rounded-sm"
+            class="p-1.5 shrink-0 text-status-danger hover:bg-status-danger-bg rounded-md transition-colors"
             type="button"
             @click="form.httpAccounts.splice(idx, 1)"
           >
@@ -287,28 +327,23 @@ const mixedAuthOptions = computed(() =>
       </div>
     </template>
 
+    <!-- Dokodemo-door -->
     <template v-else-if="mode !== 'advanced' && form.protocol === 'dokodemo-door'">
-      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tunnelDestAddrLabel') }}</span>
-        <input
+      <InboundFormField :label="t('agents.modals.inboundEditor.tunnelDestAddrLabel')" class="sm:col-span-7">
+        <Input
           v-model="form.tunnelAddress"
           :placeholder="t('agents.modals.inboundEditor.tunnelDestAddrPlaceholder')"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          class="font-mono"
+          size="sm"
           type="text"
         />
-      </label>
-      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tunnelDestPortLabel') }}</span>
-        <input
-          v-model.number="form.tunnelPort"
-          class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-          max="65535"
-          min="0"
-          type="number"
-        />
-      </label>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tunnelNetworkLabel') }}</span>
+      </InboundFormField>
+
+      <InboundFormField :label="t('agents.modals.inboundEditor.tunnelDestPortLabel')" class="sm:col-span-5">
+        <Input v-model.number="form.tunnelPort" class="font-mono" max="65535" min="0" size="sm" type="number" />
+      </InboundFormField>
+
+      <InboundFormField :label="t('agents.modals.inboundEditor.tunnelNetworkLabel')" class="sm:col-span-12">
         <Select v-model="form.tunnelNetwork">
           <SelectTrigger size="sm">
             <SelectValue />
@@ -319,45 +354,51 @@ const mixedAuthOptions = computed(() =>
             </SelectItem>
           </SelectContent>
         </Select>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <div class="flex items-center gap-1 sm:justify-end">
-          <span class="text-fg-muted">FollowRedirect</span>
-          <SettingHelpTip :content="t('agents.modals.inboundEditor.followRedirectHint')" />
-        </div>
-        <div class="flex items-center gap-2">
+      </InboundFormField>
+
+      <div class="sm:col-span-12 order-last">
+        <label class="setting-switch-card cursor-pointer select-none">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-xs font-medium text-fg">FollowRedirect</span>
+            <SettingHelpTip :content="t('agents.modals.inboundEditor.followRedirectHint')" />
+          </div>
           <Switch v-model="form.tunnelFollowRedirect" />
-        </div>
+        </label>
       </div>
     </template>
 
+    <!-- Hysteria2 (sing-box & Xray native hysteria) -->
     <template v-else-if="mode !== 'advanced' && (form.protocol === 'hysteria2' || form.protocol === 'hysteria')">
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <div class="flex items-center gap-1 sm:justify-end">
-          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.hy2UpLabel') }}</span>
-          <SettingHelpTip :content="t('agents.modals.inboundEditor.hy2MbpsHint')" />
+      <InboundFormField
+        :help="t('agents.modals.inboundEditor.hy2MbpsHint')"
+        :label="t('agents.modals.inboundEditor.hy2UpLabel')"
+        class="sm:col-span-6"
+      >
+        <div class="relative flex items-center">
+          <Input v-model.number="form.hy2UpMbps" class="pr-14 font-mono" min="0" size="sm" type="number" />
+          <span class="pointer-events-none absolute right-2.5 font-mono text-[11px] text-fg-muted">
+            {{ t('agents.modals.inboundEditor.unitMbps') }}
+          </span>
         </div>
-        <input
-          v-model.number="form.hy2UpMbps"
-          class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-          min="0"
-          type="number"
-        />
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <div class="flex items-center gap-1 sm:justify-end">
-          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.hy2DownLabel') }}</span>
-          <SettingHelpTip :content="t('agents.modals.inboundEditor.hy2MbpsHint')" />
+      </InboundFormField>
+
+      <InboundFormField
+        :help="t('agents.modals.inboundEditor.hy2MbpsHint')"
+        :label="t('agents.modals.inboundEditor.hy2DownLabel')"
+        class="sm:col-span-6"
+      >
+        <div class="relative flex items-center">
+          <Input v-model.number="form.hy2DownMbps" class="pr-14 font-mono" min="0" size="sm" type="number" />
+          <span class="pointer-events-none absolute right-2.5 font-mono text-[11px] text-fg-muted">
+            {{ t('agents.modals.inboundEditor.unitMbps') }}
+          </span>
         </div>
-        <input
-          v-model.number="form.hy2DownMbps"
-          class="w-32 h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
-          min="0"
-          type="number"
-        />
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2ObfsModeLabel') }}</span>
+      </InboundFormField>
+
+      <InboundFormField
+        :class="form.hy2ObfsType === 'salamander' ? 'sm:col-span-6' : 'sm:col-span-12'"
+        :label="t('agents.modals.inboundEditor.hy2ObfsModeLabel')"
+      >
         <Select
           :model-value="form.hy2ObfsType || NONE_SENTINEL"
           @update:model-value="
@@ -379,45 +420,54 @@ const mixedAuthOptions = computed(() =>
             </SelectItem>
           </SelectContent>
         </Select>
-      </div>
-      <label
+      </InboundFormField>
+
+      <InboundFormField
         v-if="form.hy2ObfsType === 'salamander'"
-        class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5"
+        :label="t('agents.modals.inboundEditor.hy2ObfsPassLabel')"
+        class="sm:col-span-6"
+        required
       >
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2ObfsPassLabel') }}</span>
-        <input
+        <Input
           v-model="form.hy2ObfsPassword"
           :placeholder="t('agents.modals.inboundEditor.hy2ObfsPassPlaceholder')"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          class="font-mono"
+          size="sm"
           type="text"
         />
-      </label>
-      <label class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.hy2PortHoppingLabel') }}</span>
-        <input
+      </InboundFormField>
+
+      <InboundFormField
+        :class="hasTrailingSchema ? 'sm:col-span-6' : 'sm:col-span-12'"
+        :label="t('agents.modals.inboundEditor.hy2PortHoppingLabel')"
+      >
+        <Input
           v-model="form.hy2PortHopping"
           :placeholder="t('agents.modals.inboundEditor.hy2PortHoppingPlaceholder')"
-          class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs font-mono text-fg"
+          class="font-mono"
+          size="sm"
           type="text"
         />
-      </label>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <div class="flex items-center gap-1 sm:justify-end">
-          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.hy2IgnoreClientLabel') }}</span>
-          <SettingHelpTip :content="t('agents.modals.inboundEditor.hy2IgnoreClientHint')" />
-        </div>
-        <div class="flex flex-wrap items-center gap-2.5">
+      </InboundFormField>
+
+      <div class="sm:col-span-12 order-last">
+        <label class="setting-switch-card cursor-pointer select-none">
+          <div class="min-w-0">
+            <div class="text-xs font-medium text-fg">{{ t('agents.modals.inboundEditor.hy2IgnoreClientLabel') }}</div>
+            <p class="mt-0.5 text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.hy2IgnoreClientHint') }}</p>
+          </div>
           <Switch
             v-model="form.hy2IgnoreClientBandwidth"
             :aria-label="t('agents.modals.inboundEditor.hy2IgnoreClientAria')"
+            class="shrink-0"
           />
-        </div>
+        </label>
       </div>
     </template>
 
+    <!-- TUIC v5 -->
     <template v-else-if="mode !== 'advanced' && form.protocol === 'tuic'">
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tuicCcLabel') }}</span>
+      <InboundFormField :label="t('agents.modals.inboundEditor.tuicCcLabel')" class="sm:col-span-12">
         <Select
           :model-value="form.tuicCongestionControl"
           @update:model-value="
@@ -435,10 +485,13 @@ const mixedAuthOptions = computed(() =>
             </SelectItem>
           </SelectContent>
         </Select>
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-center gap-x-4 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.tuicZeroRttLabel') }}</span>
-        <Switch v-model="form.tuicZeroRttHandshake" :aria-label="t('agents.modals.inboundEditor.tuicZeroRttAria')" />
+      </InboundFormField>
+
+      <div class="sm:col-span-12 order-last">
+        <label class="setting-switch-card cursor-pointer select-none">
+          <span class="text-xs font-medium text-fg">{{ t('agents.modals.inboundEditor.tuicZeroRttLabel') }}</span>
+          <Switch v-model="form.tuicZeroRttHandshake" :aria-label="t('agents.modals.inboundEditor.tuicZeroRttAria')" />
+        </label>
       </div>
     </template>
   </div>

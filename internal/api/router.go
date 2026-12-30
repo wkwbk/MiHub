@@ -276,8 +276,6 @@ func NewRouter(opts RouterOptions) *Router {
 		cache:            opts.Cache,
 		settings:         opts.Settings,
 		master:           opts.Master,
-		syncProfileUpd:   rt.syncSinkOnProfileUpdated,
-		syncProfilesDel:  rt.syncSinkOnProfilesDeleted,
 		syncAuthBindings: rt.SyncMasterProfileBindings,
 	})
 	rt.subSvc = newSubscriptionService(subscriptionServiceDeps{
@@ -290,18 +288,17 @@ func NewRouter(opts RouterOptions) *Router {
 	})
 	rt.registerEventSubscribers()
 	rt.telegram = telegram.NewService(telegram.Deps{
-		Settings:                opts.Settings,
-		Data:                    opts.Data,
-		Cache:                   opts.Cache,
-		Backup:                  opts.Backup,
-		Cron:                    opts.Cron,
-		Agent:                   newAgentTelegramOps(opts.Master),
-		Notifier:                notifier,
-		PublicURL:               opts.PublicURL,
-		Logger:                  effectiveLogger,
-		LogManager:              logMgr,
-		OutboundPolicy:          opts.OutboundPolicy,
-		RotateSubscriptionToken: rt.RotateSubscriptionToken,
+		Settings:       opts.Settings,
+		Data:           opts.Data,
+		Cache:          opts.Cache,
+		Backup:         opts.Backup,
+		Cron:           opts.Cron,
+		Agent:          newAgentTelegramOps(opts.Master),
+		Notifier:       notifier,
+		PublicURL:      opts.PublicURL,
+		Logger:         effectiveLogger,
+		LogManager:     logMgr,
+		OutboundPolicy: opts.OutboundPolicy,
 	})
 
 	rt.extMux = rt.buildExternalAPIMux()

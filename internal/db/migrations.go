@@ -98,9 +98,31 @@ func (d *DB) Migrate(ctx context.Context) error {
 	}
 	rows.Close()
 
+	maxEmbeddedVersion := 0
+	if len(migrations) > 0 {
+		maxEmbeddedVersion = migrations[len(migrations)-1].version
+	}
+	maxAppliedVersion := 0
+	for ver := range applied {
+		if ver > maxAppliedVersion {
+			maxAppliedVersion = ver
+		}
+	}
+
 	for _, m := range migrations {
 		if existingSum, ok := applied[m.version]; ok {
 			if existingSum != m.checksum {
+				if m.version == 1 {
+					return fmt.Errorf(
+						"incompatible legacy database schema (migration 1 %s checksum mismatch: db=%s embedded=%s): "+
+							"in-place SQLite upgrade from pre-single-outlet MiHub is not supported; "+
+							"export a JSON backup in the previous version, move/remove the old mihub.db to start fresh, and import the JSON backup "+
+							"(检测到旧版数据库结构，当前版本已重置单出口架构基线，不支持直接复用旧 mihub.db 原地升级；请先在旧版导出 JSON 备份，移走旧 mihub.db 启动新库后再通过备份恢复自动迁移)",
+						m.name,
+						existingSum,
+						m.checksum,
+					)
+				}
 				return fmt.Errorf("migration %d (%s) checksum mismatch: db=%s embedded=%s", m.version, m.name, existingSum, m.checksum)
 			}
 			continue
@@ -109,6 +131,15 @@ func (d *DB) Migrate(ctx context.Context) error {
 		if err := d.applyMigration(ctx, m, disableForeignKeys); err != nil {
 			return err
 		}
+	}
+
+	if maxAppliedVersion > maxEmbeddedVersion {
+		return fmt.Errorf(
+			"incompatible database schema version %d (binary supports up to %d): "+
+				"please use a matching MiHub binary or migrate via JSON backup restore",
+			maxAppliedVersion,
+			maxEmbeddedVersion,
+		)
 	}
 
 	return nil

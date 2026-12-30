@@ -111,7 +111,7 @@ func TestXDriveTransportValidationRenderingAndShareLink(t *testing.T) {
 	// 1. Capabilities catalog includes declarative xdrive TransportDescriptor.
 	cat := cores.Catalog()
 	xd, ok := cat.Transports["xdrive"]
-	if !ok || len(xd.Fields) < 5 || len(xd.ClientsSupported) == 0 {
+	if !ok || len(xd.Fields) < 5 {
 		t.Fatalf("expected xdrive transport descriptor with schema fields, got %+v", xd)
 	}
 

@@ -256,7 +256,7 @@ func (rt *Router) FlushAnalytics(ctx context.Context) {
 
 func buildAnalyticsEventFromContext(
 	tsMs int64,
-	profileID, profileName, shareID, shareRemark, accessType, outcome, rejectReason string,
+	userID, userName, profileID, profileName, accessType, outcome, rejectReason string,
 	httpStatus int,
 	clientIP, clientUA, domain, targetFormat, refererHost, language string,
 	geo geoip.Info,
@@ -275,10 +275,10 @@ func buildAnalyticsEventFromContext(
 	return repo.AnalyticsEvent{
 		ID:           randomUUID(),
 		TsMs:         tsMs,
+		UserID:       userID,
+		UserName:     userName,
 		ProfileID:    profileID,
 		ProfileName:  profileName,
-		ShareID:      shareID,
-		ShareRemark:  shareRemark,
 		AccessType:   accessType,
 		Outcome:      outcome,
 		RejectReason: rejectReason,

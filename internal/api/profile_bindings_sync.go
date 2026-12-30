@@ -9,7 +9,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-// BuildProfileAuthBindings constructs MasterServer's authorization matrix from persisted profiles and profile_members.
+// BuildProfileAuthBindings constructs MasterServer's authorization matrix from persisted route plans and user_subscriptions.plan_id.
 // Must be called outside MasterServer.mu to preserve strict lock ordering.
 func BuildProfileAuthBindings(ctx context.Context, dataRepo *repo.DataRepo) ([]protocol.ProfileAuthBinding, error) {
 	if dataRepo == nil {
@@ -19,16 +19,16 @@ func BuildProfileAuthBindings(ctx context.Context, dataRepo *repo.DataRepo) ([]p
 	if err != nil {
 		return nil, err
 	}
-	members, err := dataRepo.ListAllProfileMembers(ctx)
+	userSubs, err := dataRepo.ListAllUserSubscriptions(ctx, 0)
 	if err != nil {
 		return nil, err
 	}
 	membersByProfile := make(map[string][]string)
-	for _, rec := range members {
-		if rec.ProfileID == "" || rec.MemberID == "" {
+	for _, sub := range userSubs {
+		if sub.PlanID == "" || sub.UserID == "" {
 			continue
 		}
-		membersByProfile[rec.ProfileID] = append(membersByProfile[rec.ProfileID], rec.MemberID)
+		membersByProfile[sub.PlanID] = append(membersByProfile[sub.PlanID], sub.UserID)
 	}
 
 	out := make([]protocol.ProfileAuthBinding, 0, len(profiles))
@@ -44,12 +44,7 @@ func BuildProfileAuthBindings(ctx context.Context, dataRepo *repo.DataRepo) ([]p
 		if b, ok := p["enabled"].(bool); ok {
 			enabled = b
 		}
-		var expiresAtMs int64
-		if expTime, ok := parseProfileExpiresAt(p); ok {
-			expiresAtMs = expTime.UnixMilli()
-		}
 		shSrc, _ := profileUsesSelfHostedSource(p)
-
 		mids := protocol.NormalizeTags(membersByProfile[pid])
 
 		var subIDs []string
@@ -67,7 +62,6 @@ func BuildProfileAuthBindings(ctx context.Context, dataRepo *repo.DataRepo) ([]p
 			ProfileID:        pid,
 			ProfileName:      strings.TrimSpace(strVal(p, "name")),
 			Enabled:          enabled,
-			ExpiresAtMs:      expiresAtMs,
 			SelfHostedSource: shSrc,
 			MemberIDs:        mids,
 			SubProfileIDs:    protocol.NormalizeTags(subIDs),
@@ -76,7 +70,7 @@ func BuildProfileAuthBindings(ctx context.Context, dataRepo *repo.DataRepo) ([]p
 	return out, nil
 }
 
-// SyncMasterProfileBindings reloads profile authorization bindings from SQLite and pushes any per-worker diffs to MasterServer.
+// SyncMasterProfileBindings reloads plan authorization bindings from SQLite and pushes any per-worker diffs to MasterServer.
 func (rt *Router) SyncMasterProfileBindings(ctx context.Context) ([]string, error) {
 	if rt == nil || rt.data == nil || rt.master == nil {
 		return nil, nil
@@ -88,17 +82,19 @@ func (rt *Router) SyncMasterProfileBindings(ctx context.Context) ([]string, erro
 	return rt.master.SyncProfileBindings(ctx, bindings)
 }
 
-func (rt *Router) invalidateMemberShareCaches(ctx context.Context, memberID string) {
-	if rt == nil || rt.data == nil || rt.cache == nil {
+func (rt *Router) invalidateUserSubCaches(ctx context.Context, userIDs ...string) {
+	if rt == nil || rt.cache == nil {
 		return
 	}
-	shares, err := rt.data.ListProfileSharesByMemberID(ctx, memberID)
-	if err == nil {
-		for _, sh := range shares {
-			rt.invalidateShareCaches(ctx, sh.ID)
+	prefixes := []string{
+		repo.RuntimePrefixSubResp,
+		repo.RuntimePrefixSubGuard,
+	}
+	for _, uid := range userIDs {
+		if clean := strings.TrimSpace(uid); clean != "" {
+			prefixes = append(prefixes, shareGracePrefix(clean))
 		}
 	}
-	// Also clear all L1 subscription response & cooldown caches so clients pull fresh credentials immediately.
-	rt.cache.RuntimeDeleteByPrefix(repo.RuntimePrefixSubResp, repo.RuntimePrefixSubGuard)
+	rt.cache.RuntimeDeleteByPrefix(prefixes...)
 	rt.cache.BumpRuntimeEpoch()
 }

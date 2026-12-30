@@ -1,29 +1,76 @@
-import type { ProfileShareItem } from '@/core/types.js';
-import type { UserSpec } from '@/core/agent-types.js';
-import { API_ENDPOINTS, MEMBERS_PATHS, PROFILE_MEMBERS_PATHS } from '@/constants/api-endpoints.js';
+import type { UserSubClientPolicy, UserSubExpireMode, UserSubFailAction, UserSubStatus } from '@/core/types.js';
+import type { UserKind, UserSpec } from '@/core/agent-types.js';
+import { API_ENDPOINTS, MEMBERS_PATHS } from '@/constants/api-endpoints.js';
 import { api, APIError } from '@/lib/http.js';
 
-export interface ProfileMemberItem {
-  profileId: string;
-  memberId: string;
-  primaryShareId: string;
-  boundAt: number;
-  member: UserSpec;
-  primaryShare: ProfileShareItem | null;
+export interface UserSubscription {
+  userId: string;
+  planId: string;
+  token: string;
+  displayName: string;
+  description: string;
+  tags: string[];
+  burnAfterRead: boolean;
+  maxUses: number;
+  usedCount: number;
+  graceSeconds: number;
+  expireMode: UserSubExpireMode;
+  expireDurationSec: number;
+  expiresAt: number | null;
+  firstUsedAt: number | null;
+  passcode: string;
+  lockedTarget: string;
+  hideTrafficInfo: boolean;
+  clientPolicy: UserSubClientPolicy;
+  allowedClients: string[];
+  maxUniqueIps: number;
+  ipWindowHours: number;
+  failAction: UserSubFailAction;
+  shortLink: string;
+  notifyOnAccess: boolean;
+  fetchMinInterval: number | null;
+  fetchLimitMode: 'cache' | 'strict';
+  portalMode: 'inherit' | 'portal' | 'redirect' | 'raw';
+  portalRedirectUrl: string;
+  portalNotice: string;
+  lastUsedAt: number | null;
+  lastUsedIp: string;
+  lastUsedUa: string;
+  createdAt: number;
+  updatedAt: number;
+  activeIpCount: number;
+  status: UserSubStatus;
 }
 
-export interface GlobalMemberBoundProfile {
-  profileId: string;
-  profileName: string;
-  primaryShareId: string;
-  boundAt: number;
-  shareToken?: string;
-  shareStatus?: string;
+export interface GlobalMemberBoundPlan {
+  planId: string;
+  planName: string;
+  enabled: boolean;
+}
+
+export interface UserShortLinkRecord {
+  userId: string;
+  apiUrl: string;
+  slug: string;
+  shortUrl: string;
+  targetUrl: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface UserSubIPItem {
+  userId: string;
+  ipKey: string;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  hitCount: number;
 }
 
 export interface GlobalMemberItem {
   member: UserSpec;
-  profiles: GlobalMemberBoundProfile[];
+  subscription: UserSubscription | null;
+  plan: GlobalMemberBoundPlan | null;
+  shortLinks: UserShortLinkRecord[];
 }
 
 export interface MemberTrafficHistoryBucket {
@@ -47,7 +94,7 @@ export interface MemberTrafficHistoryResponse {
 }
 
 export interface UpsertMemberPayload {
-  memberId?: string;
+  kind?: UserKind;
   email?: string;
   note?: string;
   uuid?: string;
@@ -59,50 +106,36 @@ export interface UpsertMemberPayload {
   resetDay?: number;
   maxOnlineIps?: number;
   maxIpAction?: string;
-  profileIds?: string[];
-  remark?: string;
-  shareRemark?: string;
+  planId?: string;
+  token?: string;
+  displayName?: string;
+  description?: string;
+  tags?: string[];
+  burnAfterRead?: boolean;
+  maxUses?: number;
+  graceSeconds?: number;
+  expireMode?: UserSubExpireMode;
+  expireDurationSec?: number;
+  expiresAt?: number | null;
+  passcode?: string;
+  lockedTarget?: string;
+  hideTrafficInfo?: boolean;
+  clientPolicy?: UserSubClientPolicy;
+  allowedClients?: string[];
+  maxUniqueIps?: number;
+  ipWindowHours?: number;
+  failAction?: UserSubFailAction;
+  shortLink?: string;
+  notifyOnAccess?: boolean;
+  fetchMinInterval?: number | null;
+  fetchLimitMode?: 'cache' | 'strict';
+  portalMode?: 'inherit' | 'portal' | 'redirect' | 'raw';
+  portalRedirectUrl?: string;
+  portalNotice?: string;
 }
 
-export async function fetchProfileMembers(profileId: string): Promise<ProfileMemberItem[]> {
-  const res = await api.get<{ success?: boolean; data?: ProfileMemberItem[] }>(PROFILE_MEMBERS_PATHS.list(profileId));
-  return Array.isArray(res.data) ? res.data : [];
-}
-
-export async function addProfileMember(profileId: string, payload: UpsertMemberPayload): Promise<ProfileMemberItem> {
-  const res = await api.post<{ success?: boolean; data?: ProfileMemberItem }>(
-    PROFILE_MEMBERS_PATHS.list(profileId),
-    payload,
-  );
-  if (!res.data) throw new APIError('Failed to add profile member', 500, { code: 'INVALID_RESPONSE' });
-  return res.data;
-}
-
-export async function updateProfileMember(
-  profileId: string,
-  memberId: string,
-  payload: UpsertMemberPayload,
-): Promise<UserSpec> {
-  const res = await api.patch<{ success?: boolean; data?: UserSpec }>(
-    PROFILE_MEMBERS_PATHS.item(profileId, memberId),
-    payload,
-  );
-  if (!res.data) throw new APIError('Failed to update profile member', 500, { code: 'INVALID_RESPONSE' });
-  return res.data;
-}
-
-export async function removeProfileMember(
-  profileId: string,
-  memberId: string,
-  options?: { deleteUser?: boolean },
-): Promise<{ success: boolean; userDeleted?: boolean }> {
-  const base = PROFILE_MEMBERS_PATHS.item(profileId, memberId);
-  const url = options?.deleteUser ? `${base}?deleteUser=true` : base;
-  return await api.del<{ success: boolean; userDeleted?: boolean }>(url);
-}
-
-export async function fetchMembers(): Promise<GlobalMemberItem[]> {
-  const res = await api.get<{ success?: boolean; data?: GlobalMemberItem[] }>(MEMBERS_PATHS.list());
+export async function fetchMembers(kind?: UserKind | 'all'): Promise<GlobalMemberItem[]> {
+  const res = await api.get<{ success?: boolean; data?: GlobalMemberItem[] }>(MEMBERS_PATHS.list(kind));
   return Array.isArray(res.data) ? res.data : [];
 }
 
@@ -112,14 +145,26 @@ export async function createMember(payload: UpsertMemberPayload): Promise<Global
   return res.data;
 }
 
-export async function updateMember(memberId: string, payload: UpsertMemberPayload): Promise<UserSpec> {
-  const res = await api.patch<{ success?: boolean; data?: UserSpec }>(MEMBERS_PATHS.item(memberId), payload);
+export async function updateMember(memberId: string, payload: UpsertMemberPayload): Promise<GlobalMemberItem> {
+  const res = await api.patch<{ success?: boolean; data?: GlobalMemberItem }>(MEMBERS_PATHS.item(memberId), payload);
   if (!res.data) throw new APIError('Failed to update member', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
 
 export async function deleteMember(memberId: string): Promise<{ success: boolean }> {
   return await api.del<{ success: boolean }>(MEMBERS_PATHS.item(memberId));
+}
+
+export async function rotateMemberToken(memberId: string): Promise<GlobalMemberItem> {
+  const res = await api.post<{ success?: boolean; data?: GlobalMemberItem }>(MEMBERS_PATHS.rotateToken(memberId), {});
+  if (!res.data) throw new APIError('Failed to rotate member token', 500, { code: 'INVALID_RESPONSE' });
+  return res.data;
+}
+
+export async function resetMemberUsage(memberId: string): Promise<GlobalMemberItem> {
+  const res = await api.post<{ success?: boolean; data?: GlobalMemberItem }>(MEMBERS_PATHS.resetUsage(memberId), {});
+  if (!res.data) throw new APIError('Failed to reset member usage', 500, { code: 'INVALID_RESPONSE' });
+  return res.data;
 }
 
 export async function resetMemberTraffic(memberId: string): Promise<{ success: boolean; data?: UserSpec }> {
@@ -138,4 +183,33 @@ export async function kickMember(
 
 export async function fetchMemberTrafficHistory(memberId: string, hours = 24): Promise<MemberTrafficHistoryResponse> {
   return await api.get<MemberTrafficHistoryResponse>(MEMBERS_PATHS.trafficHistory(memberId, hours));
+}
+
+export async function fetchMemberSubIPs(memberId: string): Promise<UserSubIPItem[]> {
+  const res = await api.get<{ success?: boolean; data?: UserSubIPItem[] }>(MEMBERS_PATHS.subIps(memberId));
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+export async function kickMemberSubIP(
+  memberId: string,
+  ipKey: string,
+): Promise<{ success: boolean; removed?: boolean }> {
+  return await api.post<{ success: boolean; removed?: boolean }>(MEMBERS_PATHS.kickSubIp(memberId), { ipKey });
+}
+
+export async function createUserShortLink(payload: {
+  url: string;
+  slug?: string;
+  userId?: string;
+  saveToUser?: boolean;
+}): Promise<{
+  success: boolean;
+  shortUrl: string;
+  slug: string;
+  url: string;
+  userId?: string;
+  savedToUser?: boolean;
+  error?: string;
+}> {
+  return await api.post(API_ENDPOINTS.SHORTLINK_CREATE, payload);
 }

@@ -63,7 +63,6 @@ func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T
 		linkID := fmt.Sprintf("perfprof-%d", i)
 		code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 			"name":          fmt.Sprintf("PerfProfile-%d", i),
-			"linkId":        linkID,
 			"enabled":       true,
 			"subscriptions": []string{subIDs[i]},
 		})
@@ -71,6 +70,15 @@ func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T
 			t.Fatalf("create profile %d: %d %+v", i, code, profRes)
 		}
 		profileIDs[i] = profRes["data"].(map[string]any)["id"].(string)
+		code, uRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+			"email":  fmt.Sprintf("PerfUser-%d", i),
+			"kind":   "public",
+			"token":  linkID,
+			"planId": profileIDs[i],
+		})
+		if code != http.StatusCreated {
+			t.Fatalf("create user %d: %d %+v", i, code, uRes)
+		}
 		linkIDs[i] = linkID
 	}
 
@@ -165,30 +173,34 @@ func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T
 		t.Fatalf("expected 304 Not Modified, got %d", resp304.StatusCode)
 	}
 
-	// 3. Linearizable read of write-behind downloadCount before background flush (profile 0 pulled 4 times: prime + burst + gzip + 304).
-	_, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
+	// 3. Linearizable read of write-behind usedCount before background flush (PerfUser-0 pulled 4 times: prime + burst + gzip + 304).
+	_, membersRes := doAdminJSON(t, base, http.MethodGet, "/api/members?kind=public", nil)
 	foundDC := int64(-1)
-	for _, raw := range dataRes["profiles"].([]any) {
-		pm := raw.(map[string]any)
-		if pm["id"] == profileIDs[0] {
-			if dc, ok := repo.ToInt64(pm["downloadCount"]); ok {
+	for _, raw := range membersRes["data"].([]any) {
+		it := raw.(map[string]any)
+		subMap, _ := it["subscription"].(map[string]any)
+		if subMap != nil && subMap["token"] == linkIDs[0] {
+			if dc, ok := repo.ToInt64(subMap["usedCount"]); ok {
 				foundDC = dc
 			}
 		}
 	}
 	if foundDC != 4 {
-		t.Fatalf("expected linearizable downloadCount=4 before flush, got %d", foundDC)
+		t.Fatalf("expected linearizable usedCount=4 before flush, got %d", foundDC)
 	}
 
-	// 4. Verify concurrent unlimited share write-behind vs limited maxUses=1 strict atomicity.
+	// 4. Verify concurrent unlimited temporary user write-behind vs limited maxUses=1 strict atomicity.
 
-	// Unlimited share (graceSeconds=0 so every pull counts): 6 concurrent pulls all succeed and overlay usedCount == 6 immediately.
-	code, shUnlimRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profileIDs[1]+"/shares", map[string]any{
+	// Unlimited temporary user (graceSeconds=0 so every pull counts): 6 concurrent pulls all succeed and overlay usedCount == 6 immediately.
+	code, shUnlimRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":        "PerfUnlim",
+		"kind":         "temporary",
 		"token":        "perf-unlim",
 		"graceSeconds": 0,
+		"planId":       profileIDs[1],
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create unlimited share: %d %+v", code, shUnlimRes)
+		t.Fatalf("create unlimited user: %d %+v", code, shUnlimRes)
 	}
 	for i := 0; i < 6; i++ {
 		wg.Add(1)
@@ -209,24 +221,27 @@ func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T
 		}()
 	}
 	wg.Wait()
-	_, shListRes := doAdminJSON(t, base, http.MethodGet, "/api/profiles/"+profileIDs[1]+"/shares", nil)
+	_, shListRes := doAdminJSON(t, base, http.MethodGet, "/api/members?kind=temporary", nil)
 	var unlimUsed int64 = -1
 	for _, raw := range shListRes["data"].([]any) {
-		sm := raw.(map[string]any)
+		sm := raw.(map[string]any)["subscription"].(map[string]any)
 		if sm["token"] == "perf-unlim" {
 			unlimUsed, _ = repo.ToInt64(sm["usedCount"])
 		}
 	}
 	if unlimUsed != 6 {
-		t.Fatalf("expected linearizable unlimited share usedCount=6, got %d", unlimUsed)
+		t.Fatalf("expected linearizable unlimited user usedCount=6, got %d", unlimUsed)
 	}
 
-	// Limited share (maxUses=1, graceSeconds=0) even after priming L1 render cache: under 6 concurrent pulls, EXACTLY 1 succeeds!
-	code, shLimRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profileIDs[2]+"/shares", map[string]any{
+	// Limited temporary user (maxUses=1, graceSeconds=0) even after priming L1 render cache: under 6 concurrent pulls, EXACTLY 1 succeeds!
+	code, shLimRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":        "PerfLim1",
+		"kind":         "temporary",
 		"token":        "perf-lim1",
 		"maxUses":      1,
 		"graceSeconds": 0,
 		"failAction":   "disguise",
+		"planId":       profileIDs[2],
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create limited share: %d %+v", code, shLimRes)

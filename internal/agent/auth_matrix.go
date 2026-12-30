@@ -39,9 +39,6 @@ func (s *MasterServer) expandProfileSourcesLocked(rootID string, nowMs int64) []
 		if !ok || !b.Enabled {
 			return
 		}
-		if b.ExpiresAtMs > 0 && b.ExpiresAtMs <= nowMs {
-			return
-		}
 		if b.SelfHostedSource.Enabled {
 			out = append(out, b.SelfHostedSource)
 		}
@@ -54,7 +51,7 @@ func (s *MasterServer) expandProfileSourcesLocked(rootID string, nowMs int64) []
 }
 
 func (s *MasterServer) profileBindingMatchesInboundLocked(rootB protocol.ProfileAuthBinding, wk *protocol.WorkerInfo, ib *protocol.InboundSpec, nowMs int64) bool {
-	if !rootB.Enabled || (rootB.ExpiresAtMs > 0 && rootB.ExpiresAtMs <= nowMs) {
+	if !rootB.Enabled {
 		return false
 	}
 	sources := s.expandProfileSourcesLocked(rootB.ProfileID, nowMs)
@@ -87,7 +84,7 @@ func (s *MasterServer) authorizedUserIDsForInboundLocked(ib *protocol.InboundSpe
 				if mid == "" {
 					continue
 				}
-				if u, ok := s.state.Users[mid]; ok && u != nil {
+				if u, ok := s.state.Users[mid]; ok && u != nil && protocol.NormalizeUserKind(u.Kind) != protocol.UserKindPublic {
 					result[u.ID] = struct{}{}
 				}
 			}
@@ -101,12 +98,15 @@ func (s *MasterServer) userAuthorizedForInboundLocked(u *protocol.UserSpec, ib *
 	if u == nil || ib == nil || isInternalRelayInbound(ib) || xraycfg.IsClientlessProtocol(ib.Protocol) {
 		return false
 	}
+	if protocol.NormalizeUserKind(u.Kind) == protocol.UserKindPublic {
+		return false
+	}
 	wk := s.state.Workers[ib.WorkerID]
 	if wk == nil || len(s.profileBindings) == 0 {
 		return false
 	}
 	for _, rootB := range s.profileBindings {
-		if !rootB.Enabled || (rootB.ExpiresAtMs > 0 && rootB.ExpiresAtMs <= nowMs) {
+		if !rootB.Enabled {
 			continue
 		}
 		if !containsStringExact(rootB.MemberIDs, u.ID) {
@@ -474,6 +474,48 @@ func (s *MasterServer) DeleteMemberUser(ctx context.Context, memberID string) (f
 	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
 		s.mu.Unlock()
 		return true, saveErr
+	}
+	s.mu.Unlock()
+	return true, nil
+}
+
+// SyncTemporaryUserExpiry updates a temporary user's ExpiryTime (e.g. when after_first_use activates)
+// and evicts/kicks the user if already expired.
+func (s *MasterServer) SyncTemporaryUserExpiry(ctx context.Context, memberID string, expiresAtMs int64) (bool, error) {
+	memberID = strings.TrimSpace(memberID)
+	if memberID == "" || expiresAtMs <= 0 {
+		return false, nil
+	}
+	now := time.Now()
+	nowMs := now.UnixMilli()
+	s.mu.Lock()
+	u, exists := s.state.Users[memberID]
+	if !exists || u == nil {
+		s.mu.Unlock()
+		return false, nil
+	}
+	if u.ExpiryTime == expiresAtMs {
+		s.mu.Unlock()
+		return false, nil
+	}
+	u.ExpiryTime = expiresAtMs
+	u.UpdatedAt = now.UTC().Format(time.RFC3339)
+	var affected map[string]struct{}
+	if expiresAtMs <= nowMs && u.Enable {
+		u.Enable = false
+		affected = s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
+		s.kickUserOnWorkersLocked(u, affected, "kick-expire", now)
+		if len(affected) > 0 {
+			s.bumpWorkersLocked(affected, nowMs)
+		}
+	}
+	s.markDirtyTablesLocked(tableUsers)
+	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
+		s.mu.Unlock()
+		return false, saveErr
+	}
+	for wid := range affected {
+		s.signalWorkerSessionLocked(wid)
 	}
 	s.mu.Unlock()
 	return true, nil

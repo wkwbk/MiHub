@@ -55,13 +55,12 @@ var (
 		runtimeFields: []string{"probe", "network"},
 	}
 	profileEditableFields = []string{
-		"name", "description", "linkId", "shortLink",
-		"enabled", "isPublic", "notifyOnAccess", "subscriptions", "manualNodes", "subProfiles",
+		"name", "description",
+		"enabled", "subscriptions", "manualNodes", "subProfiles",
 		"tags", "transformMode", "smartPreset", "customVisualRules", "templateConfig",
 		"enableUdp", "skipCertVerify", "enableRelay", "target",
 		"prefixSettings", "operators",
-		"expiresAt", "fetchMinInterval", "fetchLimitMode", "portalMode",
-		"portalRedirectUrl", "portalNotice", "multiSocksEnabled", "multiSocksLite",
+		"multiSocksEnabled", "multiSocksLite",
 		"multiSocksStartPort", "multiSocksListen", "multiSocksUsername",
 		"multiSocksPassword", "multiSocksMaxPorts", "interval",
 		"regionOverrides", "preferMrsRules", "exclude", "include",
@@ -404,13 +403,7 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 	if _, has := raw["tags"]; has || out["tags"] != nil {
 		out["tags"] = repo.NormalizeTagArray(out["tags"])
 	}
-	out["linkId"] = strings.TrimSpace(strVal(out, "linkId"))
-	if out["linkId"] == "" {
-		if prevLink := strings.TrimSpace(strVal(base, "linkId")); prevLink != "" {
-			out["linkId"] = prevLink
-		}
-	}
-	for _, trimKey := range []string{"portalNotice", "multiSocksUsername", "multiSocksPassword", "templateConfig"} {
+	for _, trimKey := range []string{"multiSocksUsername", "multiSocksPassword", "templateConfig"} {
 		if _, exists := out[trimKey]; exists {
 			out[trimKey] = strings.TrimSpace(strVal(out, trimKey))
 		}
@@ -420,29 +413,6 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 		enabled = b
 	}
 	out["enabled"] = enabled
-	isPub := false
-	if b, ok := out["isPublic"].(bool); ok {
-		isPub = b
-	}
-	out["isPublic"] = isPub
-	notifyOnAccess := true
-	if b, ok := out["notifyOnAccess"].(bool); ok {
-		notifyOnAccess = b
-	}
-	out["notifyOnAccess"] = notifyOnAccess
-
-	if dc, ok := repo.ToInt64(base["downloadCount"]); ok {
-		out["downloadCount"] = dc
-	} else {
-		out["downloadCount"] = int64(0)
-	}
-
-	rawSL := strings.TrimSpace(strVal(out, "shortLink"))
-	if strings.HasPrefix(strings.ToLower(rawSL), "http://") || strings.HasPrefix(strings.ToLower(rawSL), "https://") {
-		out["shortLink"] = rawSL
-	} else {
-		out["shortLink"] = ""
-	}
 
 	if tm, exists := raw["transformMode"]; exists {
 		s := strings.ToLower(strings.TrimSpace(fmt.Sprint(tm)))
@@ -473,26 +443,6 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 			} else {
 				return nil, fmt.Errorf("%s 必须为布尔值或 null", boolKey)
 			}
-		}
-	}
-	if pm, exists := raw["portalMode"]; exists {
-		s := strings.ToLower(strings.TrimSpace(fmt.Sprint(pm)))
-		if pm == nil || s == "" {
-			out["portalMode"] = "inherit"
-		} else if s != "inherit" && s != "portal" && s != "redirect" && s != "raw" {
-			return nil, fmt.Errorf("portalMode 仅支持 inherit、portal、redirect 或 raw")
-		} else {
-			out["portalMode"] = s
-		}
-	}
-	if pru, exists := raw["portalRedirectUrl"]; exists {
-		s := strings.TrimSpace(fmt.Sprint(pru))
-		if pru == nil || s == "" {
-			out["portalRedirectUrl"] = ""
-		} else if !repo.IsValidHTTPURL(s) {
-			return nil, fmt.Errorf("门户跳转链接必须是有效的 http:// 或 https:// 地址")
-		} else {
-			out["portalRedirectUrl"] = s
 		}
 	}
 	if sp, exists := raw["multiSocksStartPort"]; exists {

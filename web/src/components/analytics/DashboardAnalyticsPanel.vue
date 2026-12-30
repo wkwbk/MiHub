@@ -383,7 +383,6 @@ async function handleClearAnalytics(): Promise<void> {
   try {
     await clearAnalyticsWithQuery(queryClient, {
       profileId: selectedProfileId.value,
-      resetCounts: true,
     });
     const storeProfiles = (dataStore?.profiles || []) as ProfileConfig[];
     if (selectedProfileId.value) {
@@ -864,12 +863,6 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                     </span>
                     <span class="text-sm font-semibold text-fg truncate">
                       {{ ev.profileName || ev.profileId || t('analytics.globalFallback') }}
-                    </span>
-                    <span
-                      v-if="ev.shareRemark || ev.shareId"
-                      class="inline-flex items-center rounded-sm border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium leading-snug text-sky-600 dark:text-sky-400 shrink-0"
-                    >
-                      {{ ev.shareRemark || ev.shareId }}
                     </span>
                   </div>
 

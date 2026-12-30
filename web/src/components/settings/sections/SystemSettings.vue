@@ -861,9 +861,9 @@ async function confirmImportAgentState(): Promise<void> {
           </h4>
           <p class="text-xs text-fg-muted leading-relaxed">
             <span>
-              {{ t('systemSettings.factoryResetDescPrefix') }}<strong class="font-semibold text-fg">{{
-                t('systemSettings.factoryResetDescEmphasis')
-              }}</strong>{{ t('systemSettings.factoryResetDescSuffix') }}
+              {{ t('systemSettings.factoryResetDescPrefix')
+              }}<strong class="font-semibold text-fg">{{ t('systemSettings.factoryResetDescEmphasis') }}</strong
+              >{{ t('systemSettings.factoryResetDescSuffix') }}
             </span>
           </p>
         </div>

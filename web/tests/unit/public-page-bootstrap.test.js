@@ -53,11 +53,9 @@ function makeSampleBootstrapPayload(overrides = {}) {
       data: [
         {
           id: 'p1',
-          linkId: 'p1',
           name: '直出公开订阅',
           description: '零闪烁首屏卡片',
           tags: ['高速'],
-          shortLink: '',
           subscriptionCount: 2,
           manualNodeCount: 3,
         },
@@ -413,7 +411,7 @@ describe('public page bootstrap & single-stage loading', () => {
 
     profilesDeferred.resolve({
       success: true,
-      data: [{ id: 'p2', linkId: 'p2', name: '后台刷新后的订阅', tags: [], subscriptionCount: 1, manualNodeCount: 0 }],
+      data: [{ id: 'p2', name: '后台刷新后的订阅', tags: [], subscriptionCount: 1, manualNodeCount: 0 }],
       config: { hero: { title1: '首屏直出', title2: '无需等待', description: '已刷新' } },
     });
     await flushPromises();

@@ -614,7 +614,9 @@ onUnmounted(() => {
                 </div>
                 <span :class="ib.enabled ? 'text-emerald-500' : 'text-fg-subtle'" class="shrink-0 text-[10px]">
                   {{
-                    ib.enabled ? t('profileModal.selfHosted.statusEnabled') : t('profileModal.selfHosted.statusDisabled')
+                    ib.enabled
+                      ? t('profileModal.selfHosted.statusEnabled')
+                      : t('profileModal.selfHosted.statusDisabled')
                   }}
                 </span>
               </label>
@@ -801,9 +803,7 @@ onUnmounted(() => {
             </div>
 
             <div class="space-y-1">
-              <span class="block text-[11px] text-fg-muted">{{
-                t('profileModal.selfHosted.nameTemplateLabel')
-              }}</span>
+              <span class="block text-[11px] text-fg-muted">{{ t('profileModal.selfHosted.nameTemplateLabel') }}</span>
               <input
                 :placeholder="t('profileModal.selfHosted.nameTemplatePlaceholder')"
                 :value="source.nameTemplate || ''"

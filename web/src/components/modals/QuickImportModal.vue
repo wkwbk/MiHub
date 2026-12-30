@@ -1,7 +1,6 @@
 <script lang="ts" setup>
 import { computed, onMounted, ref } from 'vue';
 import type { PublicProfileItem } from '@/core/types.js';
-import { getProfileLinkId } from '@/core/domain/profile-link.js';
 import {
   buildClientDeepLink,
   type DevicePlatform,
@@ -61,8 +60,7 @@ const detectedPlatform = ref<DevicePlatform | null>(null);
 const getSubscriptionUrl = () => {
   if (!props.profile) return '';
   const token = props.profileToken || 'sub';
-  const identifier = getProfileLinkId(props.profile);
-  return `${window.location.origin}/${token}/${identifier}`;
+  return `${window.location.origin}/${token}/${props.profile.id}`;
 };
 
 const generateDeepLink = (client: ImportClientItem) => {

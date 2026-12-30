@@ -50,10 +50,9 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 		t.Fatalf("expected node URL fragment updated on rename, got %+v", renamedList)
 	}
 
-	// 3. Create profile (201), test OCC 409 conflict & force override, rotateLinkId, and cascade delete
+	// 3. Create profile (201), test OCC 409 conflict & force override, and cascade delete
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":          "Team Profile",
-		"isPublic":      true,
 		"subscriptions": []string{subID},
 		"manualNodes":   []string{nodeID},
 	})
@@ -62,12 +61,11 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 	}
 	prof := profRes["data"].(map[string]any)
 	profID := prof["id"].(string)
-	oldLinkID := prof["linkId"].(string)
-	if !strings.HasPrefix(oldLinkID, "p_") {
-		t.Fatalf("expected auto-generated p_ linkId, got %q", oldLinkID)
-	}
 	if _, hasCustom := prof["customId"]; hasCustom {
 		t.Fatalf("did not expect customId in profile payload, got %+v", prof)
+	}
+	if _, hasLinkID := prof["linkId"]; hasLinkID {
+		t.Fatalf("did not expect linkId on pure route plan, got %+v", prof)
 	}
 
 	// Patch v1 -> v2
@@ -88,22 +86,18 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 		t.Fatalf("expected 409 VERSION_CONFLICT with current, got %d %+v", code, conflict)
 	}
 
-	// Force overwrite + rotateLinkId generates a fresh p_ linkId
-	code, rotated := doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID, map[string]any{
+	// Force overwrite updates description cleanly without exit link fields
+	code, forced := doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID, map[string]any{
 		"configVersion": 1,
 		"force":         true,
-		"rotateLinkId":  true,
+		"description":   "Forced Update",
 	})
 	if code != http.StatusOK {
-		t.Fatalf("force rotate failed: %d %+v", code, rotated)
+		t.Fatalf("force patch failed: %d %+v", code, forced)
 	}
-	rotProf := rotated["data"].(map[string]any)
-	rotLinkID, _ := rotProf["linkId"].(string)
-	if !strings.HasPrefix(rotLinkID, "p_") || rotLinkID == oldLinkID {
-		t.Fatalf("expected rotated p_ linkId != %q, got %+v", oldLinkID, rotProf)
-	}
-	if _, hasCustom := rotProf["customId"]; hasCustom {
-		t.Fatalf("did not expect customId after rotation, got %+v", rotProf)
+	forcedProf := forced["data"].(map[string]any)
+	if forcedProf["description"] != "Forced Update" {
+		t.Fatalf("expected forced description update, got %+v", forcedProf)
 	}
 
 	// Delete subscription cascades into profile.subscriptions
@@ -154,10 +148,10 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 		t.Fatalf("expected 400 on reserved profileToken, got %d %+v", code, badSet)
 	}
 
-	// Rotate subscription token
+	// Removed /api/settings/rotate-token endpoint must return 404 (token rotation is per-user via /api/members/{id}/rotate-token)
 	code, rotTok := doAdminJSON(t, base, http.MethodPost, "/api/settings/rotate-token", nil)
-	if code != http.StatusOK || rotTok["data"].(map[string]any)["rotated"] != true {
-		t.Fatalf("rotate_token failed: %d %+v", code, rotTok)
+	if code != http.StatusNotFound {
+		t.Fatalf("expected 404 on removed settings rotate-token, got %d %+v", code, rotTok)
 	}
 
 	// 5. Public collections: GET public, invalid inline data: icon rejected
@@ -183,6 +177,16 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 		t.Fatalf("public guestbook POST failed: %v", err)
 	}
 	pubGBResp.Body.Close()
+
+	// 6b. Public user showcase via /api/public/profiles
+	code, pubUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "PublicShowcase",
+		"kind":   "public",
+		"planId": profID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create public user failed: %d %+v", code, pubUserRes)
+	}
 
 	pubProfResp, err := http.Get(base + "/api/public/profiles")
 	if err != nil || pubProfResp.StatusCode != http.StatusOK {

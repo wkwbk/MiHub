@@ -84,14 +84,9 @@ const emit = defineEmits<{
   delete: [profileId: string];
   deleteAll: [];
   toggle: [profile: ProfileConfig];
-  openCopy: [profileId: string];
-  manageShares: [profileId: string];
   preview: [profileId: string];
-  simulate: [profileId: string];
   reorder: [profiles: ProfileConfig[]];
   changePage: [page: number];
-  viewLogs: [profileId: string];
-  qrcode: [profileId: string];
   'toggle-sort': [];
   updateSearch: [query: string];
   'set-tag-filters': [filters: string[]];
@@ -217,7 +212,6 @@ const listStartRef = ref<HTMLElement | null>(null);
 const handleEdit = (profileId: string) => emit('edit', profileId);
 const handleDelete = (profileId: string) => emit('delete', profileId);
 const handleToggle = (profile: ProfileConfig) => emit('toggle', profile);
-const handleOpenCopy = (profileId: string) => emit('openCopy', profileId);
 const handlePreview = (profileId: string) => emit('preview', profileId);
 const handleAdd = () => emit('add');
 const handleChangePage = (page: number) => {
@@ -229,7 +223,6 @@ const handleChangePage = (page: number) => {
 };
 const handleDeleteAll = () => emit('deleteAll');
 const handleToggleSort = () => emit('toggle-sort');
-const handleQRCode = (profileId: string) => emit('qrcode', profileId);
 
 const draggableProfiles = computed({
   get: () => [...(props.profiles || [])],
@@ -391,12 +384,7 @@ const draggableProfiles = computed({
               @delete="handleDelete(profile.id)"
               @edit="handleEdit(profile.id)"
               @preview="handlePreview(profile.id)"
-              @simulate="emit('simulate', profile.id)"
-              @qrcode="handleQRCode(profile.id)"
               @toggle-select="toggleProfileSelection(profile.id)"
-              @view-logs="emit('viewLogs', profile.id)"
-              @open-copy="handleOpenCopy(profile.id)"
-              @manage-shares="emit('manageShares', profile.id)"
               @filter-tag="toggleTag"
             />
           </div>

@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/geoip"
@@ -36,7 +37,8 @@ func encodeGBKForTest(t *testing.T, s string) []byte {
 }
 
 func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
-	database, err := db.Open(context.Background(), filepath.Join(t.TempDir(), "geo-test.db"))
+	dir := t.TempDir()
+	database, err := db.Open(context.Background(), filepath.Join(dir, "geo-test.db"))
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
@@ -51,6 +53,12 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 	analyticsRepo := repo.NewAnalyticsRepo(database)
 	errorReportRepo := repo.NewErrorReportRepo(database)
 
+	master, err := agent.NewMasterServerWithDB(database, "geo-worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServerWithDB: %v", err)
+	}
+	t.Cleanup(func() { _ = master.Close() })
+
 	const desktopToken = "geo-e2e-desktop-token"
 	authSvc := auth.NewService(auth.ServiceOptions{
 		SettingsRepo: settingsRepo,
@@ -64,6 +72,7 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 		Settings:     settingsRepo,
 		Cache:        cacheRepo,
 		Data:         dataRepo,
+		Master:       master,
 		Guestbook:    guestbookRepo,
 		Analytics:    analyticsRepo,
 		ErrorReports: errorReportRepo,
@@ -137,7 +146,6 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 	}
 
 	code, body := doJSON(http.MethodPost, "/api/settings", map[string]any{
-		"myToken":                  "cngeotok",
 		"fileName":                 "GeoTestSub",
 		"enableAccessLog":          true,
 		"accessLogPersistenceMode": "full",
@@ -155,6 +163,13 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 	})
 	if code != http.StatusOK {
 		t.Fatalf("save settings failed: %d %s", code, string(body))
+	}
+	code, mBody := doJSON(http.MethodPost, "/api/members", map[string]any{
+		"email": "cngeo@example.com",
+		"token": "cngeotok",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create member failed: %d %s", code, string(mBody))
 	}
 
 	subReq, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/sub/cngeotok?target=clash", appSrv.URL), nil)

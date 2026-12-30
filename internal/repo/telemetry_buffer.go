@@ -6,27 +6,13 @@ import (
 )
 
 type telemetryBuffer struct {
-	mu               sync.Mutex
-	pendingDownloads map[string]int64
-	pendingShareUses map[string]PendingShareUsage
+	mu              sync.Mutex
+	pendingUserUses map[string]PendingUserSubUsage
 }
 
-func (b *telemetryBuffer) RecordDownload(profileID string) {
-	id := strings.TrimSpace(profileID)
-	if id == "" {
-		return
-	}
-	b.mu.Lock()
-	if b.pendingDownloads == nil {
-		b.pendingDownloads = make(map[string]int64)
-	}
-	b.pendingDownloads[id]++
-	b.mu.Unlock()
-}
-
-func (b *telemetryBuffer) RecordShareUse(in ConsumeShareInput) {
-	shareID := strings.TrimSpace(in.ShareID)
-	if shareID == "" {
+func (b *telemetryBuffer) RecordUserSubUse(in ConsumeUserSubInput) {
+	userID := strings.TrimSpace(in.UserID)
+	if userID == "" {
 		return
 	}
 	ua := strings.TrimSpace(in.UserAgent)
@@ -37,10 +23,10 @@ func (b *telemetryBuffer) RecordShareUse(in ConsumeShareInput) {
 	nowMs := in.NowMs
 
 	b.mu.Lock()
-	if b.pendingShareUses == nil {
-		b.pendingShareUses = make(map[string]PendingShareUsage)
+	if b.pendingUserUses == nil {
+		b.pendingUserUses = make(map[string]PendingUserSubUsage)
 	}
-	cur := b.pendingShareUses[shareID]
+	cur := b.pendingUserUses[userID]
 	cur.Delta++
 	if nowMs >= cur.LastUsedAt {
 		cur.LastUsedAt = nowMs
@@ -51,37 +37,32 @@ func (b *telemetryBuffer) RecordShareUse(in ConsumeShareInput) {
 			cur.LastUA = ua
 		}
 	}
-	b.pendingShareUses[shareID] = cur
+	b.pendingUserUses[userID] = cur
 	b.mu.Unlock()
 }
 
-func (b *telemetryBuffer) Swap() (map[string]int64, map[string]PendingShareUsage) {
+func (b *telemetryBuffer) Swap() map[string]PendingUserSubUsage {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if len(b.pendingDownloads) == 0 && len(b.pendingShareUses) == 0 {
-		return nil, nil
+	if len(b.pendingUserUses) == 0 {
+		return nil
 	}
-	dlBatch := b.pendingDownloads
-	shBatch := b.pendingShareUses
-	b.pendingDownloads = make(map[string]int64)
-	b.pendingShareUses = make(map[string]PendingShareUsage)
-	return dlBatch, shBatch
+	batch := b.pendingUserUses
+	b.pendingUserUses = make(map[string]PendingUserSubUsage)
+	return batch
 }
 
-func (b *telemetryBuffer) Requeue(dlBatch map[string]int64, shBatch map[string]PendingShareUsage) {
+func (b *telemetryBuffer) Requeue(batch map[string]PendingUserSubUsage) {
+	if len(batch) == 0 {
+		return
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.pendingDownloads == nil {
-		b.pendingDownloads = make(map[string]int64)
+	if b.pendingUserUses == nil {
+		b.pendingUserUses = make(map[string]PendingUserSubUsage)
 	}
-	if b.pendingShareUses == nil {
-		b.pendingShareUses = make(map[string]PendingShareUsage)
-	}
-	for id, delta := range dlBatch {
-		b.pendingDownloads[id] += delta
-	}
-	for id, u := range shBatch {
-		cur := b.pendingShareUses[id]
+	for id, u := range batch {
+		cur := b.pendingUserUses[id]
 		cur.Delta += u.Delta
 		if u.LastUsedAt > cur.LastUsedAt {
 			cur.LastUsedAt = u.LastUsedAt
@@ -99,49 +80,30 @@ func (b *telemetryBuffer) Requeue(dlBatch map[string]int64, shBatch map[string]P
 				cur.LastUA = u.LastUA
 			}
 		}
-		b.pendingShareUses[id] = cur
+		b.pendingUserUses[id] = cur
 	}
 }
 
-func (b *telemetryBuffer) DownloadDelta(profileID string) int64 {
+func (b *telemetryBuffer) UserSubDelta(userID string) (PendingUserSubUsage, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.pendingDownloads[profileID]
-}
-
-func (b *telemetryBuffer) ShareDelta(shareID string) (PendingShareUsage, bool) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	u, ok := b.pendingShareUses[shareID]
+	u, ok := b.pendingUserUses[userID]
 	return u, ok
 }
 
-func (b *telemetryBuffer) ClearDownloads(profileIDs ...string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if len(profileIDs) == 0 {
-		clear(b.pendingDownloads)
-		return
-	}
-	for _, id := range profileIDs {
-		delete(b.pendingDownloads, strings.TrimSpace(id))
-	}
-}
-
-func (b *telemetryBuffer) ClearShareUses(shareIDs ...string) {
-	if len(shareIDs) == 0 {
+func (b *telemetryBuffer) ClearUserSubUses(userIDs ...string) {
+	if len(userIDs) == 0 {
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for _, id := range shareIDs {
-		delete(b.pendingShareUses, strings.TrimSpace(id))
+	for _, id := range userIDs {
+		delete(b.pendingUserUses, strings.TrimSpace(id))
 	}
 }
 
 func (b *telemetryBuffer) Clear() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	clear(b.pendingDownloads)
-	clear(b.pendingShareUses)
+	clear(b.pendingUserUses)
 }

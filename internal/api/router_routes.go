@@ -100,7 +100,6 @@ func (rt *Router) registerAdminResourceRoutes(mux *http.ServeMux, opts RouterOpt
 	mux.HandleFunc("/api/tools/parse-node", rt.handleToolsParseNode)
 	mux.HandleFunc("/api/tools/export-clash", RequireAdmin(opts.Auth, rt.handleToolsExportClash))
 	mux.HandleFunc("/api/settings/reset", RequireAdmin(opts.Auth, rt.handleSettingsReset))
-	mux.HandleFunc("/api/settings/rotate-token", RequireAdmin(opts.Auth, rt.handleSettingsRotateToken))
 	mux.HandleFunc("/api/settings", RequireAdmin(opts.Auth, rt.handleSettings))
 	mux.HandleFunc("/api/rule-templates", RequireAdmin(opts.Auth, rt.handleRuleTemplates))
 	mux.HandleFunc("/api/guestbook/manage", RequireAdmin(opts.Auth, rt.handleGuestbookManage))

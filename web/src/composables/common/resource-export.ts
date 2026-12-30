@@ -1,4 +1,3 @@
-import { getProfileLinkId } from '@/core/domain/profile-link.js';
 import type { StoreProfileConfig, StoreResourceItem } from '@/queries/useAppDataQueries.js';
 import { computeUtf8ByteSize, truncateExportPreview } from '@/composables/common/export-utils.js';
 import { getItemTags } from '@/utils/tags.js';
@@ -65,7 +64,7 @@ function buildProfileShareUrl(
     String(options.profileToken || '')
       .trim()
       .replace(/^\/+|\/+$/g, '') || 'sub';
-  const idToUse = getProfileLinkId(profile);
+  const idToUse = String(profile.id || '').trim();
   if (!origin) return `/${token}/${idToUse}`;
   return `${origin}/${token}/${idToUse}`;
 }
@@ -236,7 +235,6 @@ export function buildProfilesExportPayload(
     extension = 'json';
     const cleanItems = profiles.map((profile) => ({
       name: String(profile.name || '').trim(),
-      ...(profile.linkId ? { linkId: profile.linkId } : {}),
       url: buildProfileShareUrl(profile, { origin, profileToken }),
       ...(profile.shortLink ? { shortLink: profile.shortLink } : {}),
       enabled: profile.enabled !== false,

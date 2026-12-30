@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { useI18n } from '@/i18n/index.js';
+import { DialogSection } from '@/components/ui/dialog/index.js';
+import { Input } from '@/components/ui/input/index.js';
 import {
   Select,
   SelectContent,
@@ -11,25 +13,41 @@ import {
   SelectValue,
 } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
-import { Badge } from '@/components/ui/badge/index.js';
+import TagInput from '@/components/ui/TagInput.vue';
+import { normalizeTagList } from '@/utils/tags.js';
+import { splitCommaList } from '../../constants.js';
 import type { CoreDescriptor, CoreProtocolCapability, CoreRuntimeStatus } from '../../types.js';
 import DynamicSchemaFields from './DynamicSchemaFields.vue';
+import InboundFormField from './InboundFormField.vue';
 import InboundProtocolTab from './InboundProtocolTab.vue';
-import type { InboundEditorFormState } from './useInboundEditorForm.js';
+import { type InboundEditorFormState, NONE_SENTINEL } from './useInboundEditorForm.js';
 
-const props = defineProps<{
-  form: InboundEditorFormState;
-  workerOptions: Array<{ value: string; label: string }>;
-  availableCores: CoreDescriptor[];
-  availableProtocols: CoreProtocolCapability[];
-  currentCap: CoreProtocolCapability;
-  workerCoreStatusMap: Record<string, CoreRuntimeStatus | null>;
-  generatingWgKeys: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    form: InboundEditorFormState;
+    workerOptions: Array<{ value: string; label: string }>;
+    availableCores: CoreDescriptor[];
+    availableProtocols: CoreProtocolCapability[];
+    currentCap: CoreProtocolCapability;
+    workerCoreStatusMap: Record<string, CoreRuntimeStatus | null>;
+    generatingWgKeys: boolean;
+    generatingKeys?: boolean;
+    selectedPreset?: string;
+    presetOptions?: Array<{ value: string; label: string }>;
+    tagSuggestions?: string[];
+  }>(),
+  {
+    generatingKeys: false,
+    selectedPreset: '',
+    presetOptions: () => [],
+    tagSuggestions: () => [],
+  },
+);
 
 const emit = defineEmits<{
   'select-core': [coreId: string];
   'select-protocol': [protocolId: string];
+  'select-preset': [presetId: string];
   'update-protocol-field': [key: string, value: unknown];
   'generate-wg-keys': [];
   'add-wg-peer': [];
@@ -71,11 +89,19 @@ const hasInlineProtocolSection = computed(() =>
   ),
 );
 
-const hasProtocolGuide = computed(() =>
-  Boolean(props.currentCap.summary || props.currentCap.guide || props.currentCap.clientsSupported?.length),
-);
-
 const hasProtocolSchemaFields = computed(() => Boolean(props.currentCap.fields?.length));
+
+const tagList = computed(() => normalizeTagList(splitCommaList(props.form.tagsText)));
+
+function handleTagsUpdate(nextTags: string[]) {
+  props.form.tagsText = nextTags.join(', ');
+}
+
+const tagExamplePlaceholder = computed(() =>
+  t('agents.modals.inboundEditor.tagShortPlaceholder', {
+    example: `${props.form.protocol}-${props.form.port || 443}`,
+  }),
+);
 
 function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: string; textClass: string } {
   const st = props.workerCoreStatusMap[core.id];
@@ -102,35 +128,68 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
 </script>
 
 <template>
-  <div class="space-y-4">
-    <!-- Worker & Core Selection -->
-    <div class="space-y-3">
-      <div class="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-center gap-x-3 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.targetWorkerLabel') }}</span>
-        <div class="flex items-center gap-3">
-          <div class="flex-1 min-w-0">
-            <Select v-model="form.workerId">
-              <SelectTrigger size="sm">
+  <div class="bezel-section-raw bezel-sections">
+    <!-- Section 1: Target Worker, Quick Preset, Core Engine & Protocol -->
+    <DialogSection :title="t('agents.modals.inboundEditor.targetAndProtocolSectionTitle')" body-class="space-y-3.5">
+      <template #actions>
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none text-xs">
+          <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.enabledLabel') }}</span>
+          <Switch v-model="form.enabled" :aria-label="t('agents.modals.inboundEditor.enableInboundAria')" />
+        </label>
+      </template>
+
+      <!-- Row 1: Target Server + Quick Preset Paired 6+6 -->
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-x-3.5 gap-y-3">
+        <InboundFormField
+          :class="presetOptions.length > 0 ? 'sm:col-span-6' : 'sm:col-span-12'"
+          :label="t('agents.modals.inboundEditor.targetWorkerLabel')"
+        >
+          <Select v-model="form.workerId">
+            <SelectTrigger size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="opt in workerOptions" :key="opt.value" :value="opt.value">
+                {{ opt.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </InboundFormField>
+
+        <InboundFormField
+          v-if="presetOptions.length > 0"
+          :label="t('agents.modals.inboundEditor.presetLabel')"
+          class="sm:col-span-6"
+        >
+          <div class="min-w-0" data-testid="inbound-preset-select">
+            <Select
+              :disabled="generatingKeys"
+              :model-value="selectedPreset || NONE_SENTINEL"
+              @update:model-value="(val) => emit('select-preset', val === NONE_SENTINEL ? '' : String(val ?? ''))"
+            >
+              <SelectTrigger :aria-label="t('agents.modals.inboundEditor.presetAria')" size="sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem v-for="opt in workerOptions" :key="opt.value" :value="opt.value">
+                <SelectItem
+                  v-for="opt in presetOptions"
+                  :key="opt.value || NONE_SENTINEL"
+                  :value="opt.value || NONE_SENTINEL"
+                >
                   {{ opt.label }}
                 </SelectItem>
               </SelectContent>
             </Select>
           </div>
-          <label class="inline-flex items-center gap-2 shrink-0 cursor-pointer">
-            <Switch v-model="form.enabled" :aria-label="t('agents.modals.inboundEditor.enableInboundAria')" />
-            <span class="text-fg-muted">{{ t('agents.modals.inboundEditor.enabledLabel') }}</span>
-          </label>
-        </div>
+        </InboundFormField>
       </div>
 
-      <!-- Core Engine Selector (dynamically rendered from CoreCatalog) -->
-      <div class="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-start gap-x-3 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right sm:pt-2">{{ t('agents.modals.inboundEditor.coreLabel') }}</span>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0" data-testid="core-selector">
+      <!-- Row 2: Core Engine Selector (reflects selected Target Server's runtime status) -->
+      <div>
+        <div class="mb-1.5 flex min-h-4.5 items-center">
+          <span class="text-xs font-medium text-fg-muted">{{ t('agents.modals.inboundEditor.coreLabel') }}</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0" data-testid="core-selector">
           <button
             v-for="core in availableCores"
             :key="core.id"
@@ -169,150 +228,129 @@ function coreStatusBadge(core: CoreDescriptor): { label: string; dotClass: strin
         </div>
       </div>
 
-      <!-- Protocol Selector (filtered strictly by selected Core) -->
-      <div class="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-center gap-x-3 gap-y-1.5">
-        <span class="text-fg-muted sm:text-right">{{ t('agents.modals.inboundEditor.protocolLabel') }}</span>
-        <div class="min-w-0" data-testid="protocol-selector">
-          <Select
-            :key="form.core"
-            :model-value="form.protocol"
-            @update:model-value="(val) => emit('select-protocol', String(val ?? ''))"
-          >
-            <SelectTrigger :aria-label="t('agents.modals.inboundEditor.protocolLabel')" size="sm">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <template v-if="groupedProtocols.length > 1">
-                <SelectGroup v-for="group in groupedProtocols" :key="group.category">
-                  <SelectLabel class="text-[11px] font-medium text-fg-subtle">
-                    {{ group.label }}
-                  </SelectLabel>
-                  <SelectItem v-for="proto in group.items" :key="proto.id" :data-protocol="proto.id" :value="proto.id">
+      <!-- Row 3: Protocol Selector -->
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-x-3.5 gap-y-3">
+        <InboundFormField :label="t('agents.modals.inboundEditor.protocolLabel')" class="sm:col-span-12">
+          <div class="min-w-0" data-testid="protocol-selector">
+            <Select
+              :key="form.core"
+              :model-value="form.protocol"
+              @update:model-value="(val) => emit('select-protocol', String(val ?? ''))"
+            >
+              <SelectTrigger :aria-label="t('agents.modals.inboundEditor.protocolLabel')" size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <template v-if="groupedProtocols.length > 1">
+                  <SelectGroup v-for="group in groupedProtocols" :key="group.category">
+                    <SelectLabel class="text-[11px] font-medium text-fg-subtle">
+                      {{ group.label }}
+                    </SelectLabel>
+                    <SelectItem
+                      v-for="proto in group.items"
+                      :key="proto.id"
+                      :data-protocol="proto.id"
+                      :value="proto.id"
+                    >
+                      {{ proto.label }}
+                    </SelectItem>
+                  </SelectGroup>
+                </template>
+                <template v-else>
+                  <SelectItem
+                    v-for="proto in availableProtocols"
+                    :key="proto.id"
+                    :data-protocol="proto.id"
+                    :value="proto.id"
+                  >
                     {{ proto.label }}
                   </SelectItem>
-                </SelectGroup>
-              </template>
-              <template v-else>
-                <SelectItem
-                  v-for="proto in availableProtocols"
-                  :key="proto.id"
-                  :data-protocol="proto.id"
-                  :value="proto.id"
-                >
-                  {{ proto.label }}
-                </SelectItem>
-              </template>
-            </SelectContent>
-          </Select>
-        </div>
+                </template>
+              </SelectContent>
+            </Select>
+          </div>
+        </InboundFormField>
       </div>
-    </div>
+    </DialogSection>
 
-    <!-- Endpoint & Identity -->
-    <div class="border-t border-line-subtle pt-4 space-y-3">
-      <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
-        {{ t('agents.modals.inboundEditor.endpointSectionTitle') }}
-      </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <label class="flex flex-col gap-1.5">
-          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.remarkLabel') }}</span>
-          <input
+    <!-- Section 2: Endpoint & Identity -->
+    <DialogSection :title="t('agents.modals.inboundEditor.endpointSectionTitle')">
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-x-3.5 gap-y-3">
+        <InboundFormField :label="t('agents.modals.inboundEditor.remarkLabel')" class="sm:col-span-7">
+          <Input
             v-model="form.remark"
             :placeholder="t('agents.modals.inboundEditor.remarkPlaceholder')"
-            class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+            size="sm"
             type="text"
           />
-        </label>
-        <label class="flex flex-col gap-1.5">
-          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.portLabel') }}</span>
-          <input
-            v-model.number="form.port"
-            class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg font-mono focus:border-line-strong focus:outline-none"
-            max="65535"
-            min="1"
-            type="number"
-          />
-        </label>
-        <label class="flex flex-col gap-1.5">
-          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.listenLabel') }}</span>
-          <input
+        </InboundFormField>
+
+        <InboundFormField :label="t('agents.modals.inboundEditor.portLabel')" class="sm:col-span-5">
+          <Input v-model.number="form.port" class="font-mono" max="65535" min="1" size="sm" type="number" />
+        </InboundFormField>
+
+        <InboundFormField :label="t('agents.modals.inboundEditor.listenLabel')" class="sm:col-span-5">
+          <Input
             v-model="form.listen"
             :placeholder="t('agents.modals.inboundEditor.listenPlaceholder')"
-            class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-            type="text"
-          />
-        </label>
-        <label class="flex flex-col gap-1.5">
-          <span class="text-[11px] text-fg-muted">{{ t('agents.modals.inboundEditor.tagLabel') }}</span>
-          <input
-            v-model="form.tag"
-            :placeholder="t('agents.modals.inboundEditor.tagPlaceholder')"
-            class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle font-mono focus:border-line-strong focus:outline-none"
-            type="text"
-          />
-        </label>
-        <label class="flex flex-col gap-1.5 sm:col-span-2">
-          <span class="text-[11px] text-fg-muted">入站标签 (Tags，用于订阅组动态匹配)</span>
-          <input
-            v-model="form.tagsText"
-            class="w-full h-8 px-3 rounded-md border border-line bg-inset text-xs text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-            data-testid="inbound-tags-input"
-            placeholder="逗号分隔，如: high-speed, udp, streaming"
-            type="text"
-          />
-        </label>
-      </div>
-    </div>
-
-    <!-- Protocol Guide & Client Support Badges -->
-    <div
-      v-if="hasProtocolGuide"
-      class="border-l-2 border-sky-500/50 bg-sky-500/5 pl-3 pr-2.5 py-2 space-y-1.5"
-      data-testid="protocol-guide-banner"
-    >
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="font-medium text-fg">{{ currentCap.label }}</span>
-        <div v-if="currentCap.clientsSupported?.length" class="flex flex-wrap gap-1">
-          <Badge
-            v-for="client in currentCap.clientsSupported"
-            :key="client"
             class="font-mono"
-            size="2xs"
-            variant="info"
-          >
-            {{ client }}
-          </Badge>
-        </div>
-      </div>
-      <p v-if="currentCap.summary" class="text-[11px] text-fg-muted leading-relaxed">
-        {{ currentCap.summary }}
-      </p>
-      <p v-if="currentCap.guide" class="text-[11px] text-fg leading-relaxed border-t border-sky-500/15 pt-1.5">
-        {{ currentCap.guide }}
-      </p>
-    </div>
+            size="sm"
+            type="text"
+          />
+        </InboundFormField>
 
-    <!-- Inline Protocol-Specific Settings (custom section and/or declarative schema fields) -->
-    <div v-if="hasInlineProtocolSection || hasProtocolSchemaFields" class="border-t border-line-subtle pt-4 space-y-3">
-      <div class="text-[11px] font-semibold text-fg-muted uppercase tracking-wide">
-        {{ currentCap.label }} · {{ t('agents.modals.inboundEditor.protocolSettingsTitle') }}
+        <InboundFormField
+          :help="t('agents.modals.inboundEditor.tagHelpTip')"
+          :label="t('agents.modals.inboundEditor.tagLabel')"
+          class="sm:col-span-7"
+        >
+          <Input v-model="form.tag" :placeholder="tagExamplePlaceholder" class="font-mono" size="sm" type="text" />
+        </InboundFormField>
+
+        <InboundFormField
+          :help="t('agents.modals.inboundEditor.inboundTagsHint')"
+          :label="t('agents.modals.inboundEditor.inboundTagsLabel')"
+          class="sm:col-span-12"
+        >
+          <div data-testid="inbound-tags-input">
+            <TagInput
+              :model-value="tagList"
+              :placeholder="t('agents.modals.inboundEditor.inboundTagsPlaceholder')"
+              :suggestions="tagSuggestions"
+              size="sm"
+              @update:model-value="handleTagsUpdate"
+            />
+          </div>
+        </InboundFormField>
       </div>
-      <InboundProtocolTab
-        v-if="hasInlineProtocolSection"
-        :cap="currentCap"
-        :form="form"
-        :generating-wg-keys="generatingWgKeys"
-        mode="inline"
-        @generate-wg-keys="emit('generate-wg-keys')"
-        @add-wg-peer="emit('add-wg-peer')"
-      />
-      <DynamicSchemaFields
-        v-if="hasProtocolSchemaFields"
-        :key="`${form.core}:${form.protocol}`"
-        :fields="currentCap.fields || []"
-        :values="form.protocolSettings"
-        @update-value="(key, val) => emit('update-protocol-field', key, val)"
-      />
-    </div>
+    </DialogSection>
+
+    <!-- Section 3: Protocol-Specific Parameters (Static & Dynamic Schema Fields seamlessly unified in ONE 12-Col Grid) -->
+    <DialogSection
+      v-if="hasInlineProtocolSection || hasProtocolSchemaFields"
+      :title="`${currentCap.label} · ${t('agents.modals.inboundEditor.protocolSettingsTitle')}`"
+    >
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-x-3.5 gap-y-3">
+        <InboundProtocolTab
+          v-if="hasInlineProtocolSection"
+          :cap="currentCap"
+          :form="form"
+          :generating-wg-keys="generatingWgKeys"
+          :has-trailing-schema="hasProtocolSchemaFields"
+          bare
+          mode="inline"
+          @generate-wg-keys="emit('generate-wg-keys')"
+          @add-wg-peer="emit('add-wg-peer')"
+        />
+        <DynamicSchemaFields
+          v-if="hasProtocolSchemaFields"
+          :key="`${form.core}:${form.protocol}`"
+          :fields="currentCap.fields || []"
+          :values="form.protocolSettings"
+          bare
+          @update-value="(key, val) => emit('update-protocol-field', key, val)"
+        />
+      </div>
+    </DialogSection>
   </div>
 </template>

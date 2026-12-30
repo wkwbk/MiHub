@@ -7,7 +7,7 @@ import { TIMING } from '@/constants/timing.js';
 
 export interface AnalyticsFilter {
   profileId?: string;
-  shareId?: string;
+  userId?: string;
   range?: string;
   outcome?: string;
   clientKind?: string;
@@ -15,7 +15,6 @@ export interface AnalyticsFilter {
 
 export interface AnalyticsEventsFilter extends AnalyticsFilter {
   profileName?: string;
-  shareMode?: string;
   rejectReason?: string;
   q?: string;
   page?: number;
@@ -37,7 +36,6 @@ export const QUERY_KEYS = {
   settings: ['app', 'settings'] as const,
   ruleTemplates: ['app', 'ruleTemplates'] as const,
   publicProfiles: ['public', 'profiles'] as const,
-  profileShares: (profileId: string) => ['app', 'profileShares', profileId] as const,
   manualNodesRoot: ['app', 'manualNodes'] as const,
   manualNodesPage: (params: ManualNodesPageQueryKeyParams = {}) =>
     [
@@ -65,7 +63,7 @@ export const QUERY_KEYS = {
       'analytics',
       'summary',
       filter?.profileId || '',
-      filter?.shareId || '',
+      filter?.userId || '',
       filter?.range || '24h',
       filter?.outcome || '',
       filter?.clientKind || '',
@@ -76,7 +74,7 @@ export const QUERY_KEYS = {
       'analytics',
       'geo',
       filter?.profileId || '',
-      filter?.shareId || '',
+      filter?.userId || '',
       filter?.range || '24h',
       filter?.outcome || '',
       filter?.clientKind || '',
@@ -88,8 +86,7 @@ export const QUERY_KEYS = {
       'events',
       filter?.profileId || '',
       filter?.profileName || '',
-      filter?.shareId || '',
-      filter?.shareMode || '',
+      filter?.userId || '',
       filter?.range || '24h',
       filter?.outcome || '',
       filter?.clientKind || '',

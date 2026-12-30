@@ -1,4 +1,4 @@
-import type { ProfileConfig, SettingsConfig, SubscriptionItem } from '@/core/types.js';
+import type { ProfileConfig, SubscriptionItem } from '@/core/types.js';
 import { getSubscriptionTrafficState } from '@/utils/dashboard-deeplink.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 
@@ -40,7 +40,7 @@ export interface DashboardManagedCertHealthInput {
 export interface DashboardHealthInput {
   subscriptions?: Array<Partial<SubscriptionItem>>;
   profiles?: Array<Partial<ProfileConfig>>;
-  settings?: Partial<SettingsConfig>;
+  settings?: Record<string, unknown>;
   totalNodesCount?: number | null;
   now?: number;
   workers?: DashboardAgentWorkerHealthInput[];
@@ -49,11 +49,6 @@ export interface DashboardHealthInput {
 }
 
 const DEFAULT_NOW = (): number => Date.now();
-
-function getTokenState(settings: Partial<SettingsConfig> = {}): 'stable' | 'missing' {
-  const token = typeof settings.myToken === 'string' ? settings.myToken.trim() : '';
-  return token ? 'stable' : 'missing';
-}
 
 export function shouldShowFullGuide({
   subscriptions = [],
@@ -71,7 +66,6 @@ export function shouldShowFullGuide({
 export function getDashboardHealthItems({
   subscriptions = [],
   profiles = [],
-  settings = {},
   totalNodesCount = null,
   now = DEFAULT_NOW(),
   workers = [],
@@ -82,7 +76,6 @@ export function getDashboardHealthItems({
   const enabledSubscriptions = subscriptions.filter((sub) => sub.enabled);
   const disabledSubscriptions = subscriptions.filter((sub) => !sub.enabled);
   const activeProfiles = profiles.filter((profile) => profile.enabled !== false);
-  const tokenState = getTokenState(settings);
   const resolvedTotalNodes = totalNodesCount ?? subscriptions.reduce((sum, sub) => sum + Number(sub.nodeCount || 0), 0);
   const errorSubscriptions = subscriptions.filter((sub) => Boolean(sub.lastError));
   const expiredSubscriptions = subscriptions.filter((sub) => getSubscriptionTrafficState(sub, now) === 'expired');
@@ -129,18 +122,6 @@ export function getDashboardHealthItems({
       actionLabelKey: 'dashboard.healthItems.noActiveProfiles.action',
       actionRoute: buildPanelPath('/subscriptions'),
       actionQuery: { tab: 'profiles' },
-    });
-  }
-
-  if (tokenState === 'missing') {
-    items.push({
-      id: 'missing-token',
-      tone: 'warning',
-      titleKey: 'dashboard.healthItems.missingToken.title',
-      descriptionKey: 'dashboard.healthItems.missingToken.description',
-      actionLabelKey: 'dashboard.healthItems.missingToken.action',
-      actionRoute: buildPanelPath('/settings'),
-      actionQuery: { focus: 'mytoken' },
     });
   }
 

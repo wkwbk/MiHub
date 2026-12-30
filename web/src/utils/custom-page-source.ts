@@ -39,7 +39,18 @@ export const CUSTOM_PAGE_DOMPURIFY_CONFIG = {
   ADD_ATTR: ['data-slot', 'target'],
   FORBID_TAGS: CUSTOM_PAGE_FORBIDDEN_TAGS,
   FORBID_CONTENTS: CUSTOM_PAGE_FORBIDDEN_TAGS,
-  FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'style', 'name', 'action', 'formaction', 'srcdoc'],
+  FORBID_ATTR: [
+    'onerror',
+    'onload',
+    'onclick',
+    'onmouseover',
+    'onfocus',
+    'style',
+    'name',
+    'action',
+    'formaction',
+    'srcdoc',
+  ],
   SANITIZE_NAMED_PROPS: true,
 };
 
@@ -67,7 +78,10 @@ function decodeCssEscapes(value: string): string {
 }
 
 function extractUrlArgument(expr: string): string {
-  const inner = expr.replace(/^(?:url|image-set)\s*\(/i, '').replace(/\)\s*$/, '').trim();
+  const inner = expr
+    .replace(/^(?:url|image-set)\s*\(/i, '')
+    .replace(/\)\s*$/, '')
+    .trim();
   if ((inner.startsWith('"') && inner.endsWith('"')) || (inner.startsWith("'") && inner.endsWith("'"))) {
     return inner.slice(1, -1).trim();
   }

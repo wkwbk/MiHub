@@ -8,7 +8,6 @@ import (
 	"go/token"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -152,7 +151,7 @@ func TestExternalAPIOpenAPIMatchesRouterAST(t *testing.T) {
 	}
 }
 
-func TestExternalAPIOpenAPIRefsAndCheckedInFileParity(t *testing.T) {
+func TestExternalAPIOpenAPIRefsAndJSONSerialization(t *testing.T) {
 	spec := ExternalAPIOpenAPISpec()
 	components, _ := spec["components"].(map[string]any)
 	schemas, _ := components["schemas"].(map[string]any)
@@ -198,13 +197,12 @@ func TestExternalAPIOpenAPIRefsAndCheckedInFileParity(t *testing.T) {
 		t.Fatalf("ExternalAPIOpenAPIJSON: %v", err)
 	}
 
-	checkedInPath := filepath.Join("..", "..", "docs", "api", "external-openapi.json")
-	checkedIn, err := os.ReadFile(checkedInPath)
-	if err != nil {
-		t.Fatalf("read %s: %v (run `go run ./scripts/gen-external-openapi.go`)", checkedInPath, err)
+	var parsed map[string]any
+	if err := json.Unmarshal(generated, &parsed); err != nil {
+		t.Fatalf("unmarshal ExternalAPIOpenAPIJSON: %v", err)
 	}
-	if string(checkedIn) != string(generated) {
-		t.Fatalf("%s is out of sync with ExternalAPIOpenAPIJSON(); run `go run ./scripts/gen-external-openapi.go`", checkedInPath)
+	if parsed["openapi"] != "3.1.0" {
+		t.Fatalf("expected serialized openapi=3.1.0, got %v", parsed["openapi"])
 	}
 }
 

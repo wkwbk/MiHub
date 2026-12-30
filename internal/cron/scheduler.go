@@ -55,7 +55,6 @@ type Deps struct {
 	AuthSessions   *repo.AuthSessionRepo
 	Backup         BackupRunner
 	Events         *events.Bus
-	RotateToken    func(ctx context.Context, force bool, source string) (map[string]any, int)
 	Probe          func(ctx context.Context) (map[string]any, error)
 	Logger         *log.Logger
 	LogManager     *logging.Manager
@@ -85,16 +84,12 @@ func NewScheduler(deps Deps) *Scheduler {
 	return &Scheduler{deps: deps}
 }
 
-// AttachRuntimeCallbacks registers post-construction router callbacks for token rotation and scheduled probes.
+// AttachRuntimeCallbacks registers post-construction router callbacks for scheduled probes.
 func (s *Scheduler) AttachRuntimeCallbacks(
-	rotateToken func(ctx context.Context, force bool, source string) (map[string]any, int),
 	probe func(ctx context.Context) (map[string]any, error),
 ) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if rotateToken != nil {
-		s.deps.RotateToken = rotateToken
-	}
 	if probe != nil {
 		s.deps.Probe = probe
 	}
@@ -293,16 +288,15 @@ func (s *Scheduler) Stop() {
 }
 
 func (s *Scheduler) snapshotHooks() (
-	func(context.Context, bool, string) (map[string]any, int),
 	bool,
 	http.RoundTripper,
 ) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.deps.RotateToken, s.deps.OutboundPolicy.AllowPrivate, s.deps.OutboundPolicy.Transport
+	return s.deps.OutboundPolicy.AllowPrivate, s.deps.OutboundPolicy.Transport
 }
 
-// RunSubscriptions refreshes enabled remote subscriptions with autoUpdate != false (unless force) and checks alerts/tokenAutoRotate.
+// RunSubscriptions refreshes enabled remote subscriptions with autoUpdate != false (unless force) and checks alerts.
 func (s *Scheduler) RunSubscriptions(ctx context.Context, force bool) (map[string]any, error) {
 	return s.runSubscriptions(ctx, force, true)
 }
@@ -374,7 +368,7 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 		}
 	}
 
-	_, allowPrivate, tr := s.snapshotHooks()
+	allowPrivate, tr := s.snapshotHooks()
 	skipCert, _ := settingsMain["skipCertVerify"].(bool)
 	fetchOpts := subscription.FetchSubscriptionOptions{
 		InsecureSkipVerify: skipCert,
@@ -496,18 +490,6 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 		})
 	}
 
-	tokenRotated := false
-	if isTokenRotationDue(settingsMain) {
-		rotRes, status := s.RunRotateToken(ctx, false)
-		if status < 400 {
-			if dataMap, ok := rotRes["data"].(map[string]any); ok {
-				if rotated, _ := dataMap["rotated"].(bool); rotated {
-					tokenRotated = true
-				}
-			}
-		}
-	}
-
 	if failed > 0 {
 		s.cronLog(ctx).WarnContext(ctx, "cron subscriptions finished with failures", "op", "cron.subscriptions", "total", len(targets), "refreshed", refreshed, "failed", failed, "skipped", skipped)
 	}
@@ -554,16 +536,15 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 	}
 
 	return map[string]any{
-		"success":      true,
-		"task":         "subscriptions",
-		"total":        len(targets),
-		"refreshed":    refreshed,
-		"failed":       failed,
-		"skipped":      skipped,
-		"tokenRotated": tokenRotated,
-		"durationMs":   elapsed.Milliseconds(),
-		"results":      itemResults,
-		"timestamp":    time.Now().UTC().Format(time.RFC3339),
+		"success":    true,
+		"task":       "subscriptions",
+		"total":      len(targets),
+		"refreshed":  refreshed,
+		"failed":     failed,
+		"skipped":    skipped,
+		"durationMs": elapsed.Milliseconds(),
+		"results":    itemResults,
+		"timestamp":  time.Now().UTC().Format(time.RFC3339),
 	}, nil
 }
 
@@ -957,61 +938,6 @@ func (s *Scheduler) RunProbe(ctx context.Context, force bool) (map[string]any, e
 		out[k] = v
 	}
 	return out, nil
-}
-
-// RunRotateToken invokes subscription token rotation when enabled/due or forced.
-func (s *Scheduler) RunRotateToken(ctx context.Context, force bool) (map[string]any, int) {
-	rotateFn, _, _ := s.snapshotHooks()
-	if rotateFn == nil {
-		return map[string]any{
-			"success": false,
-			"error":   "token rotation hook not configured",
-		}, http.StatusServiceUnavailable
-	}
-	if !force {
-		settingsMain, _, err := s.deps.Settings.GetMap(ctx, repo.SettingsKeyMain)
-		if err != nil {
-			return map[string]any{"success": false, "error": err.Error()}, http.StatusInternalServerError
-		}
-		if !isTokenRotationDue(settingsMain) {
-			return map[string]any{
-				"success": true,
-				"task":    "rotate-token",
-				"data":    map[string]any{"rotated": false, "skipped": true, "reason": "not_due"},
-			}, http.StatusOK
-		}
-	}
-	res, status := rotateFn(ctx, force, "cron")
-	if res != nil {
-		if _, hasTask := res["task"]; !hasTask {
-			res["task"] = "rotate-token"
-		}
-	}
-	return res, status
-}
-
-func isTokenRotationDue(settingsMain map[string]any) bool {
-	autoCfg, _ := settingsMain["tokenAutoRotate"].(map[string]any)
-	if autoCfg == nil {
-		return false
-	}
-	enabled, _ := autoCfg["enabled"].(bool)
-	if !enabled {
-		return false
-	}
-	intervalDays := int64(2)
-	if d, ok := repo.ToInt64(autoCfg["intervalDays"]); ok && d > 0 {
-		intervalDays = d
-	}
-	lastStr := httpx.TrimmedStr(autoCfg, "lastRotatedAt")
-	if lastStr == "" {
-		return true
-	}
-	lastT, err := parseFlexibleTime(lastStr)
-	if err != nil {
-		return true
-	}
-	return time.Since(lastT) >= time.Duration(intervalDays)*24*time.Hour
 }
 
 func isBackupTargetDue(cfg map[string]any, now time.Time) bool {

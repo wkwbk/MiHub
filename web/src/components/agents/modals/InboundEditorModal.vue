@@ -1,7 +1,7 @@
 <script lang="ts" setup>
-import { Loader2 } from '@lucide/vue';
+import { computed, onScopeDispose, ref } from 'vue';
+import { Check, Copy, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import {
   Dialog,
   DialogBody,
@@ -10,23 +10,29 @@ import {
   DialogFooter,
   DialogHeader,
   DialogSection,
+  DialogSubheader,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
+import { copyTextToClipboard } from '@/utils/clipboard.js';
+import { normalizeTagList } from '@/utils/tags.js';
 import RealityScannerModal from './RealityScannerModal.vue';
 import InboundBasicTab from './inbound-editor/InboundBasicTab.vue';
 import InboundSecurityTab from './inbound-editor/InboundSecurityTab.vue';
 import InboundSniffingAdvancedTab from './inbound-editor/InboundSniffingAdvancedTab.vue';
 import InboundTransportTab from './inbound-editor/InboundTransportTab.vue';
-import { NONE_SENTINEL, useInboundEditorForm } from './inbound-editor/useInboundEditorForm.js';
+import { useInboundEditorForm } from './inbound-editor/useInboundEditorForm.js';
 import type { InboundModalTab, InboundSpec, WorkerInfo } from '../types.js';
+
+const DEFAULT_TAG_SUGGESTIONS = ['high-speed', 'udp', 'streaming', 'direct', 'cdn'];
 
 const props = defineProps<{
   show: boolean;
   editingInbound: InboundSpec | null;
   cloningInbound?: InboundSpec | null;
   workers: WorkerInfo[];
+  inbounds?: InboundSpec[];
   defaultWorkerId: string;
   inboundsCount: number;
   hideIp?: boolean;
@@ -40,6 +46,17 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const copiedJson = ref(false);
+let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearCopyTimer() {
+  if (copyResetTimer !== null) {
+    clearTimeout(copyResetTimer);
+    copyResetTimer = null;
+  }
+}
+
+onScopeDispose(clearCopyTimer);
 
 const {
   activeModalTab,
@@ -56,7 +73,6 @@ const {
   showScannerModal,
   scanningReality,
   realityScanResult,
-  showJsonPreview,
   form,
   availableCores,
   availableProtocols,
@@ -95,6 +111,47 @@ const {
   onRefreshWorkers: () => emit('refresh-workers'),
   onFlash: (message, isError) => emit('flash', message, isError),
 });
+
+const tagSuggestions = computed(() => {
+  const fromExisting = (props.inbounds || []).flatMap((ib) => (Array.isArray(ib.tags) ? ib.tags : []));
+  return normalizeTagList([...fromExisting, ...DEFAULT_TAG_SUGGESTIONS]);
+});
+
+const needsTlsCertAttention = computed(() => {
+  if (!currentCap.value.canSecurity || form.security !== 'tls') return false;
+  if (currentCap.value.supportsSelfSignedTls && form.tlsAllowInsecure) return false;
+  if (selectedTlsCertDomain.value) return false;
+  if (form.tlsCertMode === 'content') {
+    return !form.tlsCertPem.trim() || !form.tlsKeyPem.trim();
+  }
+  return !form.tlsCertFile.trim() || !form.tlsKeyFile.trim();
+});
+
+const hasAdvancedOverrides = computed(() =>
+  Boolean(
+    form.totalGBInput > 0 ||
+    form.expiryLocal ||
+    form.shareHost.trim() ||
+    form.sharePort > 0 ||
+    form.relayTargetWorkerId ||
+    form.sockopt.enabled ||
+    form.rawStreamPatchText.trim(),
+  ),
+);
+
+async function copyPreviewJson() {
+  const ok = await copyTextToClipboard(previewPayloadJson.value);
+  if (ok) {
+    copiedJson.value = true;
+    clearCopyTimer();
+    copyResetTimer = setTimeout(() => {
+      copiedJson.value = false;
+      copyResetTimer = null;
+    }, 1500);
+  } else {
+    emit('flash', t('notices.copyFailed'), true);
+  }
+}
 </script>
 
 <template>
@@ -103,7 +160,7 @@ const {
       <DialogHeader>
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <DialogTitle>
+            <DialogTitle class="truncate">
               {{
                 editingInbound
                   ? t('agents.modals.inboundEditor.editTitle')
@@ -112,7 +169,7 @@ const {
                     : t('agents.modals.inboundEditor.createTitle')
               }}
             </DialogTitle>
-            <p class="text-xs text-fg-muted mt-0.5">
+            <p class="mt-0.5 text-xs text-fg-muted">
               {{ t('agents.modals.inboundEditor.subtitle') }}
             </p>
           </div>
@@ -120,56 +177,53 @@ const {
         </div>
       </DialogHeader>
 
+      <DialogSubheader>
+        <Tabs
+          :model-value="activeModalTab"
+          @update:model-value="
+            (val) => {
+              activeModalTab = val as InboundModalTab;
+            }
+          "
+        >
+          <TabsList class="flex w-full" variant="modal">
+            <TabsTrigger v-for="tab in modalTabs" :key="tab.id" :value="tab.id" variant="modal">
+              <span class="truncate">{{ tab.label }}</span>
+              <span
+                v-if="tab.id === 'network' && needsTlsCertAttention"
+                :title="t('agents.modals.inboundEditor.tabNetworkCertWarnTip')"
+                aria-hidden="true"
+                class="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+              />
+              <span
+                v-else-if="tab.id === 'advanced' && hasAdvancedOverrides"
+                :title="t('agents.modals.inboundEditor.tabAdvancedCustomizedTip')"
+                aria-hidden="true"
+                class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
+              />
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </DialogSubheader>
+
       <DialogBody flush>
         <div class="bezel-sections text-xs">
-          <div class="flex flex-wrap items-center justify-between gap-2.5">
-            <Tabs
-              :model-value="activeModalTab"
-              @update:model-value="
-                (val) => {
-                  activeModalTab = val as InboundModalTab;
-                }
-              "
-            >
-              <TabsList variant="modal">
-                <TabsTrigger v-for="tab in modalTabs" :key="tab.id" :value="tab.id" variant="modal">
-                  {{ tab.label }}
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <div class="w-full sm:w-56 sm:shrink-0">
-              <Select
-                :disabled="generatingKeys"
-                :model-value="selectedPreset || NONE_SENTINEL"
-                @update:model-value="(val) => handlePresetChange(val === NONE_SENTINEL ? '' : String(val ?? ''))"
-              >
-                <SelectTrigger :aria-label="t('agents.modals.inboundEditor.presetAria')" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem
-                    v-for="opt in presetOptions"
-                    :key="opt.value || NONE_SENTINEL"
-                    :value="opt.value || NONE_SENTINEL"
-                  >
-                    {{ opt.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
           <InboundBasicTab
             v-if="activeModalTab === 'basic'"
             :available-cores="availableCores"
             :available-protocols="availableProtocols"
             :current-cap="currentCap"
             :form="form"
+            :generating-keys="generatingKeys"
             :generating-wg-keys="generatingWgKeys"
+            :preset-options="presetOptions"
+            :selected-preset="selectedPreset"
+            :tag-suggestions="tagSuggestions"
             :worker-core-status-map="workerCoreStatusMap"
             :worker-options="workerOptions"
             @select-core="selectCore"
             @select-protocol="selectProtocol"
+            @select-preset="handlePresetChange"
             @update-protocol-field="updateProtocolSchemaField"
             @generate-wg-keys="generateWireguardKeys"
             @add-wg-peer="addWireguardPeer"
@@ -222,13 +276,32 @@ const {
             :cap="currentCap"
             :form="form"
             :generating-vless-enc="generatingVlessEnc"
-            :preview-payload-json="previewPayloadJson"
             :relay-target-options="relayTargetOptions"
-            :show-json-preview="showJsonPreview"
             @toggle-sniff-dest="toggleSniffDest"
-            @update:show-json-preview="showJsonPreview = $event"
             @generate-vless-enc-keys="generateVlessEncryptionKeys"
           />
+
+          <!-- Dedicated Tab 4: Live Dispatched JSON Payload Preview (inset code well, single outer scrollbar) -->
+          <DialogSection
+            v-else-if="activeModalTab === 'preview'"
+            :title="t('agents.modals.inboundEditor.payloadJsonPreviewTitle')"
+          >
+            <template #actions>
+              <Button size="xs" type="button" variant="secondary" @click="copyPreviewJson">
+                <Check v-if="copiedJson" class="h-3.5 w-3.5 shrink-0 text-status-success" />
+                <Copy v-else class="h-3.5 w-3.5 shrink-0" />
+                <span class="leading-none">{{
+                  copiedJson ? t('notices.copied') : t('agents.modals.inboundEditor.copyJson')
+                }}</span>
+              </Button>
+            </template>
+
+            <div class="bezel-well overflow-x-auto">
+              <pre class="p-3.5 font-mono text-xs leading-relaxed text-fg whitespace-pre select-text">{{
+                previewPayloadJson
+              }}</pre>
+            </div>
+          </DialogSection>
         </div>
       </DialogBody>
 

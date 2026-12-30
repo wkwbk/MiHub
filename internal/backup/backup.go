@@ -3,7 +3,9 @@ package backup
 import (
 	"compress/gzip"
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -211,19 +213,15 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	if err != nil {
 		return nil, err
 	}
-	profileMembers, err := s.data.ListAllProfileMembers(ctx)
+	userSubscriptions, err := s.data.ListAllUserSubscriptions(ctx, time.Now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}
-	profileShares, err := s.data.ListAllProfileShares(ctx)
+	userSubIPs, err := s.data.ListAllUserSubIPs(ctx)
 	if err != nil {
 		return nil, err
 	}
-	profileShareIPs, err := s.data.ListAllProfileShareIPs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	profileShortLinks, err := s.data.ListAllProfileShortLinks(ctx)
+	userShortLinks, err := s.data.ListAllUserShortLinks(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -244,10 +242,9 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	dataBlock := BackupDataBlock{
 		Subscriptions:        stripEntityVersions(subs),
 		Profiles:             stripEntityVersions(profiles),
-		ProfileMembers:       profileMembers,
-		ProfileShares:        profileShares,
-		ProfileShareIPs:      profileShareIPs,
-		ProfileShortLinks:    profileShortLinks,
+		UserSubscriptions:    userSubscriptions,
+		UserSubIPs:           userSubIPs,
+		UserShortLinks:       userShortLinks,
 		MemberTrafficHistory: memberTrafficHistory,
 		RuleTemplates:        ruleTemplates,
 		Settings:             nil,
@@ -472,13 +469,12 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			"message": "预检完成（未写入任何数据）",
 			"scope":   scope,
 			"restored": map[string]any{
-				"subscriptions":    len(payload.Data.Subscriptions),
-				"profiles":         len(payload.Data.Profiles),
-				"profileMembers":   len(payload.Data.ProfileMembers),
-				"profileShares":    len(payload.Data.ProfileShares),
-				"ruleTemplates":    len(payload.Data.RuleTemplates),
-				"settings":         willRestoreSettings,
-				"agentMasterState": willRestoreAgent,
+				"subscriptions":     len(payload.Data.Subscriptions),
+				"profiles":          len(payload.Data.Profiles),
+				"userSubscriptions": len(payload.Data.UserSubscriptions),
+				"ruleTemplates":     len(payload.Data.RuleTemplates),
+				"settings":          willRestoreSettings,
+				"agentMasterState":  willRestoreAgent,
 			},
 			"diff": map[string]any{
 				"subscriptions": subDiff,
@@ -534,15 +530,24 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		}
 	}
 
+	rawIncomingProfs := make([]map[string]any, 0, len(payload.Data.Profiles))
 	incomingProfs := make([]map[string]any, 0, len(payload.Data.Profiles))
 	incomingProfIDs := make(map[string]struct{}, len(payload.Data.Profiles))
+	deprecatedProfileOutletKeys := []string{
+		"linkId", "shortLink", "isPublic", "expiresAt", "downloadCount",
+		"notifyOnAccess", "fetchMinInterval", "fetchLimitMode",
+		"portalMode", "portalRedirectUrl", "portalNotice",
+	}
 	for _, p := range payload.Data.Profiles {
 		cp := stripOneVersion(p)
 		id, _ := cp["id"].(string)
 		if strings.TrimSpace(id) == "" {
 			continue
 		}
-		cp, _ = repo.EnsureProfileLinkID(cp)
+		rawIncomingProfs = append(rawIncomingProfs, cloneMapJSON(cp))
+		for _, k := range deprecatedProfileOutletKeys {
+			delete(cp, k)
+		}
 		incomingProfIDs[id] = struct{}{}
 		incomingProfs = append(incomingProfs, cp)
 	}
@@ -570,70 +575,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		if err := s.data.PutManyProfilesInTx(txCtx, tx, incomingProfs); err != nil {
 			return err
 		}
-		// 3. Profile members
-		validMembers := make([]repo.ProfileMemberRecord, 0, len(payload.Data.ProfileMembers))
-		for _, pm := range payload.Data.ProfileMembers {
-			pid := strings.TrimSpace(pm.ProfileID)
-			mid := strings.TrimSpace(pm.MemberID)
-			if pid == "" || mid == "" {
-				continue
-			}
-			if _, ok := incomingProfIDs[pid]; !ok {
-				continue
-			}
-			validMembers = append(validMembers, pm)
-		}
-		if err := s.data.ReplaceAllProfileMembersInTx(txCtx, tx, validMembers); err != nil {
-			return err
-		}
-		// 4. Profile shares & IP window records
-		validShareIDs := make(map[string]struct{})
-		if payload.Data.ProfileShares != nil {
-			validShares := make([]repo.ProfileShare, 0, len(payload.Data.ProfileShares))
-			for _, sh := range payload.Data.ProfileShares {
-				pid := strings.TrimSpace(sh.ProfileID)
-				if _, ok := incomingProfIDs[pid]; !ok {
-					continue
-				}
-				if strings.TrimSpace(sh.ID) == "" || strings.TrimSpace(sh.Token) == "" {
-					continue
-				}
-				validShareIDs[sh.ID] = struct{}{}
-				validShares = append(validShares, sh)
-			}
-			if err := s.data.ReplaceAllProfileSharesInTx(txCtx, tx, validShares); err != nil {
-				return err
-			}
-			if payload.Data.ProfileShareIPs != nil {
-				validIPs := make([]repo.ProfileShareIPRecord, 0, len(payload.Data.ProfileShareIPs))
-				for _, ipRec := range payload.Data.ProfileShareIPs {
-					if _, ok := validShareIDs[strings.TrimSpace(ipRec.ShareID)]; ok {
-						validIPs = append(validIPs, ipRec)
-					}
-				}
-				if err := s.data.ReplaceAllProfileShareIPsInTx(txCtx, tx, validIPs); err != nil {
-					return err
-				}
-			}
-		}
-		// 5. Short links
-		if payload.Data.ProfileShortLinks != nil {
-			validLinks := make([]repo.ProfileShortLinkRecord, 0, len(payload.Data.ProfileShortLinks))
-			for _, ln := range payload.Data.ProfileShortLinks {
-				pid := strings.TrimSpace(ln.ProfileID)
-				if _, ok := incomingProfIDs[pid]; !ok {
-					continue
-				}
-				if strings.TrimSpace(ln.Slug) == "" {
-					continue
-				}
-				validLinks = append(validLinks, ln)
-			}
-			if err := s.data.ReplaceAllProfileShortLinksInTx(txCtx, tx, validLinks); err != nil {
-				return err
-			}
-		}
-		// 6. Member traffic history
+		// 3. Member traffic history
 		if payload.Data.MemberTrafficHistory != nil {
 			if err := s.data.ReplaceAllMemberTrafficHistoryInTx(txCtx, tx, payload.Data.MemberTrafficHistory); err != nil {
 				return err
@@ -662,6 +604,8 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 				if restoredMain == nil {
 					restoredMain = map[string]any{}
 				}
+				delete(restoredMain, "myToken")
+				delete(restoredMain, "tokenAutoRotate")
 				if err := s.settings.PutJSONInTx(txCtx, tx, repo.SettingsKeyMain, restoredMain); err != nil {
 					return err
 				}
@@ -721,14 +665,146 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		s.settings.InvalidateSnapshot()
 	}
 
+	hasNewOutletData := len(payload.Data.UserSubscriptions) > 0 ||
+		len(payload.Data.UserSubIPs) > 0 || len(payload.Data.UserShortLinks) > 0
+
+	var legacyUpgrade legacyUpgradeResult
+	if !hasNewOutletData {
+		legacyUpgrade = translateLegacyBackupUpgrade(payload.Data, rawIncomingProfs, incomingProfIDs)
+	}
+
 	agentRestored := false
 	agentWarning := ""
 	if willRestoreAgent && s.agent != nil {
-		if _, err := s.agent.ImportStateSnapshot(payload.Data.AgentMasterState); err != nil {
+		snapToImport := payload.Data.AgentMasterState
+		if len(legacyUpgrade.SynthesizedUsers) > 0 {
+			snapToImport = mergeUsersIntoAgentSnapshot(snapToImport, legacyUpgrade.SynthesizedUsers)
+		}
+		if _, err := s.agent.ImportStateSnapshot(snapToImport); err != nil {
 			agentWarning = err.Error()
 		} else {
 			agentRestored = true
 		}
+	} else if !willRestoreAgent && s.agent != nil && len(legacyUpgrade.SynthesizedUsers) > 0 {
+		if curSnap, expErr := s.agent.ExportStateSnapshot(); expErr == nil && curSnap != nil {
+			merged := mergeUsersIntoAgentSnapshot(curSnap, legacyUpgrade.SynthesizedUsers)
+			_, _ = s.agent.ImportStateSnapshot(merged)
+		}
+	}
+
+	// Restore user-FK-bound tables AFTER AgentMasterState so agent_users rows exist for FK validation
+	// and cannot be cascade-deleted by agent state import.
+	restoredUserSubsCount := 0
+	if err := s.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if s.agent == nil && len(legacyUpgrade.SynthesizedUsers) > 0 {
+			for _, uMap := range legacyUpgrade.SynthesizedUsers {
+				if insErr := insertSynthesizedAgentUserInTx(txCtx, tx, uMap); insErr != nil {
+					return insErr
+				}
+			}
+		}
+
+		validUserIDs := make(map[string]struct{})
+		uRows, uErr := tx.QueryContext(txCtx, `SELECT id FROM agent_users`)
+		if uErr != nil {
+			return uErr
+		}
+		for uRows.Next() {
+			var uid string
+			if sErr := uRows.Scan(&uid); sErr == nil && strings.TrimSpace(uid) != "" {
+				validUserIDs[uid] = struct{}{}
+			}
+		}
+		if rErr := uRows.Err(); rErr != nil {
+			uRows.Close()
+			return rErr
+		}
+		uRows.Close()
+
+		if hasNewOutletData {
+			validSubs := make([]repo.UserSubscription, 0, len(payload.Data.UserSubscriptions))
+			for _, sub := range payload.Data.UserSubscriptions {
+				uid := strings.TrimSpace(sub.UserID)
+				if _, ok := validUserIDs[uid]; ok && strings.TrimSpace(sub.Token) != "" {
+					sub.PlanID = strings.TrimSpace(sub.PlanID)
+					if sub.PlanID != "" {
+						if _, okP := incomingProfIDs[sub.PlanID]; !okP {
+							sub.PlanID = ""
+						}
+					}
+					validSubs = append(validSubs, sub)
+				}
+			}
+			if err := s.data.ReplaceAllUserSubscriptionsInTx(txCtx, tx, validSubs); err != nil {
+				return err
+			}
+			restoredUserSubsCount = len(validSubs)
+
+			validIPs := make([]repo.UserSubIPRecord, 0, len(payload.Data.UserSubIPs))
+			for _, ipRec := range payload.Data.UserSubIPs {
+				if _, ok := validUserIDs[strings.TrimSpace(ipRec.UserID)]; ok {
+					validIPs = append(validIPs, ipRec)
+				}
+			}
+			if err := s.data.ReplaceAllUserSubIPsInTx(txCtx, tx, validIPs); err != nil {
+				return err
+			}
+
+			validLinks := make([]repo.UserShortLinkRecord, 0, len(payload.Data.UserShortLinks))
+			for _, ln := range payload.Data.UserShortLinks {
+				if _, ok := validUserIDs[strings.TrimSpace(ln.UserID)]; ok && strings.TrimSpace(ln.Slug) != "" {
+					validLinks = append(validLinks, ln)
+				}
+			}
+			if err := s.data.ReplaceAllUserShortLinksInTx(txCtx, tx, validLinks); err != nil {
+				return err
+			}
+			return nil
+		}
+
+		if len(legacyUpgrade.Subs) > 0 ||
+			len(legacyUpgrade.SubIPs) > 0 || len(legacyUpgrade.ShortLinks) > 0 {
+			validSubs := make([]repo.UserSubscription, 0, len(legacyUpgrade.Subs))
+			for _, sub := range legacyUpgrade.Subs {
+				if _, ok := validUserIDs[sub.UserID]; ok && strings.TrimSpace(sub.Token) != "" {
+					sub.PlanID = strings.TrimSpace(sub.PlanID)
+					if sub.PlanID != "" {
+						if _, okP := incomingProfIDs[sub.PlanID]; !okP {
+							sub.PlanID = ""
+						}
+					}
+					validSubs = append(validSubs, sub)
+				}
+			}
+			if err := s.data.ReplaceAllUserSubscriptionsInTx(txCtx, tx, validSubs); err != nil {
+				return err
+			}
+			restoredUserSubsCount = len(validSubs)
+
+			validIPs := make([]repo.UserSubIPRecord, 0, len(legacyUpgrade.SubIPs))
+			for _, ipRec := range legacyUpgrade.SubIPs {
+				if _, ok := validUserIDs[ipRec.UserID]; ok {
+					validIPs = append(validIPs, ipRec)
+				}
+			}
+			if err := s.data.ReplaceAllUserSubIPsInTx(txCtx, tx, validIPs); err != nil {
+				return err
+			}
+
+			validLinks := make([]repo.UserShortLinkRecord, 0, len(legacyUpgrade.ShortLinks))
+			for _, ln := range legacyUpgrade.ShortLinks {
+				if _, ok := validUserIDs[ln.UserID]; ok && strings.TrimSpace(ln.Slug) != "" {
+					validLinks = append(validLinks, ln)
+				}
+			}
+			if err := s.data.ReplaceAllUserShortLinksInTx(txCtx, tx, validLinks); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		logging.L(ctx, "backup").ErrorContext(ctx, "backup user outlet restore failed", "op", "backup.restore_users_tx", "err", err.Error())
+		return nil, err
 	}
 
 	if s.events != nil {
@@ -742,13 +818,12 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 	}
 
 	restoredMap := map[string]any{
-		"subscriptions":    len(incomingSubs),
-		"profiles":         len(incomingProfs),
-		"profileMembers":   len(payload.Data.ProfileMembers),
-		"profileShares":    len(payload.Data.ProfileShares),
-		"ruleTemplates":    len(payload.Data.RuleTemplates),
-		"settings":         willRestoreSettings,
-		"agentMasterState": agentRestored,
+		"subscriptions":     len(incomingSubs),
+		"profiles":          len(incomingProfs),
+		"userSubscriptions": restoredUserSubsCount,
+		"ruleTemplates":     len(payload.Data.RuleTemplates),
+		"settings":          willRestoreSettings,
+		"agentMasterState":  agentRestored,
 	}
 	msg := "备份恢复成功"
 	if agentWarning != "" {
@@ -808,4 +883,498 @@ func WriteGzipStream(src io.Reader, w io.Writer) error {
 		return err
 	}
 	return gz.Close()
+}
+
+type legacyUpgradeResult struct {
+	SynthesizedUsers []map[string]any
+	Subs             []repo.UserSubscription
+	SubIPs           []repo.UserSubIPRecord
+	ShortLinks       []repo.UserShortLinkRecord
+}
+
+func generateBackupUUID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func generateBackupSecret() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+func mergeUsersIntoAgentSnapshot(snapshot map[string]any, extraUsers []map[string]any) map[string]any {
+	cloned := cloneMapJSON(snapshot)
+	if cloned == nil {
+		cloned = map[string]any{}
+	}
+	stateMap, _ := cloned["state"].(map[string]any)
+	if stateMap == nil {
+		stateMap = map[string]any{}
+	} else {
+		stateMap = cloneMapJSON(stateMap)
+	}
+	usersMap, _ := stateMap["users"].(map[string]any)
+	if usersMap == nil {
+		usersMap = map[string]any{}
+	} else {
+		usersMap = cloneMapJSON(usersMap)
+	}
+	for _, u := range extraUsers {
+		id, _ := u["id"].(string)
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, exists := usersMap[id]; !exists {
+			usersMap[id] = cloneMapJSON(u)
+		}
+	}
+	stateMap["users"] = usersMap
+	cloned["state"] = stateMap
+	return cloned
+}
+
+func insertSynthesizedAgentUserInTx(txCtx context.Context, tx *sql.Tx, u map[string]any) error {
+	id, _ := u["id"].(string)
+	kind, _ := u["kind"].(string)
+	email, _ := u["email"].(string)
+	enabled := 1
+	if b, ok := u["enable"].(bool); ok && !b {
+		enabled = 0
+	}
+	exp, _ := repo.ToInt64(u["expiryTime"])
+	rawJSON, err := json.Marshal(u)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(
+		txCtx,
+		`INSERT OR IGNORE INTO agent_users (id, kind, enabled, email, expiry_time, total_bytes, up, down, data, updated_at)
+		 VALUES (?, ?, ?, ?, ?, 0, 0, 0, ?, CURRENT_TIMESTAMP)`,
+		id, kind, enabled, email, exp, string(rawJSON),
+	)
+	return err
+}
+
+func applyLegacyProfileOutletToUserSub(sub *repo.UserSubscription, prof map[string]any) {
+	if sub == nil || prof == nil {
+		return
+	}
+	if b, ok := prof["notifyOnAccess"].(bool); ok && !b {
+		sub.NotifyOnAccess = false
+	}
+	if sub.FetchMinInterval == nil && prof["fetchMinInterval"] != nil && strings.TrimSpace(fmt.Sprint(prof["fetchMinInterval"])) != "" {
+		if n, ok := repo.ToInt64(prof["fetchMinInterval"]); ok && n >= 0 {
+			v := n
+			sub.FetchMinInterval = &v
+		}
+	}
+	if sub.FetchLimitMode == "" {
+		if fm, _ := prof["fetchLimitMode"].(string); strings.TrimSpace(fm) != "" {
+			sub.FetchLimitMode = strings.ToLower(strings.TrimSpace(fm))
+		}
+	}
+	if sub.PortalMode == "" || sub.PortalMode == "inherit" {
+		if pm, _ := prof["portalMode"].(string); strings.TrimSpace(pm) != "" && strings.ToLower(strings.TrimSpace(pm)) != "inherit" {
+			sub.PortalMode = strings.ToLower(strings.TrimSpace(pm))
+		}
+	}
+	if sub.PortalRedirectURL == "" {
+		if pru, _ := prof["portalRedirectUrl"].(string); strings.TrimSpace(pru) != "" {
+			sub.PortalRedirectURL = strings.TrimSpace(pru)
+		}
+	}
+	if sub.PortalNotice == "" {
+		if pn, _ := prof["portalNotice"].(string); strings.TrimSpace(pn) != "" {
+			sub.PortalNotice = strings.TrimSpace(pn)
+		}
+	}
+}
+
+// translateLegacyBackupUpgrade translates legacy v3 backup collections (profileMembers,
+// profileShares, isPublic profiles, profileShareIps, profileShortLinks) directly into
+// clean single-outlet entities without generating any runtime compatibility aliases.
+func translateLegacyBackupUpgrade(
+	data BackupDataBlock,
+	rawProfiles []map[string]any,
+	validPlanIDs map[string]struct{},
+) legacyUpgradeResult {
+	var out legacyUpgradeResult
+	nowMs := time.Now().UnixMilli()
+	nowISO := time.Now().UTC().Format(time.RFC3339)
+
+	strVal := func(m map[string]any, key string) string {
+		if m == nil {
+			return ""
+		}
+		s, _ := m[key].(string)
+		return strings.TrimSpace(s)
+	}
+	boolVal := func(m map[string]any, key string, def bool) bool {
+		if m == nil || m[key] == nil {
+			return def
+		}
+		b, ok := m[key].(bool)
+		if !ok {
+			return def
+		}
+		return b
+	}
+	int64Val := func(m map[string]any, key string) int64 {
+		if m == nil {
+			return 0
+		}
+		n, _ := repo.ToInt64(m[key])
+		return n
+	}
+
+	rawProfByID := make(map[string]map[string]any, len(rawProfiles))
+	for _, p := range rawProfiles {
+		if pid := strVal(p, "id"); pid != "" {
+			rawProfByID[pid] = p
+		}
+	}
+
+	snapshotUsers := make(map[string]struct{})
+	if st, _ := data.AgentMasterState["state"].(map[string]any); st != nil {
+		if uMap, _ := st["users"].(map[string]any); uMap != nil {
+			for uid := range uMap {
+				if trimmed := strings.TrimSpace(uid); trimmed != "" {
+					snapshotUsers[trimmed] = struct{}{}
+				}
+			}
+		}
+	}
+
+	// 1. Standard user first-plan binding from profileMembers (1:N outlet)
+	primaryShareByUser := make(map[string]string)
+	firstPlanByUser := make(map[string]string)
+	for _, pm := range data.ProfileMembers {
+		uid := strVal(pm, "memberId")
+		pid := strVal(pm, "profileId")
+		if uid == "" {
+			continue
+		}
+		if _, ok := validPlanIDs[pid]; !ok {
+			continue
+		}
+		if ps := strVal(pm, "primaryShareId"); ps != "" && primaryShareByUser[uid] == "" {
+			primaryShareByUser[uid] = ps
+		}
+		if firstPlanByUser[uid] == "" {
+			firstPlanByUser[uid] = pid
+		}
+	}
+
+	claimedTokens := make(map[string]struct{})
+	claimUniqueToken := func(preferred string) string {
+		cand := strings.TrimSpace(preferred)
+		if cand != "" {
+			if _, dup := claimedTokens[strings.ToLower(cand)]; !dup {
+				claimedTokens[strings.ToLower(cand)] = struct{}{}
+				return cand
+			}
+		}
+		for {
+			gen := repo.GenerateUserSubToken()
+			if _, dup := claimedTokens[strings.ToLower(gen)]; !dup {
+				claimedTokens[strings.ToLower(gen)] = struct{}{}
+				return gen
+			}
+		}
+	}
+
+	// 2. Standard member shares -> user_subscriptions (primary share per user; no legacy aliases)
+	memberSubByUser := make(map[string]repo.UserSubscription)
+	selectedShareIDByUser := make(map[string]string)
+	shareIPTargets := make(map[string]string) // legacy shareId -> target userId
+	tempUserIDs := make(map[string]struct{})
+
+	for _, sh := range data.ProfileShares {
+		kind := strVal(sh, "shareKind")
+		tok := strVal(sh, "token")
+		if tok == "" {
+			continue
+		}
+		sid := strVal(sh, "id")
+		pid := strVal(sh, "profileId")
+		var allowed []string
+		if rawAC, ok := sh["allowedClients"].([]any); ok {
+			for _, item := range rawAC {
+				if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+					allowed = append(allowed, strings.TrimSpace(s))
+				}
+			}
+		}
+		var expPtr *int64
+		if exp := int64Val(sh, "expiresAt"); exp > 0 {
+			expPtr = &exp
+		}
+
+		if kind == "member" {
+			uid := strVal(sh, "memberId")
+			if uid == "" {
+				continue
+			}
+			if len(snapshotUsers) > 0 {
+				if _, exists := snapshotUsers[uid]; !exists {
+					continue
+				}
+			}
+			_, hasPrimary := memberSubByUser[uid]
+			isPreferred := primaryShareByUser[uid] != "" && primaryShareByUser[uid] == sid
+			if !hasPrimary || isPreferred {
+				boundPlanID := ""
+				if _, ok := validPlanIDs[pid]; ok {
+					boundPlanID = pid
+				} else if fp := firstPlanByUser[uid]; fp != "" {
+					boundPlanID = fp
+				}
+				sub := repo.UserSubscription{
+					UserID:            uid,
+					PlanID:            boundPlanID,
+					Token:             tok,
+					DisplayName:       strVal(sh, "displayName"),
+					BurnAfterRead:     boolVal(sh, "burnAfterRead", false),
+					MaxUses:           int64Val(sh, "maxUses"),
+					UsedCount:         int64Val(sh, "usedCount"),
+					GraceSeconds:      int64Val(sh, "graceSeconds"),
+					ExpireMode:        strVal(sh, "expireMode"),
+					ExpireDurationSec: int64Val(sh, "expireDurationSec"),
+					ExpiresAt:         expPtr,
+					Passcode:          strVal(sh, "passcode"),
+					LockedTarget:      strVal(sh, "lockedTarget"),
+					HideTrafficInfo:   boolVal(sh, "hideTrafficInfo", false),
+					ClientPolicy:      strVal(sh, "clientPolicy"),
+					AllowedClients:    allowed,
+					MaxUniqueIPs:      int64Val(sh, "maxUniqueIps"),
+					IPWindowHours:     int64Val(sh, "ipWindowHours"),
+					FailAction:        strVal(sh, "failAction"),
+					NotifyOnAccess:    true,
+					PortalMode:        "inherit",
+					CreatedAt:         nowMs,
+					UpdatedAt:         nowMs,
+				}
+				if p := rawProfByID[pid]; p != nil {
+					applyLegacyProfileOutletToUserSub(&sub, p)
+				} else if fp := firstPlanByUser[uid]; fp != "" {
+					applyLegacyProfileOutletToUserSub(&sub, rawProfByID[fp])
+				}
+				memberSubByUser[uid] = sub
+				if sid != "" {
+					selectedShareIDByUser[uid] = sid
+				}
+			}
+			continue
+		}
+
+		// 3. Temporary shares -> synthesize kind="temporary" user + user_subscription + user_plans
+		if kind == "temporary" {
+			if _, ok := validPlanIDs[pid]; !ok {
+				continue
+			}
+			if sid == "" {
+				sid = generateBackupSecret()[:8]
+			}
+			tmpUID := "tmp-" + sid
+			if _, dup := tempUserIDs[tmpUID]; dup {
+				continue
+			}
+			tempUserIDs[tmpUID] = struct{}{}
+			remark := strVal(sh, "remark")
+			email := remark
+			if email == "" {
+				email = "tmp-" + tok
+			}
+			en := boolVal(sh, "enabled", true)
+			var expVal int64
+			if expPtr != nil {
+				expVal = *expPtr
+			}
+			out.SynthesizedUsers = append(out.SynthesizedUsers, map[string]any{
+				"id":           tmpUID,
+				"telemetryKey": tmpUID,
+				"kind":         "temporary",
+				"email":        email,
+				"note":         remark,
+				"uuid":         generateBackupUUID(),
+				"password":     generateBackupSecret(),
+				"enable":       en,
+				"expiryTime":   expVal,
+				"totalGB":      int64(0),
+				"up":           int64(0),
+				"down":         int64(0),
+				"createdAt":    nowISO,
+			})
+			assignedTok := claimUniqueToken(tok)
+			sub := repo.UserSubscription{
+				UserID:            tmpUID,
+				PlanID:            pid,
+				Token:             assignedTok,
+				DisplayName:       strVal(sh, "displayName"),
+				BurnAfterRead:     boolVal(sh, "burnAfterRead", false),
+				MaxUses:           int64Val(sh, "maxUses"),
+				UsedCount:         int64Val(sh, "usedCount"),
+				GraceSeconds:      int64Val(sh, "graceSeconds"),
+				ExpireMode:        strVal(sh, "expireMode"),
+				ExpireDurationSec: int64Val(sh, "expireDurationSec"),
+				ExpiresAt:         expPtr,
+				Passcode:          strVal(sh, "passcode"),
+				LockedTarget:      strVal(sh, "lockedTarget"),
+				HideTrafficInfo:   boolVal(sh, "hideTrafficInfo", false),
+				ClientPolicy:      strVal(sh, "clientPolicy"),
+				AllowedClients:    allowed,
+				MaxUniqueIPs:      int64Val(sh, "maxUniqueIps"),
+				IPWindowHours:     int64Val(sh, "ipWindowHours"),
+				FailAction:        strVal(sh, "failAction"),
+				NotifyOnAccess:    true,
+				PortalMode:        "inherit",
+				CreatedAt:         nowMs,
+				UpdatedAt:         nowMs,
+			}
+			if sub.FailAction == "" {
+				sub.FailAction = "disguise"
+			}
+			applyLegacyProfileOutletToUserSub(&sub, rawProfByID[pid])
+			out.Subs = append(out.Subs, sub)
+			shareIPTargets[sid] = tmpUID
+		}
+	}
+
+	// Ensure every standard member who had a plan binding also gets a UserSubscription even if they lacked a share.
+	for uid, fp := range firstPlanByUser {
+		if len(snapshotUsers) > 0 {
+			if _, exists := snapshotUsers[uid]; !exists {
+				continue
+			}
+		}
+		if _, hasSub := memberSubByUser[uid]; !hasSub {
+			sub := repo.UserSubscription{
+				UserID:         uid,
+				PlanID:         fp,
+				Token:          claimUniqueToken(""),
+				GraceSeconds:   60,
+				ExpireMode:     "never",
+				ClientPolicy:   "inherit",
+				IPWindowHours:  24,
+				FailAction:     "notice_node",
+				NotifyOnAccess: true,
+				PortalMode:     "inherit",
+				CreatedAt:      nowMs,
+				UpdatedAt:      nowMs,
+			}
+			applyLegacyProfileOutletToUserSub(&sub, rawProfByID[fp])
+			memberSubByUser[uid] = sub
+		}
+	}
+
+	for uid, sid := range selectedShareIDByUser {
+		shareIPTargets[sid] = uid
+	}
+	for _, sub := range memberSubByUser {
+		sub.Token = claimUniqueToken(sub.Token)
+		out.Subs = append(out.Subs, sub)
+	}
+
+	// Migrate tracked IPs for selected member shares and temporary shares.
+	for _, ipMap := range data.ProfileShareIPs {
+		sid := strVal(ipMap, "shareId")
+		ipKey := strVal(ipMap, "ipKey")
+		if sid == "" || ipKey == "" {
+			continue
+		}
+		targetUID := shareIPTargets[sid]
+		if targetUID == "" {
+			continue
+		}
+		out.SubIPs = append(out.SubIPs, repo.UserSubIPRecord{
+			UserID:      targetUID,
+			IPKey:       ipKey,
+			FirstSeenAt: int64Val(ipMap, "firstSeenAt"),
+			LastSeenAt:  int64Val(ipMap, "lastSeenAt"),
+			HitCount:    max(int64(1), int64Val(ipMap, "hitCount")),
+		})
+	}
+
+	// 4. Legacy isPublic profiles -> synthesize kind="public" user + user_subscription + user_short_links
+	publicUserByProfile := make(map[string]string)
+	for _, p := range rawProfiles {
+		if !boolVal(p, "isPublic", false) {
+			continue
+		}
+		pid := strVal(p, "id")
+		if pid == "" {
+			continue
+		}
+		pubUID := "pub-" + pid
+		name := strVal(p, "name")
+		if name == "" {
+			name = pid
+		}
+		desc := strVal(p, "description")
+		en := boolVal(p, "enabled", true)
+		tags := repo.NormalizeTagArray(p["tags"])
+
+		out.SynthesizedUsers = append(out.SynthesizedUsers, map[string]any{
+			"id":           pubUID,
+			"telemetryKey": pubUID,
+			"kind":         "public",
+			"email":        name,
+			"note":         desc,
+			"enable":       en,
+			"expiryTime":   int64(0),
+			"totalGB":      int64(0),
+			"up":           int64(0),
+			"down":         int64(0),
+			"createdAt":    nowISO,
+		})
+		preferredTok := strVal(p, "linkId")
+		if preferredTok == "" {
+			preferredTok = pid
+		}
+		sub := repo.UserSubscription{
+			UserID:          pubUID,
+			PlanID:          pid,
+			Token:           claimUniqueToken(preferredTok),
+			DisplayName:     name,
+			Description:     desc,
+			Tags:            tags,
+			GraceSeconds:    60,
+			ExpireMode:      "never",
+			HideTrafficInfo: true,
+			ClientPolicy:    "inherit",
+			IPWindowHours:   24,
+			FailAction:      "disguise",
+			ShortLink:       strVal(p, "shortLink"),
+			NotifyOnAccess:  true,
+			PortalMode:      "inherit",
+			CreatedAt:       nowMs,
+			UpdatedAt:       nowMs,
+		}
+		applyLegacyProfileOutletToUserSub(&sub, p)
+		out.Subs = append(out.Subs, sub)
+		publicUserByProfile[pid] = pubUID
+	}
+
+	for _, psl := range data.ProfileShortLinks {
+		pid := strVal(psl, "profileId")
+		slug := strVal(psl, "slug")
+		targetUID := publicUserByProfile[pid]
+		if targetUID == "" || slug == "" {
+			continue
+		}
+		out.ShortLinks = append(out.ShortLinks, repo.UserShortLinkRecord{
+			UserID:    targetUID,
+			Slug:      slug,
+			ShortURL:  strVal(psl, "shortUrl"),
+			TargetURL: strVal(psl, "targetUrl"),
+			APIURL:    strVal(psl, "apiUrl"),
+		})
+	}
+
+	return out
 }

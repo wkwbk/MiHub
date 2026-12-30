@@ -2,12 +2,14 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/db"
 	"github.com/wkwbk/MiHub/internal/netutil"
@@ -86,20 +88,18 @@ func TestWave2ResourceServiceDirectLifecycleOCCAndPruning(t *testing.T) {
 	}
 	nodeID := strVal(imported[0], "id")
 
-	// Child profile + parent profile referencing child by linkId and node by id.
+	// Child profile + parent profile referencing child by ID and node by ID.
 	childProf, svcErr := resSvc.createProfile(ctx, map[string]any{
-		"name":   "Child",
-		"linkId": "child_link_w2",
+		"name": "Child",
 	}, adminProfileOpts())
 	if svcErr != nil {
 		t.Fatalf("create childProfile: %+v", svcErr)
 	}
 	parentProf, svcErr := resSvc.createProfile(ctx, map[string]any{
 		"name":          "Parent",
-		"linkId":        "parent_link_w2",
 		"subscriptions": []any{subID},
 		"manualNodes":   []any{nodeID},
-		"subProfiles":   []any{"child_link_w2"},
+		"subProfiles":   []any{strVal(childProf, "id")},
 	}, adminProfileOpts())
 	if svcErr != nil {
 		t.Fatalf("create parentProfile: %+v", svcErr)
@@ -160,7 +160,7 @@ func TestWave2SubscriptionServiceLosslessRawConfigNodeIR(t *testing.T) {
 		"manualNodes": []any{"mn-raw-1"},
 	}
 
-	pipeline := subSvc.collectAndBuild(ctx, profile, map[string]any{}, map[string]string{}, false, resolveRequestIdentity(nil))
+	pipeline := subSvc.collectAndBuildForPlan(ctx, profile, false, map[string]any{}, map[string]string{}, false, resolveRequestIdentity(nil))
 	if pipeline.RealNodeCount != 1 || len(pipeline.NodeIRs) != 1 {
 		t.Fatalf("expected 1 lossless NodeIR, got RealNodeCount=%d len=%d", pipeline.RealNodeCount, len(pipeline.NodeIRs))
 	}
@@ -186,7 +186,8 @@ func TestWave2SubscriptionServiceLosslessRawConfigNodeIR(t *testing.T) {
 
 func TestWave2ShareMutationInvalidatesRenderedSubscriptionCacheImmediately(t *testing.T) {
 	ctx := context.Background()
-	database, err := db.Open(ctx, filepath.Join(t.TempDir(), "wave2_share_cache.db"))
+	dir := t.TempDir()
+	database, err := db.Open(ctx, filepath.Join(dir, "wave2_share_cache.db"))
 	if err != nil {
 		t.Fatalf("db.Open: %v", err)
 	}
@@ -195,6 +196,12 @@ func TestWave2ShareMutationInvalidatesRenderedSubscriptionCacheImmediately(t *te
 	dataRepo := repo.NewDataRepo(database)
 	cacheRepo := repo.NewCacheRepo(database)
 	settingsRepo := repo.NewSettingsRepo(database)
+	master, err := agent.NewMasterServerWithDB(database, "wave2-worker-tok", "", dir)
+	if err != nil {
+		t.Fatalf("NewMasterServerWithDB: %v", err)
+	}
+	defer master.Close()
+
 	authSvc := auth.NewService(auth.ServiceOptions{
 		SettingsRepo:     settingsRepo,
 		CacheRepo:        cacheRepo,
@@ -207,6 +214,7 @@ func TestWave2ShareMutationInvalidatesRenderedSubscriptionCacheImmediately(t *te
 		Settings: settingsRepo,
 		Cache:    cacheRepo,
 		Data:     dataRepo,
+		Master:   master,
 	})
 	srv := httptest.NewServer(rt)
 	defer func() {
@@ -236,21 +244,29 @@ func TestWave2ShareMutationInvalidatesRenderedSubscriptionCacheImmediately(t *te
 		t.Fatalf("PutProfile: %v", err)
 	}
 
-	nowMs := int64(1700000000000)
-	share, err := dataRepo.CreateProfileShare(ctx, repo.ProfileShare{
-		ID:              "sh_cache_inv_1",
-		ProfileID:       "prof-share-cache",
-		Token:           "shcachetok1",
-		ShareKind:       repo.ShareKindTemporary,
-		DisplayName:     "OldShareTitle",
-		Enabled:         true,
-		HideTrafficInfo: false,
-		CreatedAt:       nowMs,
-		UpdatedAt:       nowMs,
-	})
+	reqCreate, _ := http.NewRequest(http.MethodPost, base+"/api/members", strings.NewReader(`{"email":"CacheMember","kind":"temporary","token":"shcachetok1","displayName":"OldShareTitle","hideTrafficInfo":false,"planId":"prof-share-cache"}`))
+	reqCreate.Header.Set("Authorization", "Bearer wave2-desktop-tok")
+	reqCreate.Header.Set("Content-Type", "application/json")
+	createResp, err := http.DefaultClient.Do(reqCreate)
 	if err != nil {
-		t.Fatalf("CreateProfileShare: %v", err)
+		t.Fatalf("POST /api/members: %v", err)
 	}
+	var createRes struct {
+		Data struct {
+			Member struct {
+				ID string `json:"id"`
+			} `json:"member"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(createResp.Body).Decode(&createRes); err != nil {
+		createResp.Body.Close()
+		t.Fatalf("decode create member: %v", err)
+	}
+	createResp.Body.Close()
+	if createResp.StatusCode != http.StatusCreated || createRes.Data.Member.ID == "" {
+		t.Fatalf("POST /api/members failed: status=%d res=%+v", createResp.StatusCode, createRes)
+	}
+	userID := createRes.Data.Member.ID
 
 	pull := func(titleExpected string, expectCache string) {
 		t.Helper()
@@ -276,8 +292,8 @@ func TestWave2ShareMutationInvalidatesRenderedSubscriptionCacheImmediately(t *te
 	pull("OldShareTitle", "MISS")
 	pull("OldShareTitle", "HIT")
 
-	// Update share DisplayName through HTTP PATCH /api/profiles/{id}/shares/{shareId}.
-	reqPatch, _ := http.NewRequest(http.MethodPatch, base+"/api/profiles/prof-share-cache/shares/"+share.ID, strings.NewReader(`{"displayName":"NewShareTitle"}`))
+	// Update user subscription DisplayName through HTTP PATCH /api/members/{userId}.
+	reqPatch, _ := http.NewRequest(http.MethodPatch, base+"/api/members/"+userID, strings.NewReader(`{"displayName":"NewShareTitle"}`))
 	reqPatch.Header.Set("Authorization", "Bearer wave2-desktop-tok")
 	reqPatch.Header.Set("Content-Type", "application/json")
 	patchResp, err := http.DefaultClient.Do(reqPatch)

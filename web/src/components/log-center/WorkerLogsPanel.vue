@@ -7,11 +7,7 @@ import { Button } from '@/components/ui/button/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { useI18n } from '@/i18n/index.js';
-import {
-  fetchWorkerLogDetailData,
-  useWorkerLogDetailQuery,
-  useWorkerLogsListQuery,
-} from '@/queries/useLogsQueries.js';
+import { fetchWorkerLogDetailData, useWorkerLogDetailQuery, useWorkerLogsListQuery } from '@/queries/useLogsQueries.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';

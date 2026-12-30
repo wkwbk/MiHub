@@ -58,7 +58,11 @@ export interface SubscriptionPortalPayload {
 export function resolvePortalExpireState(
   payload: Pick<SubscriptionPortalPayload, 'isExpired' | 'expireStatus' | 'expireState'>,
 ): PortalExpireState {
-  if (payload.expireState === 'expired' || payload.expireState === 'expiring_soon' || payload.expireState === 'active') {
+  if (
+    payload.expireState === 'expired' ||
+    payload.expireState === 'expiring_soon' ||
+    payload.expireState === 'active'
+  ) {
     return payload.expireState;
   }
   if (payload.isExpired || payload.expireStatus === '已到期') {

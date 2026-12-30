@@ -53,26 +53,29 @@ type BackupPayload struct {
 
 // BackupDataBlock holds all persistent collections, settings, credentials, and agent state.
 type BackupDataBlock struct {
-	Subscriptions        []map[string]any              `json:"subscriptions"`
-	Profiles             []map[string]any              `json:"profiles"`
-	ProfileMembers       []repo.ProfileMemberRecord    `json:"profileMembers,omitempty"`
-	ProfileShares        []repo.ProfileShare           `json:"profileShares,omitempty"`
-	ProfileShareIPs      []repo.ProfileShareIPRecord   `json:"profileShareIps,omitempty"`
-	ProfileShortLinks    []repo.ProfileShortLinkRecord `json:"profileShortLinks,omitempty"`
-	MemberTrafficHistory []repo.MemberTrafficRecord    `json:"memberTrafficHistory,omitempty"`
-	RuleTemplates        []map[string]any              `json:"ruleTemplates"`
-	Settings             map[string]any                `json:"settings"`
-	AuthSettings         map[string]any                `json:"authSettings,omitempty"`
-	PanelTLSSettings     map[string]any                `json:"panelTlsSettings,omitempty"`
-	ExtraSettings        map[string]json.RawMessage    `json:"extraSettings,omitempty"`
-	Clients              any                           `json:"clients,omitempty"`
-	PublicCores          any                           `json:"publicCores,omitempty"`
-	PublicLinks          any                           `json:"publicLinks,omitempty"`
-	PublicIcons          []repo.PublicIconRecord       `json:"publicIcons,omitempty"`
-	Guestbook            []map[string]any              `json:"guestbook,omitempty"`
-	AccessLogs           []map[string]any              `json:"accessLogs,omitempty"`
-	AnalyticsEvents      []repo.AnalyticsEvent         `json:"analyticsEvents,omitempty"`
-	AgentMasterState     map[string]any                `json:"agentMasterState,omitempty"`
+	Subscriptions        []map[string]any           `json:"subscriptions"`
+	Profiles             []map[string]any           `json:"profiles"`
+	UserSubscriptions    []repo.UserSubscription    `json:"userSubscriptions,omitempty"`
+	UserSubIPs           []repo.UserSubIPRecord     `json:"userSubIps,omitempty"`
+	UserShortLinks       []repo.UserShortLinkRecord `json:"userShortLinks,omitempty"`
+	ProfileMembers       []map[string]any           `json:"profileMembers,omitempty"`
+	ProfileShares        []map[string]any           `json:"profileShares,omitempty"`
+	ProfileShareIPs      []map[string]any           `json:"profileShareIps,omitempty"`
+	ProfileShortLinks    []map[string]any           `json:"profileShortLinks,omitempty"`
+	MemberTrafficHistory []repo.MemberTrafficRecord `json:"memberTrafficHistory,omitempty"`
+	RuleTemplates        []map[string]any           `json:"ruleTemplates"`
+	Settings             map[string]any             `json:"settings"`
+	AuthSettings         map[string]any             `json:"authSettings,omitempty"`
+	PanelTLSSettings     map[string]any             `json:"panelTlsSettings,omitempty"`
+	ExtraSettings        map[string]json.RawMessage `json:"extraSettings,omitempty"`
+	Clients              any                        `json:"clients,omitempty"`
+	PublicCores          any                        `json:"publicCores,omitempty"`
+	PublicLinks          any                        `json:"publicLinks,omitempty"`
+	PublicIcons          []repo.PublicIconRecord    `json:"publicIcons,omitempty"`
+	Guestbook            []map[string]any           `json:"guestbook,omitempty"`
+	AccessLogs           []map[string]any           `json:"accessLogs,omitempty"`
+	AnalyticsEvents      []repo.AnalyticsEvent      `json:"analyticsEvents,omitempty"`
+	AgentMasterState     map[string]any             `json:"agentMasterState,omitempty"`
 }
 
 // WebdavConfig stores WebDAV client parameters.

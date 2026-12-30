@@ -291,7 +291,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			if encErr != nil {
 				return false, encErr
 			}
-			d := digestUserRow(row.enabled, row.email, row.expiryTime, row.totalBytes, row.up, row.down, row.data)
+			d := digestUserRow(row.enabled, row.email, row.expiryTime, row.totalBytes, row.up, row.down, row.kind, row.data)
 			nextDigests["agent_users"][id] = d
 			if prevDigest("agent_users", id) != d {
 				upsertedUsers = append(upsertedUsers, row)
@@ -676,8 +676,8 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 		for _, item := range upsertedUsers {
 			if _, err := tx.ExecContext(
 				txCtx,
-				`INSERT INTO agent_users (id, enabled, email, expiry_time, total_bytes, up, down, data, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+				`INSERT INTO agent_users (id, enabled, email, expiry_time, total_bytes, up, down, kind, data, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 				 ON CONFLICT(id) DO UPDATE SET
 				   enabled = excluded.enabled,
 				   email = excluded.email,
@@ -685,9 +685,10 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 				   total_bytes = excluded.total_bytes,
 				   up = excluded.up,
 				   down = excluded.down,
+				   kind = excluded.kind,
 				   data = excluded.data,
 				   updated_at = CURRENT_TIMESTAMP`,
-				item.id, item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.data,
+				item.id, item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.kind, item.data,
 			); err != nil {
 				return err
 			}

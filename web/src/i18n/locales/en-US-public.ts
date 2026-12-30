@@ -5,15 +5,15 @@ export default {
   pageTitles: {
     publicPage: 'Public page',
     dashboard: 'Dashboard',
-    subscriptionsHub: 'Users',
+    subscriptionsHub: 'Subscriptions',
     nodeSources: 'External Nodes',
-    subscriptions: 'Profiles',
+    subscriptions: 'Plans',
     agents: 'Self-Hosted',
     settings: 'Settings',
   },
   nav: {
     dashboard: 'Dashboard',
-    subscriptionHub: 'Users',
+    subscriptionHub: 'Subscriptions',
     nodeSources: 'External Nodes',
     agents: 'Self-Hosted',
     settings: 'Settings',

@@ -172,6 +172,16 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 	// 3. Maintenance orphan cache pruning
 	_, _ = http.Get(base + "/cron/maintenance?secret=cron-sec-5")
 
+	// Create explicit user bound to prof-cron-1 with token "cronp".
+	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "cron-user@example.com",
+		"token":  "cronp",
+		"planId": "prof-cron-1",
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create cron user failed: %d %+v", code, userRes)
+	}
+
 	// 4. Access logs schema (format/type/details successCount/failCount), internal UA skip, and full recording (no light dedup drop)
 	botReq, _ := http.NewRequest(http.MethodGet, base+"/sub5/cronp?target=clash", nil)
 	botReq.Header.Set("User-Agent", "TelegramBot (like TwitterBot)")
@@ -200,7 +210,7 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 		t.Fatalf("expected 2 analytics event entries (TelegramBot skipped & both Clash pulls recorded), got %d: %+v", len(logItems), logItems)
 	}
 	firstLog := logItems[0].(map[string]any)
-	if firstLog["targetFormat"] != "clash" || firstLog["accessType"] != "profile" {
+	if firstLog["targetFormat"] != "clash" || firstLog["accessType"] != "user" {
 		t.Fatalf("unexpected enriched analytics event fields: %+v", firstLog)
 	}
 	successCount, _ := firstLog["successCount"].(float64)
@@ -256,10 +266,10 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 		t.Fatalf("expected /export raw node output, got: %s", tgRT.lastMessage())
 	}
 
-	// Non-admin user blocked from /rotate even with allowAllUsers: true
-	sendWH(55555, "/rotate")
+	// Non-admin user blocked from /backup even with allowAllUsers: true
+	sendWH(55555, "/backup")
 	if !strings.Contains(tgRT.lastMessage(), "仅管理员可执行此命令") {
-		t.Fatalf("expected non-admin blocked on /rotate, got: %s", tgRT.lastMessage())
+		t.Fatalf("expected non-admin blocked on /backup, got: %s", tgRT.lastMessage())
 	}
 
 	// Multi-target /delete 1,2

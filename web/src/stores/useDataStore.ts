@@ -441,8 +441,7 @@ export const useDataStore = defineStore('data', () => {
           notifyShortLinkSync(response, showToast, Boolean(options.silent));
           const updated = unwrapApiData<T>(response);
           const normalized = adapter.normalize(updated);
-          const isDeleted =
-            mutationCtrl.isDeleting(key) || !adapter.listRef.value.some((entry) => entry.id === id);
+          const isDeleted = mutationCtrl.isDeleting(key) || !adapter.listRef.value.some((entry) => entry.id === id);
           if (isDeleted) {
             mutationCtrl.clearFieldBaseline(key);
             return normalized;

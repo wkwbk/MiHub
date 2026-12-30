@@ -32,7 +32,6 @@ func TestSubscriptionModernHeadersETag304AndDryRunSimulate(t *testing.T) {
 
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":        "VIP Modern Headers",
-		"isPublic":    true,
 		"manualNodes": []string{n1ID, n2ID},
 	})
 	if code != http.StatusCreated {
@@ -40,27 +39,39 @@ func TestSubscriptionModernHeadersETag304AndDryRunSimulate(t *testing.T) {
 	}
 	prof := profRes["data"].(map[string]any)
 	profID := prof["id"].(string)
-	linkID := prof["linkId"].(string)
 
-	// Create a burn-after-read share with allowedClients=["clash", "quanx"].
-	code, shRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles/"+profID+"/shares", map[string]any{
-		"name":           "Burn Once Share",
+	// Create a public user outlet for testing ETag / 304 / Profile-Title.
+	code, pubRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":  "PubMod",
+		"kind":   "public",
+		"planId": profID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create public user failed: %d %+v", code, pubRes)
+	}
+	linkID := pubRes["data"].(map[string]any)["subscription"].(map[string]any)["token"].(string)
+
+	// Create a burn-after-read temporary user with allowedClients=["clash", "quanx"].
+	code, shRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":          "Burn Once Share",
+		"kind":           "temporary",
 		"burnAfterRead":  true,
 		"graceSeconds":   0,
 		"failAction":     "notice_node",
 		"allowedClients": []string{"clash", "quanx"},
+		"planId":         profID,
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create share failed: %d %+v", code, shRes)
+		t.Fatalf("create temporary user failed: %d %+v", code, shRes)
 	}
 	shData := shRes["data"].(map[string]any)
-	shID := shData["id"].(string)
-	shToken := shData["token"].(string)
+	shID := shData["member"].(map[string]any)["id"].(string)
+	shToken := shData["subscription"].(map[string]any)["token"].(string)
 
 	// 1. Dry-run simulate BEFORE any real pull: check Quantumult X compat drop report & OpenClash Meta support
 	simCode, simQX := doAdminJSON(t, base, http.MethodPost, "/api/tools/subscription-simulate", map[string]any{
 		"profileId": profID,
-		"shareId":   shID,
+		"userId":    shID,
 		"userAgent": "Quantumult%20X/1.4.2",
 	})
 	if simCode != http.StatusOK || simQX["success"] != true {
@@ -82,7 +93,7 @@ func TestSubscriptionModernHeadersETag304AndDryRunSimulate(t *testing.T) {
 	// OpenClash UA detected as Clash Meta and allowed by sharePolicy.
 	simCode2, simOC := doAdminJSON(t, base, http.MethodPost, "/api/tools/subscription-simulate", map[string]any{
 		"profileId": profID,
-		"shareId":   shID,
+		"userId":    shID,
 		"userAgent": "OpenClash/0.46.0",
 	})
 	if simCode2 != http.StatusOK || simOC["detectedTarget"] != "clash" || simOC["isMetaCore"] != true {
@@ -93,18 +104,15 @@ func TestSubscriptionModernHeadersETag304AndDryRunSimulate(t *testing.T) {
 		t.Fatalf("expected sharePolicy.allowed=true for OpenClash, got %+v", spOC)
 	}
 
-	// Verify dry-run simulations NEVER consumed the burn-after-read share or bumped profile downloadCount!
-	_, dataAfterSim := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
-	for _, rawP := range dataAfterSim["profiles"].([]any) {
-		pm := rawP.(map[string]any)
-		if pm["id"] == profID && pm["downloadCount"] != nil && pm["downloadCount"] != float64(0) {
-			t.Fatalf("expected simulate NOT to increment downloadCount, got %v", pm["downloadCount"])
+	// Verify dry-run simulations NEVER consumed the burn-after-read temporary user's usedCount!
+	_, usersAfterSim := doAdminJSON(t, base, http.MethodGet, "/api/members", nil)
+	for _, rawU := range usersAfterSim["data"].([]any) {
+		um := rawU.(map[string]any)
+		if um["member"].(map[string]any)["id"] == shID {
+			if um["subscription"].(map[string]any)["usedCount"] != float64(0) {
+				t.Fatalf("expected simulate NOT to consume usedCount, got %+v", um["subscription"])
+			}
 		}
-	}
-	_, sharesAfterSim := doAdminJSON(t, base, http.MethodGet, "/api/profiles/"+profID+"/shares", nil)
-	firstShare := sharesAfterSim["data"].([]any)[0].(map[string]any)
-	if firstShare["usedCount"] != float64(0) {
-		t.Fatalf("expected simulate NOT to consume share usedCount, got %v", firstShare["usedCount"])
 	}
 
 	// 2. Real profile subscription fetch returns Profile-Title, Profile-Web-Page-Url, Cache-Control: private, no-cache, ETag, and honors If-None-Match -> 304

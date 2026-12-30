@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/wkwbk/MiHub/internal/api"
 	"github.com/wkwbk/MiHub/internal/netutil"
@@ -91,11 +92,9 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 		}
 	}
 
-	// Create public profile linking the subscription
+	// Create route plan + public user linking the subscription
 	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
 		"name":          "MainVIP",
-		"linkId":        "vip",
-		"isPublic":      true,
 		"subscriptions": []string{subID},
 	})
 	if code != http.StatusCreated {
@@ -103,12 +102,24 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
 
+	code, vipUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+		"email":           "MainVIP Public",
+		"kind":            "public",
+		"token":           "vip01",
+		"hideTrafficInfo": false,
+		"planId":          profID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create vip user failed: %d %+v", code, vipUserRes)
+	}
+	vipUserID := vipUserRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+
 	// 3. Dynamic subscription Clash YAML output + headers
-	reqClash, _ := http.NewRequest(http.MethodGet, base+"/mysub/vip?target=clash", nil)
+	reqClash, _ := http.NewRequest(http.MethodGet, base+"/mysub/vip01?target=clash", nil)
 	reqClash.Header.Set("User-Agent", "clash-verge/v2.4.3")
 	respClash, err := http.DefaultClient.Do(reqClash)
 	if err != nil {
-		t.Fatalf("GET /mysub/vip?target=clash: %v", err)
+		t.Fatalf("GET /mysub/vip01?target=clash: %v", err)
 	}
 	clashBody, _ := io.ReadAll(respClash.Body)
 	respClash.Body.Close()
@@ -126,7 +137,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 
 	// 4. Protective cache fallback: break upstream -> force refresh still serves cached nodes cleanly!
 	failUpstream.Store(true)
-	reqFallback, _ := http.NewRequest(http.MethodGet, base+"/mysub/vip?target=nodes&refresh=1", nil)
+	reqFallback, _ := http.NewRequest(http.MethodGet, base+"/mysub/vip01?target=nodes&refresh=1", nil)
 	reqFallback.Header.Set("User-Agent", "v2rayN/7.23")
 	respFallback, err := http.DefaultClient.Do(reqFallback)
 	if err != nil {
@@ -142,7 +153,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 	}
 
 	// 5. Browser UA serves Portal HTML injecting __MIHUB_PORTAL_DATA__ and no-referrer
-	reqPortal, _ := http.NewRequest(http.MethodGet, base+"/mysub/vip", nil)
+	reqPortal, _ := http.NewRequest(http.MethodGet, base+"/mysub/vip01", nil)
 	reqPortal.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36")
 	respPortal, err := http.DefaultClient.Do(reqPortal)
 	if err != nil {
@@ -156,14 +167,16 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 		t.Fatalf("expected injected portal HTML, got %d: %s", respPortal.StatusCode, portalBody)
 	}
 
-	// 6. Expired profile returns fake expired Trojan node
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/profiles/"+profID, map[string]any{
-		"expiresAt": "2020-01-01",
+	// 6. Expired user with failAction=notice_node returns fake expired Trojan node
+	pastMs := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+vipUserID, map[string]any{
+		"expiresAt":  pastMs,
+		"failAction": "notice_node",
 	})
 	if code != http.StatusOK {
 		t.Fatalf("patch expiresAt failed: %d", code)
 	}
-	reqExp, _ := http.NewRequest(http.MethodGet, base+"/mysub/vip?target=nodes", nil)
+	reqExp, _ := http.NewRequest(http.MethodGet, base+"/mysub/vip01?target=nodes", nil)
 	reqExp.Header.Set("User-Agent", "v2rayN/7.23")
 	respExp, _ := http.DefaultClient.Do(reqExp)
 	expBody, _ := io.ReadAll(respExp.Body)
@@ -182,7 +195,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 
 	// 8. Public preview + 20 req/min rate limit
 	for i := 1; i <= 21; i++ {
-		r, err := http.Post(base+"/api/public/preview", "application/json", bytes.NewBufferString(`{"profileId":"vip"}`))
+		r, err := http.Post(base+"/api/public/preview", "application/json", bytes.NewBufferString(`{"profileId":"vip01"}`))
 		if err != nil {
 			t.Fatalf("public preview #%d failed: %v", i, err)
 		}

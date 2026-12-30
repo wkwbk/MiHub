@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick, reactive } from 'vue';
-import { flushPromises, mount } from '@vue/test-utils';
+import { mount } from '@vue/test-utils';
 import BasicSettings from '@/components/settings/sections/BasicSettings.vue';
 import GlobalSettings from '@/components/settings/sections/GlobalSettings.vue';
 import { DEFAULT_SETTINGS } from '@/constants/default-settings.js';
@@ -59,16 +59,11 @@ describe('BasicSettings validation feedback', () => {
 
     await wrapper.vm.$nextTick();
 
-    expect(wrapper.props().settings.myToken).toBe('settings');
     expect(wrapper.text()).toContain('系统保留路径不可用作订阅 URL 路径');
     expect(wrapper.text()).toContain('/panel 是系统保留路径，不可用作后台路径');
     expect(wrapper.props().settings.panelBasePath).toBe('/panel/sub');
-
-    await wrapper.get('[data-testid="subscription-token-hint-trigger"]').trigger('click');
-    await flushPromises();
-    await nextTick();
-    expect(document.body.textContent).toContain('/{URL路径}/{标识}');
-    expect(document.body.textContent).toContain('旧链接将立即失效');
+    expect(wrapper.find('[data-testid="default-token-managed-notice"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="goto-default-user-btn"]').exists()).toBe(false);
 
     const subWrapper = mountBasicSettings({
       fileName: 'MiHub',
@@ -126,7 +121,7 @@ describe('BasicSettings validation feedback', () => {
     expect(wrapper.text()).toContain('不能包含斜杠、问号、井号或空白字符');
   });
 
-  it('handles live editing and clearing of mytoken and profileToken without throwing', async () => {
+  it('handles live editing and clearing of profileToken without throwing and hides direct myToken input', async () => {
     const settings = reactive({
       fileName: 'MiHub',
       myToken: '',
@@ -135,12 +130,10 @@ describe('BasicSettings validation feedback', () => {
       enablePublicPage: true,
     });
     const wrapper = mountBasicSettings(settings);
-    const mytokenInput = wrapper.find('input#setting-mytoken');
+    expect(wrapper.find('input#setting-mytoken').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="generate-mytoken-btn"]').exists()).toBe(false);
     const profileTokenInput = wrapper.find('input#setting-profileToken');
 
-    await mytokenInput.setValue('my-token-1');
-    await mytokenInput.setValue('');
-    await mytokenInput.setValue('login');
     await profileTokenInput.setValue('share-token-1');
     await profileTokenInput.setValue('');
     await profileTokenInput.setValue('api');
@@ -148,19 +141,15 @@ describe('BasicSettings validation feedback', () => {
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('系统保留路径'), 'error');
   });
 
-  it('generates a valid UUID token for mytoken only and keeps profileToken as a plain URL path input', async () => {
+  it('keeps profileToken as a plain URL path input without default-user notice', async () => {
     const settings = reactive({
       fileName: 'MiHub',
-      myToken: '',
       profileToken: 'profiles',
       panelBasePath: '',
       enablePublicPage: true,
     });
     const wrapper = mountBasicSettings(settings);
-    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-    await wrapper.find('[data-testid="generate-mytoken-btn"]').trigger('click');
-    expect(settings.myToken).toMatch(uuidPattern);
+    expect(wrapper.find('[data-testid="default-token-managed-notice"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="generate-profileToken-btn"]').exists()).toBe(false);
   });
 
