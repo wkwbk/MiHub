@@ -30,11 +30,11 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v2.0.1)
-  const localChangelog = `✨ **MiHub v2.0.1：短链服务全面适配 Sink v0.4.1 原生标签与索引检索同步**
-- **原生标签替代备注标记**：创建订阅短链时不再向 Sink「备注（comment）」写入 \`mihub:user:*\` 机器标识，改为打上原生 \`mihub\` 标签（\`tags: ["mihub"]\`），彻底释放备注栏供管理员自由记录并支持按标签一键筛选。
-- **Sink v0.4.1 索引检索联动**：移除旧版全量 \`/api/link/list\` 分页拉取与历史兼容回退逻辑，全面切换至 Sink \`v0.4.1\` 的 \`/api/link/search\` 索引检索与 \`/api/link/query\` 精确补全；在用户令牌轮换、全局订阅路径变更及删除用户时完整保留查询参数、人工备注、自定义标签、有效过期时间与访问密码。
-- **配置提示对齐新版规范**：前后端短链服务鉴权提示统一对齐 Sink \`v0.4.x\` 的 \`SINK_SITE_TOKEN\` 密钥命名。`;
+  // 当前版本本地更新日志 (v2.0.2)
+  const localChangelog = `✨ **MiHub v2.0.2：全站架构洁净化重构、单事务原子恢复、Worker 真实 IP 透传与流式流量统计**
+- **用户订阅出口与多短链管理**：彻底清理旧版订阅出口残余参数与占位统计字段；用户导出支持自动携带访问口令并优先使用短链，支持查看与按条删除名下多条 Sink 短链，并在口令变更、令牌轮换与删除用户时自动联动同步。
+- **设置分域存储与单事务原子备份**：将两步验证（2FA）与远端备份运行状态分别独立拆分至 \`auth\` 与 \`backup_status\` 设置域（启动时自动无感迁移），消除后台定时备份引发的主设置保存冲突；备份恢复升级为单 SQLite 事务原子写入与异常完整回滚，WebDAV 切换为 RFC 4918 标准 XML 解析，机场订阅与手动节点改为显式分表仓储。
+- **Worker 网络、证书与流式计费增强**：同端口 SNI 复用（\`snimux\`）迁至 \`20000+\` 非临时回环端口段并通过 PROXY Protocol v1 向后端内核透传真实客户端 IP；\`sing-box\` 改为基于 Clash API WebSocket 实时流累计短连接流量与在线 IP；Hysteria2 \`nftables\` 端口跳跃限定 \`fib daddr type local\` 避免劫持过境流量；ACME DNS-01 支持主域与泛域名多 TXT 记录同时下发校验，移除外部 \`acme.sh\` 依赖，并实现 Xray 与 \`sing-box\` 对称的结构化自签 TLS 证书按需签发。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
