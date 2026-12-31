@@ -1333,7 +1333,7 @@ export default {
     shortLinkApiUrlPlaceholder: '例如：ijg.cc 或 https://ijg.cc',
     shortLinkApiUrlHint: '填写部署在 Worker 上的 Sink 域名（不填协议时默认使用 https://）。',
     shortLinkApiToken: 'Sink API Token',
-    shortLinkTokenPlaceholder: '填写 Sink 的 NUXT_SITE_TOKEN',
+    shortLinkTokenPlaceholder: '填写 Sink 的 SINK_SITE_TOKEN',
     shortLinkTokenSavedPlaceholder: '已配置 Token（留空保持不变）',
     shortLinkApiTokenHint: '仅保存在服务端用于代理请求，不会暴露给浏览器或公开页。',
     shortLinkTestBtn: '测试连接',

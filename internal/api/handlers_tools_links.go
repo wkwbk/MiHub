@@ -61,7 +61,7 @@ func (rt *Router) handleShortlinkTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status == 401 || status == 403 {
-		writeFailMessage(w, http.StatusBadRequest, "Sink Token 验证失败，请检查 NUXT_SITE_TOKEN 是否正确")
+		writeFailMessage(w, http.StatusBadRequest, "Sink Token 验证失败，请检查 SINK_SITE_TOKEN 是否正确")
 		return
 	}
 	if status < 200 || status >= 300 {
@@ -119,12 +119,12 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	payloadMap := map[string]string{"url": targetURL}
+	payloadMap := map[string]any{
+		"url":  targetURL,
+		"tags": []string{sinkManagedTag},
+	}
 	if slug != "" {
 		payloadMap["slug"] = slug
-	}
-	if comment := userShortLinkComment(resolvedUserID); comment != "" {
-		payloadMap["comment"] = comment
 	}
 	status, respData, err := rt.sinkDoJSON(r.Context(), sinkConfig{APIURL: apiURL, APIToken: apiToken}, http.MethodPost, apiURL+"/api/link/create", payloadMap)
 	if err != nil {
@@ -162,8 +162,6 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 	resolvedSlug := slug
 	if linkObj, ok := respData["link"].(map[string]any); ok && trimmedStr(linkObj, "slug") != "" {
 		resolvedSlug = trimmedStr(linkObj, "slug")
-	} else if s := trimmedStr(respData, "slug"); s != "" {
-		resolvedSlug = s
 	}
 	if resolvedSlug == "" {
 		writeFailMessage(w, http.StatusBadGateway, "Sink 未返回有效的短链后缀")

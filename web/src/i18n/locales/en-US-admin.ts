@@ -1358,7 +1358,7 @@ export default {
     shortLinkApiUrlPlaceholder: 'e.g. ijg.cc or https://ijg.cc',
     shortLinkApiUrlHint: 'Your Sink Worker domain (https:// is added automatically if omitted).',
     shortLinkApiToken: 'Sink API Token',
-    shortLinkTokenPlaceholder: 'Enter Sink NUXT_SITE_TOKEN',
+    shortLinkTokenPlaceholder: 'Enter Sink SINK_SITE_TOKEN',
     shortLinkTokenSavedPlaceholder: 'Token saved (leave blank to keep unchanged)',
     shortLinkApiTokenHint: 'Stored on the server for proxied requests only; never exposed to browsers or public pages.',
     shortLinkTestBtn: 'Test connection',
