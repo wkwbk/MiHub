@@ -30,11 +30,12 @@ export const useVersionStore = defineStore('version', () => {
   const isChecking = ref(false);
   const upstreamRepo = 'wkwbk/MiHub';
 
-  // 当前版本本地更新日志 (v2.0.2)
-  const localChangelog = `✨ **MiHub v2.0.2：全站架构洁净化重构、单事务原子恢复、Worker 真实 IP 透传与流式流量统计**
-- **用户订阅出口与多短链管理**：彻底清理旧版订阅出口残余参数与占位统计字段；用户导出支持自动携带访问口令并优先使用短链，支持查看与按条删除名下多条 Sink 短链，并在口令变更、令牌轮换与删除用户时自动联动同步。
-- **设置分域存储与单事务原子备份**：将两步验证（2FA）与远端备份运行状态分别独立拆分至 \`auth\` 与 \`backup_status\` 设置域（启动时自动无感迁移），消除后台定时备份引发的主设置保存冲突；备份恢复升级为单 SQLite 事务原子写入与异常完整回滚，WebDAV 切换为 RFC 4918 标准 XML 解析，机场订阅与手动节点改为显式分表仓储。
-- **Worker 网络、证书与流式计费增强**：同端口 SNI 复用（\`snimux\`）迁至 \`20000+\` 非临时回环端口段并通过 PROXY Protocol v1 向后端内核透传真实客户端 IP；\`sing-box\` 改为基于 Clash API WebSocket 实时流累计短连接流量与在线 IP；Hysteria2 \`nftables\` 端口跳跃限定 \`fib daddr type local\` 避免劫持过境流量；ACME DNS-01 支持主域与泛域名多 TXT 记录同时下发校验，移除外部 \`acme.sh\` 依赖，并实现 Xray 与 \`sing-box\` 对称的结构化自签 TLS 证书按需签发。`;
+  // 当前版本本地更新日志 (v2.1.0)
+  const localChangelog = `✨ **MiHub v2.1.0：自建用户与订阅链接零耦合解耦、自建节点工作区扁平化重构与 Cloudflare 风格 DNS 分页**
+- **自建用户与订阅链接彻底解耦**：将自建代理身份（UUID / 密码、入站范围 \`inboundScope\`、实时配额限速与成品节点组装）彻底迁回「自建节点 -> 用户」；「订阅管理 -> 订阅链接」专注订阅组绑定、访问令牌、短链与访问审计，订阅组直接按自建用户勾选成品节点，彻底消除跨模块双向同步与耦合。
+- **自建节点工作区扁平化与交互打磨**：顶栏展开为 9 个平级工作区页签（将「负载均衡」「TLS 证书」「DNS 解析」提升为一级页签并共享 SWR 缓存），移除页内二级子页签；自建用户改为高密度列表视图，DNS 解析收敛为单行筛选栏与右上角「···」更多操作菜单，在线路由模拟器改为独立顶栏触发的单层弹窗。
+- **Cloudflare 风格 DNS 分页与通栏底栏统一**：DNS 解析表格新增 \`25 / 50 / 100\` 分页、区间计数展示与跨页多选保留；统一单表/单列表卡片（DNS 解析、访问明细及弹窗列表）使用无嵌套边框的分割线通栏分页底栏，修复搜索框空态占位符提前截断问题。
+- **⚠️ 重大升级提示（Breaking Change）**：本版本已将数据库基线更新为全新解耦结构（\`sub_users\`）并将备份格式升级至 \`v4\`，不支持直接复用 \`v2.0.x\` 旧版 \`mihub.db\` 原地升级。存量实例请先在旧版导出 **JSON 备份**，使用全新数据库启动 \`v2.1.0\` 后导入该备份（系统将自动把旧版 \`v3\` 备份无损迁移至新版自建用户与订阅链接结构）。`;
 
   function normalizeVersion(version: string | number | null | undefined): string {
     return String(version || '')
