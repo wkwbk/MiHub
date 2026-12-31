@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -17,16 +18,25 @@ const (
 	SettingsKeyMain          = "main"
 	SettingsKeyAuth          = "auth"
 	SettingsKeyPanelTLS      = "panel_tls"
+	SettingsKeyBackupStatus  = "backup_status"
 	SettingsKeyRuleTemplates = "rule_templates"
 	SettingsKeyClients       = "clients"
 	SettingsKeyPublicCores   = "public_cores"
 	SettingsKeyPublicLinks   = "public_links"
 )
 
+// BackupRuntimeStatusFields lists runtime-only remote backup metadata fields stored in settings[backup_status].
+var BackupRuntimeStatusFields = []string{
+	"lastCheckedAt",
+	"lastBackupAt",
+	"lastBackupStatus",
+	"lastBackupMessage",
+	"lastBackupFile",
+}
+
 var (
 	mainSecretPaths = [][]string{
 		{"cronSecret"},
-		{"botToken"},
 		{"webdavBackup", "password"},
 		{"webdavBackup", "encryptionPassword"},
 		{"r2Backup", "accessKeyId"},
@@ -39,12 +49,17 @@ var (
 		{"shortLink", "apiToken"},
 		{"github", "token"},
 		{"turnstile", "secretKey"},
-		{"twoFactor", "secret"},
-		{"twoFactor", "pendingSecret"},
 	}
 	authSecretPaths = [][]string{
 		{"cookieSecret"},
 		{"workerToken"},
+		{"twoFactor", "secret"},
+		{"twoFactor", "pendingSecret"},
+	}
+	legacyMainSecretPaths = [][]string{
+		{"botToken"},
+		{"twoFactor", "secret"},
+		{"twoFactor", "pendingSecret"},
 	}
 )
 
@@ -130,6 +145,302 @@ func (r *SettingsRepo) decryptSettingsRawJSON(key string, rawJSON []byte) ([]byt
 		return nil, fmt.Errorf("marshal decrypted settings %q: %w", key, err)
 	}
 	return out, nil
+}
+
+// MigrateLegacySettingsLayout performs a one-time idempotent migration from legacy settings[main]
+// fields (twoFactor, root botToken, myToken, tokenAutoRotate, and remote backup runtime status)
+// into settings[auth], notifications.telegram.botToken, and settings[backup_status] without bumping config_version.
+func (r *SettingsRepo) MigrateLegacySettingsLayout(ctx context.Context) error {
+	if r == nil || r.db == nil {
+		return nil
+	}
+	const (
+		legacyCacheKeyWebdavLastChecked = "mihub_webdav_backup_last_checked"
+		legacyCacheKeyR2LastChecked     = "mihub_r2_backup_last_checked"
+	)
+
+	var mainChanged bool
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		extractedStatus := make(map[string]map[string]any)
+		ensureStatusBucket := func(bkKey string) map[string]any {
+			bucket := extractedStatus[bkKey]
+			if bucket == nil {
+				bucket = make(map[string]any)
+				extractedStatus[bkKey] = bucket
+			}
+			return bucket
+		}
+
+		var rawMain string
+		mainErr := tx.QueryRowContext(txCtx, `SELECT value FROM settings WHERE key = ?`, SettingsKeyMain).Scan(&rawMain)
+		if mainErr != nil && !errors.Is(mainErr, sql.ErrNoRows) {
+			return fmt.Errorf("migrate layout read main: %w", mainErr)
+		}
+		if mainErr == nil && rawMain != "" {
+			var mainMap map[string]any
+			if unmErr := json.Unmarshal([]byte(rawMain), &mainMap); unmErr == nil && mainMap != nil {
+				if r.keyring != nil {
+					allPaths := make([][]string, 0, len(mainSecretPaths)+len(legacyMainSecretPaths))
+					allPaths = append(allPaths, mainSecretPaths...)
+					allPaths = append(allPaths, legacyMainSecretPaths...)
+					decMap, decErr := r.keyring.DecryptMapPaths(mainMap, allPaths)
+					if decErr != nil {
+						return fmt.Errorf("migrate layout decrypt main: %w", decErr)
+					}
+					mainMap = decMap
+				}
+
+				if rawTF, exists := mainMap["twoFactor"]; exists {
+					if tfMap, ok := rawTF.(map[string]any); ok && tfMap != nil && hasActiveTwoFactorMap(tfMap) {
+						if err := r.migrateTwoFactorIntoAuthInTx(txCtx, tx, tfMap); err != nil {
+							return err
+						}
+					}
+					delete(mainMap, "twoFactor")
+					mainChanged = true
+				}
+
+				if rawBot, exists := mainMap["botToken"]; exists {
+					if botStr, _ := rawBot.(string); strings.TrimSpace(botStr) != "" {
+						notifMap, _ := mainMap["notifications"].(map[string]any)
+						if notifMap == nil {
+							notifMap = make(map[string]any)
+							mainMap["notifications"] = notifMap
+						}
+						tgMap, _ := notifMap["telegram"].(map[string]any)
+						if tgMap == nil {
+							tgMap = make(map[string]any)
+							notifMap["telegram"] = tgMap
+						}
+						if existingBot, _ := tgMap["botToken"].(string); strings.TrimSpace(existingBot) == "" {
+							tgMap["botToken"] = strings.TrimSpace(botStr)
+						}
+					}
+					delete(mainMap, "botToken")
+					mainChanged = true
+				}
+
+				for _, legacyKey := range []string{"myToken", "tokenAutoRotate"} {
+					if _, exists := mainMap[legacyKey]; exists {
+						delete(mainMap, legacyKey)
+						mainChanged = true
+					}
+				}
+
+				for _, bkKey := range []string{"webdavBackup", "r2Backup"} {
+					bkMap, ok := mainMap[bkKey].(map[string]any)
+					if !ok || bkMap == nil {
+						continue
+					}
+					for _, field := range BackupRuntimeStatusFields {
+						val, exists := bkMap[field]
+						if !exists {
+							continue
+						}
+						if s, ok := val.(string); ok && strings.TrimSpace(s) != "" {
+							ensureStatusBucket(bkKey)[field] = strings.TrimSpace(s)
+						}
+						delete(bkMap, field)
+						mainChanged = true
+					}
+				}
+
+				if mainChanged {
+					encoded, marshalErr := json.Marshal(mainMap)
+					if marshalErr != nil {
+						return fmt.Errorf("migrate layout marshal main: %w", marshalErr)
+					}
+					enc, encErr := r.encryptSettingsRawJSON(SettingsKeyMain, encoded)
+					if encErr != nil {
+						return fmt.Errorf("migrate layout encrypt main: %w", encErr)
+					}
+					if _, updErr := tx.ExecContext(txCtx, `UPDATE settings SET value = ? WHERE key = ?`, string(enc), SettingsKeyMain); updErr != nil {
+						return fmt.Errorf("migrate layout update main: %w", updErr)
+					}
+				}
+			}
+		}
+
+		// Migrate legacy cache last-checked timestamps into settings[backup_status] and purge old cache keys.
+		rows, cacheErr := tx.QueryContext(
+			txCtx,
+			`SELECT key, value FROM cache WHERE key IN (?, ?)`,
+			legacyCacheKeyWebdavLastChecked,
+			legacyCacheKeyR2LastChecked,
+		)
+		if cacheErr != nil {
+			return fmt.Errorf("migrate layout read legacy backup cache: %w", cacheErr)
+		}
+		var foundCacheKeys bool
+		for rows.Next() {
+			var k, rawVal string
+			if scanErr := rows.Scan(&k, &rawVal); scanErr != nil {
+				_ = rows.Close()
+				return fmt.Errorf("migrate layout scan legacy backup cache: %w", scanErr)
+			}
+			foundCacheKeys = true
+			var ts string
+			if json.Unmarshal([]byte(rawVal), &ts) != nil {
+				ts = strings.Trim(strings.TrimSpace(rawVal), `"`)
+			}
+			ts = strings.TrimSpace(ts)
+			if ts == "" {
+				continue
+			}
+			bkKey := "webdavBackup"
+			if k == legacyCacheKeyR2LastChecked {
+				bkKey = "r2Backup"
+			}
+			bucket := ensureStatusBucket(bkKey)
+			if prev, _ := bucket["lastCheckedAt"].(string); ts > prev {
+				bucket["lastCheckedAt"] = ts
+			}
+		}
+		if rErr := rows.Err(); rErr != nil {
+			_ = rows.Close()
+			return fmt.Errorf("migrate layout iterate legacy backup cache: %w", rErr)
+		}
+		_ = rows.Close()
+		if foundCacheKeys {
+			if _, delErr := tx.ExecContext(
+				txCtx,
+				`DELETE FROM cache WHERE key IN (?, ?)`,
+				legacyCacheKeyWebdavLastChecked,
+				legacyCacheKeyR2LastChecked,
+			); delErr != nil {
+				return fmt.Errorf("migrate layout delete legacy backup cache: %w", delErr)
+			}
+		}
+
+		if len(extractedStatus) > 0 {
+			var rawStatus string
+			stErr := tx.QueryRowContext(txCtx, `SELECT value FROM settings WHERE key = ?`, SettingsKeyBackupStatus).Scan(&rawStatus)
+			if stErr != nil && !errors.Is(stErr, sql.ErrNoRows) {
+				return fmt.Errorf("migrate layout read backup_status: %w", stErr)
+			}
+			statusMap := make(map[string]any)
+			if stErr == nil && rawStatus != "" {
+				_ = json.Unmarshal([]byte(rawStatus), &statusMap)
+				if statusMap == nil {
+					statusMap = make(map[string]any)
+				}
+			}
+			statusChanged := false
+			for bkKey, fields := range extractedStatus {
+				existingBucket, _ := statusMap[bkKey].(map[string]any)
+				if existingBucket == nil {
+					existingBucket = make(map[string]any)
+					statusMap[bkKey] = existingBucket
+				}
+				for field, val := range fields {
+					if cur, _ := existingBucket[field].(string); strings.TrimSpace(cur) == "" {
+						existingBucket[field] = val
+						statusChanged = true
+					}
+				}
+			}
+			if statusChanged {
+				encoded, marshalErr := json.Marshal(statusMap)
+				if marshalErr != nil {
+					return fmt.Errorf("migrate layout marshal backup_status: %w", marshalErr)
+				}
+				if errors.Is(stErr, sql.ErrNoRows) {
+					if _, insErr := tx.ExecContext(
+						txCtx,
+						`INSERT INTO settings (key, value, config_version, created_at, updated_at)
+						 VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+						SettingsKeyBackupStatus,
+						string(encoded),
+					); insErr != nil {
+						return fmt.Errorf("migrate layout insert backup_status: %w", insErr)
+					}
+				} else {
+					if _, updErr := tx.ExecContext(
+						txCtx,
+						`UPDATE settings SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?`,
+						string(encoded),
+						SettingsKeyBackupStatus,
+					); updErr != nil {
+						return fmt.Errorf("migrate layout update backup_status: %w", updErr)
+					}
+				}
+			}
+		}
+
+		return nil
+	})
+	if err == nil && mainChanged {
+		r.InvalidateSnapshot()
+	}
+	return err
+}
+
+func hasActiveTwoFactorMap(tf map[string]any) bool {
+	if tf == nil {
+		return false
+	}
+	if en, _ := tf["enabled"].(bool); en {
+		return true
+	}
+	if s, _ := tf["secret"].(string); strings.TrimSpace(s) != "" {
+		return true
+	}
+	if s, _ := tf["pendingSecret"].(string); strings.TrimSpace(s) != "" {
+		return true
+	}
+	if arr, ok := tf["recoveryCodeHashes"].([]any); ok && len(arr) > 0 {
+		return true
+	}
+	return false
+}
+
+func (r *SettingsRepo) migrateTwoFactorIntoAuthInTx(txCtx context.Context, tx *sql.Tx, tfMap map[string]any) error {
+	var rawAuth string
+	authErr := tx.QueryRowContext(txCtx, `SELECT value FROM settings WHERE key = ?`, SettingsKeyAuth).Scan(&rawAuth)
+	if authErr != nil && !errors.Is(authErr, sql.ErrNoRows) {
+		return fmt.Errorf("migrate layout read auth: %w", authErr)
+	}
+	authMap := make(map[string]any)
+	if authErr == nil && rawAuth != "" {
+		dec, decErr := r.decryptSettingsRawJSON(SettingsKeyAuth, []byte(rawAuth))
+		if decErr != nil {
+			return fmt.Errorf("migrate layout decrypt auth: %w", decErr)
+		}
+		if unmErr := json.Unmarshal(dec, &authMap); unmErr != nil {
+			return fmt.Errorf("migrate layout unmarshal auth: %w", unmErr)
+		}
+		if authMap == nil {
+			authMap = make(map[string]any)
+		}
+	}
+	if existingTF, _ := authMap["twoFactor"].(map[string]any); hasActiveTwoFactorMap(existingTF) {
+		return nil
+	}
+	authMap["twoFactor"] = tfMap
+	encoded, marshalErr := json.Marshal(authMap)
+	if marshalErr != nil {
+		return fmt.Errorf("migrate layout marshal auth: %w", marshalErr)
+	}
+	enc, encErr := r.encryptSettingsRawJSON(SettingsKeyAuth, encoded)
+	if encErr != nil {
+		return fmt.Errorf("migrate layout encrypt auth: %w", encErr)
+	}
+	if errors.Is(authErr, sql.ErrNoRows) {
+		if _, insErr := tx.ExecContext(
+			txCtx,
+			`INSERT INTO settings (key, value, config_version, created_at, updated_at)
+			 VALUES (?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+			SettingsKeyAuth,
+			string(enc),
+		); insErr != nil {
+			return fmt.Errorf("migrate layout insert auth: %w", insErr)
+		}
+		return nil
+	}
+	if _, updErr := tx.ExecContext(txCtx, `UPDATE settings SET value = ? WHERE key = ?`, string(enc), SettingsKeyAuth); updErr != nil {
+		return fmt.Errorf("migrate layout update auth: %w", updErr)
+	}
+	return nil
 }
 
 // MigratePlaintextSecrets encrypts any legacy plaintext credentials in settings[main] and settings[auth]

@@ -65,14 +65,13 @@ func TestSettingsOCCVersionConflictAndForceOverride(t *testing.T) {
 		t.Fatalf("expected configVersion=%v after forced save, got %#v", v2+1, forced["configVersion"])
 	}
 
-	// 5. 2FA setup/enable/disable return bumped configVersion usable in subsequent settings save.
+	// 5. 2FA setup/enable/disable live in settings[auth] and must NOT bump settings[main].configVersion.
 	code, setup2FA := doAdminJSON(t, base, http.MethodPost, "/api/auth/2fa/setup", map[string]any{})
 	if code != http.StatusOK {
 		t.Fatalf("2fa/setup failed: %d %+v", code, setup2FA)
 	}
-	vSetup, _ := setup2FA["configVersion"].(float64)
-	if vSetup != v3+1 {
-		t.Fatalf("expected configVersion=%v after 2fa/setup, got %#v", v3+1, setup2FA["configVersion"])
+	if _, hasVer := setup2FA["configVersion"]; hasVer {
+		t.Fatalf("expected 2fa/setup not to emit settings[main].configVersion, got %+v", setup2FA)
 	}
 	secret, _ := setup2FA["secret"].(string)
 	totpCode, err := auth.GenerateTotpCodeAt(secret, time.Now().UnixMilli(), auth.DefaultTotpStepSec, auth.DefaultTotpDigits)
@@ -83,9 +82,8 @@ func TestSettingsOCCVersionConflictAndForceOverride(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("2fa/enable failed: %d %+v", code, en2FA)
 	}
-	vEn, _ := en2FA["configVersion"].(float64)
-	if vEn != vSetup+1 {
-		t.Fatalf("expected configVersion=%v after 2fa/enable, got %#v", vSetup+1, en2FA["configVersion"])
+	if _, hasVer := en2FA["configVersion"]; hasVer {
+		t.Fatalf("expected 2fa/enable not to emit settings[main].configVersion, got %+v", en2FA)
 	}
 
 	freshCode, _ := auth.GenerateTotpCodeAt(secret, time.Now().UnixMilli(), auth.DefaultTotpStepSec, auth.DefaultTotpDigits)
@@ -96,16 +94,16 @@ func TestSettingsOCCVersionConflictAndForceOverride(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("2fa/disable failed: %d %+v", code, dis2FA)
 	}
-	vDis, _ := dis2FA["configVersion"].(float64)
-	if vDis != vEn+1 {
-		t.Fatalf("expected configVersion=%v after 2fa/disable, got %#v", vEn+1, dis2FA["configVersion"])
+	if _, hasVer := dis2FA["configVersion"]; hasVer {
+		t.Fatalf("expected 2fa/disable not to emit settings[main].configVersion, got %+v", dis2FA)
 	}
 
+	// Saving settings with v3 (from before 2FA setup/enable/disable) must still succeed without 409 conflict!
 	code, savedAfter := doAdminJSON(t, base, http.MethodPost, "/api/settings", map[string]any{
 		"fileName":      "MiHub-After-2FA",
-		"configVersion": int(vDis),
+		"configVersion": int(v3),
 	})
 	if code != http.StatusOK {
-		t.Fatalf("expected settings save with configVersion=%v after 2fa/disable to succeed, got %d (%+v)", vDis, code, savedAfter)
+		t.Fatalf("expected settings save with unchanged configVersion=%v after 2fa lifecycle to succeed, got %d (%+v)", v3, code, savedAfter)
 	}
 }

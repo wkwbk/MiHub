@@ -169,8 +169,14 @@ func (c tgCmdContext) handleToggle(cmd string, args []string) {
 	for _, it := range targets {
 		it["enabled"] = wantEnabled
 	}
-	if err := c.s.data.PutManyResources(c.ctx, targets); err != nil {
-		c.reply("❌ 更新状态失败: " + html.EscapeString(err.Error()))
+	var saveErr error
+	if itemType == "sub" {
+		saveErr = c.s.data.PutManySubscriptions(c.ctx, targets)
+	} else {
+		saveErr = c.s.data.PutManyManualNodes(c.ctx, targets)
+	}
+	if saveErr != nil {
+		c.reply("❌ 更新状态失败: " + html.EscapeString(saveErr.Error()))
 		return
 	}
 	repo.InvalidateNodeCaches(c.ctx, c.s.cache, c.s.data)
@@ -209,8 +215,14 @@ func (c tgCmdContext) handleRename(args []string) {
 		return
 	}
 	items[idx-1]["name"] = newName
-	if err := c.s.data.PutResource(c.ctx, items[idx-1]); err != nil {
-		c.reply("❌ 重命名保存失败: " + html.EscapeString(err.Error()))
+	var saveErr error
+	if itemType == "sub" {
+		saveErr = c.s.data.PutSubscription(c.ctx, items[idx-1])
+	} else {
+		saveErr = c.s.data.PutManualNode(c.ctx, items[idx-1])
+	}
+	if saveErr != nil {
+		c.reply("❌ 重命名保存失败: " + html.EscapeString(saveErr.Error()))
 		return
 	}
 	repo.InvalidateNodeCaches(c.ctx, c.s.cache, c.s.data)
@@ -244,14 +256,15 @@ func (c tgCmdContext) handleDelete(args []string) {
 			ids = append(ids, id)
 		}
 	}
-	if err := c.s.data.DeleteResourcesByIDs(c.ctx, ids); err != nil {
-		c.reply("❌ 删除失败: " + html.EscapeString(err.Error()))
-		return
-	}
+	var delErr error
 	if itemType == "sub" {
-		_, _ = c.s.data.PruneSubscriptionRefsFromProfiles(c.ctx, ids)
+		_, delErr = c.s.data.DeleteSubscriptionsAndPruneProfiles(c.ctx, ids)
 	} else {
-		_, _ = c.s.data.PruneManualNodeRefsFromProfiles(c.ctx, ids)
+		_, delErr = c.s.data.DeleteManualNodesAndPruneProfiles(c.ctx, ids)
+	}
+	if delErr != nil {
+		c.reply("❌ 删除失败: " + html.EscapeString(delErr.Error()))
+		return
 	}
 	repo.InvalidateNodeCaches(c.ctx, c.s.cache, c.s.data)
 	c.reply(fmt.Sprintf("🗑️ 已删除 <b>%d</b> 个%s", len(ids), typeLabel))

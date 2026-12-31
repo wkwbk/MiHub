@@ -752,12 +752,12 @@ func (rt *Router) extCreateSubscription(w http.ResponseWriter, r *http.Request) 
 }
 
 func (rt *Router) extGetSubscription(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetResourceByID(r.Context(), id)
+	item, found, err := rt.data.GetSubscriptionByID(r.Context(), id)
 	if err != nil {
 		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
-	if item == nil || !repo.IsRemoteSubscriptionRecord(item) {
+	if !found || item == nil || !repo.IsRemoteSubscriptionRecord(item) {
 		writeExtError(w, http.StatusNotFound, "subscription_not_found", "Subscription not found", nil)
 		return
 	}
@@ -947,12 +947,12 @@ func (rt *Router) extBatchRefreshSubscriptions(w http.ResponseWriter, r *http.Re
 }
 
 func (rt *Router) extRefreshOneSubscription(w http.ResponseWriter, r *http.Request, id string, settingsMain map[string]any) {
-	sub, _, err := rt.data.GetResourceByID(r.Context(), id)
+	sub, found, err := rt.data.GetSubscriptionByID(r.Context(), id)
 	if err != nil {
 		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
-	if sub == nil || !repo.IsRemoteSubscriptionRecord(sub) {
+	if !found || sub == nil || !repo.IsRemoteSubscriptionRecord(sub) {
 		writeExtError(w, http.StatusNotFound, "subscription_not_found", "Subscription not found", nil)
 		return
 	}
@@ -970,7 +970,7 @@ func (rt *Router) extListManualNodes(w http.ResponseWriter, r *http.Request) {
 		writeExtError(w, http.StatusBadRequest, "invalid_query", "Invalid pagination query", nil)
 		return
 	}
-	nodes, err := rt.data.ListRemoteManualNodes(r.Context())
+	nodes, err := rt.data.ListManualNodes(r.Context())
 	if err != nil {
 		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
@@ -1009,12 +1009,12 @@ func (rt *Router) extCreateManualNode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rt *Router) extGetManualNode(w http.ResponseWriter, r *http.Request, id string) {
-	item, _, err := rt.data.GetResourceByID(r.Context(), id)
+	item, found, err := rt.data.GetManualNodeByID(r.Context(), id)
 	if err != nil {
 		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
-	if item == nil || !repo.IsManualNodeRecord(item) {
+	if !found || item == nil || !repo.IsManualNodeRecord(item) {
 		writeExtError(w, http.StatusNotFound, "manual_node_not_found", "Manual node not found", nil)
 		return
 	}

@@ -332,7 +332,7 @@ func (rt *Router) handleResourceBatchRename(w http.ResponseWriter, r *http.Reque
 		item["updatedAt"] = now
 		updated = append(updated, item)
 	}
-	if err := rt.data.PutManyResources(r.Context(), updated); err != nil {
+	if err := rt.resources.putManyByKind(r.Context(), cfg, updated); err != nil {
 		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}
@@ -366,7 +366,7 @@ func (rt *Router) handleResourceReorder(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	reordered, changed := applyReorder(peers, orderedIDs, nowISO())
-	if err := rt.data.PutManyResources(r.Context(), changed); err != nil {
+	if err := rt.resources.putManyByKind(r.Context(), cfg, changed); err != nil {
 		rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 		return
 	}

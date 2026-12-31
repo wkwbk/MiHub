@@ -199,13 +199,13 @@ func TestTelegramProfilesDualModeBadgesAndPureNodes(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("PutJSON: %v", err)
 	}
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutManualNode(ctx, map[string]any{
 		"id":      "mn-1",
 		"name":    "Pure Manual HK",
 		"url":     "vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443#PureHK",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource: %v", err)
+		t.Fatalf("PutManualNode: %v", err)
 	}
 	if err := data.PutProfile(ctx, map[string]any{
 		"id":      "prof-1",

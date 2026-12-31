@@ -13,7 +13,7 @@ func TestWave1BStructuredColumnsZeroJSONRewriteAndRefs(t *testing.T) {
 	data := repo.NewDataRepo(database)
 
 	// 1. Subscriptions & Nodes structured column writes + runtime sync + CAS.
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutSubscription(ctx, map[string]any{
 		"id":         "sub-w1b",
 		"name":       "Sub Alpha",
 		"url":        "https://alpha.example/sub",
@@ -22,13 +22,13 @@ func TestWave1BStructuredColumnsZeroJSONRewriteAndRefs(t *testing.T) {
 		"sortIndex":  1.5,
 		"nodeCount":  10,
 	}); err != nil {
-		t.Fatalf("PutResource sub: %v", err)
+		t.Fatalf("PutSubscription: %v", err)
 	}
-	if err := data.UpdateResourceRuntimeFields(ctx, "sub-w1b", map[string]any{
+	if err := data.UpdateSubscriptionRuntimeFields(ctx, "sub-w1b", map[string]any{
 		"nodeCount": 25,
 		"lastError": "dial timeout",
 	}); err != nil {
-		t.Fatalf("UpdateResourceRuntimeFields: %v", err)
+		t.Fatalf("UpdateSubscriptionRuntimeFields: %v", err)
 	}
 	var sName, sURL, sSrc, sErr string
 	var sEn int
@@ -43,7 +43,7 @@ func TestWave1BStructuredColumnsZeroJSONRewriteAndRefs(t *testing.T) {
 		t.Fatalf("unexpected subscription columns: %q %q %d %q %v %d %q", sName, sURL, sEn, sSrc, sSort, sNC, sErr)
 	}
 
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutManualNode(ctx, map[string]any{
 		"id":           "node-w1b",
 		"name":         "Tokyo Trojan",
 		"url":          "trojan://pass@tokyo.example:443#Tokyo",
@@ -51,7 +51,7 @@ func TestWave1BStructuredColumnsZeroJSONRewriteAndRefs(t *testing.T) {
 		"enabled":      false,
 		"sortIndex":    4,
 	}); err != nil {
-		t.Fatalf("PutResource node: %v", err)
+		t.Fatalf("PutManualNode: %v", err)
 	}
 	var nName, nProto string
 	var nEn int
@@ -112,8 +112,8 @@ func TestWave1BStructuredColumnsZeroJSONRewriteAndRefs(t *testing.T) {
 		t.Fatalf("ListProfileIDsByResourceRef = %v, err=%v", ids, err)
 	}
 
-	if _, err := data.DeleteResourcesAndPruneProfiles(ctx, []string{"sub-w1b"}, true); err != nil {
-		t.Fatalf("DeleteResourcesAndPruneProfiles: %v", err)
+	if _, err := data.DeleteSubscriptionsAndPruneProfiles(ctx, []string{"sub-w1b"}); err != nil {
+		t.Fatalf("DeleteSubscriptionsAndPruneProfiles: %v", err)
 	}
 	if cnt, _ := data.CountProfilesByResourceRef(ctx, repo.ProfileRefKindSubscription, "sub-w1b"); cnt != 0 {
 		t.Fatalf("expected 0 refs for deleted subscription sub-w1b, got %d", cnt)

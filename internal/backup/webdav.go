@@ -5,15 +5,15 @@ import (
 	"cmp"
 	"context"
 	"encoding/base64"
+	"encoding/xml"
 	"fmt"
-	"html"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
-	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +21,47 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-var hrefElementRe = regexp.MustCompile(`(?is)<[^:>]*:?href[^>]*>([^<]+)</[^:>]*:?href>`)
+const webdavPropfindBody = `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/></d:prop></d:propfind>`
+
+type webdavMultistatus struct {
+	Responses []webdavResponse `xml:"response"`
+}
+
+type webdavResponse struct {
+	Href      string           `xml:"href"`
+	Propstats []webdavPropstat `xml:"propstat"`
+}
+
+type webdavPropstat struct {
+	Status string     `xml:"status"`
+	Prop   webdavProp `xml:"prop"`
+}
+
+type webdavProp struct {
+	ResourceType     webdavResourceType `xml:"resourcetype"`
+	GetContentLength string             `xml:"getcontentlength"`
+	GetLastModified  string             `xml:"getlastmodified"`
+}
+
+type webdavResourceType struct {
+	Collection *struct{} `xml:"collection"`
+}
+
+func parseWebdavLastModified(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if t, err := http.ParseTime(s); err == nil {
+		return t.UTC().Format(time.RFC3339)
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339, time.RFC1123Z, time.RFC1123} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.UTC().Format(time.RFC3339)
+		}
+	}
+	return ""
+}
 
 func parseWebdavConfig(raw map[string]any) WebdavConfig {
 	common := parseCommonRemoteBackupConfig(raw)
@@ -179,7 +219,7 @@ func (s *Service) ensureRemoteDirectory(ctx context.Context, cfg WebdavConfig) e
 func (s *Service) TestWebdav(ctx context.Context, override map[string]any) error {
 	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
 	savedWD, _ := settingsMain["webdavBackup"].(map[string]any)
-	merged := mergeRemoteConfigMap(savedWD, override, "webdavBackup", "password")
+	merged := mergeRemoteConfigMap(savedWD, override, "webdavBackup", "password", "encryptionPassword")
 
 	cfg := parseWebdavConfig(merged)
 	if err := assertSafeWebdavConfig(&cfg, s.getOutboundPolicy().AllowPrivate); err != nil {
@@ -215,8 +255,9 @@ func (s *Service) listWebdavWithConfig(ctx context.Context, cfg WebdavConfig) ([
 	if strings.TrimSpace(dirPath) == "" {
 		dirPath = "/"
 	}
-	resp, err := s.webdavDo(ctx, "PROPFIND", joinWebdavURL(cfg.Endpoint, dirPath), cfg, nil, map[string]string{
-		"Depth": "1",
+	resp, err := s.webdavDo(ctx, "PROPFIND", joinWebdavURL(cfg.Endpoint, dirPath), cfg, []byte(webdavPropfindBody), map[string]string{
+		"Depth":        "1",
+		"Content-Type": "application/xml; charset=utf-8",
 	})
 	if err != nil {
 		return nil, err
@@ -230,21 +271,48 @@ func (s *Service) listWebdavWithConfig(ctx context.Context, cfg WebdavConfig) ([
 		return nil, err
 	}
 
+	var ms webdavMultistatus
+	if err := xml.Unmarshal(rawXML, &ms); err != nil {
+		return nil, fmt.Errorf("解析 WebDAV 响应 XML 失败: %w", err)
+	}
+
 	epURL, _ := url.Parse(cfg.Endpoint)
 	epBasePath := "/"
 	if epURL != nil && epURL.Path != "" {
 		epBasePath = strings.TrimRight(epURL.Path, "/")
 	}
 
-	matches := hrefElementRe.FindAllStringSubmatch(string(rawXML), -1)
 	seen := make(map[string]struct{})
-	files := make([]WebdavFileEntry, 0)
+	files := make([]WebdavFileEntry, 0, len(ms.Responses))
 	namePrefix := backupStaticNamePrefix(cfg.FilenameTemplate)
-	for _, m := range matches {
-		if len(m) < 2 {
+	for _, item := range ms.Responses {
+		isCollection := false
+		var fileSize int64
+		var lastModified string
+		for _, ps := range item.Propstats {
+			st := strings.TrimSpace(ps.Status)
+			if st != "" && !strings.Contains(st, " 200") {
+				continue
+			}
+			if ps.Prop.ResourceType.Collection != nil {
+				isCollection = true
+			}
+			if lenStr := strings.TrimSpace(ps.Prop.GetContentLength); lenStr != "" {
+				if parsed, parseErr := strconv.ParseInt(lenStr, 10, 64); parseErr == nil && parsed >= 0 {
+					fileSize = parsed
+				}
+			}
+			if modStr := strings.TrimSpace(ps.Prop.GetLastModified); modStr != "" {
+				if parsed := parseWebdavLastModified(modStr); parsed != "" {
+					lastModified = parsed
+				}
+			}
+		}
+		if isCollection {
 			continue
 		}
-		rawHref := html.UnescapeString(strings.TrimSpace(m[1]))
+
+		rawHref := strings.TrimSpace(item.Href)
 		if rawHref == "" {
 			continue
 		}
@@ -282,12 +350,17 @@ func (s *Service) listWebdavWithConfig(ctx context.Context, cfg WebdavConfig) ([
 		}
 		seen[rel] = struct{}{}
 		files = append(files, WebdavFileEntry{
-			Path: rel,
-			Name: base,
-			Kind: kind,
+			Path:         rel,
+			Name:         base,
+			Kind:         kind,
+			Size:         fileSize,
+			LastModified: lastModified,
 		})
 	}
 	slices.SortFunc(files, func(a, b WebdavFileEntry) int {
+		if c := cmp.Compare(b.LastModified, a.LastModified); c != 0 {
+			return c
+		}
 		return cmp.Compare(b.Name, a.Name)
 	})
 	return files, nil
@@ -321,7 +394,6 @@ func (b webdavBackend) meta() remoteMeta {
 		logLabel:            "webdav",
 		displayLabel:        "WebDAV",
 		settingsKey:         "webdavBackup",
-		cacheKey:            repo.CacheKeyWebdavLastChecked,
 		backupScope:         b.cfg.BackupScope,
 		filenameTemplate:    b.cfg.FilenameTemplate,
 		includeAgentState:   b.cfg.IncludeAgentState,

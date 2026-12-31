@@ -88,7 +88,6 @@ type remoteMeta struct {
 	displayLabel        string
 	targetPrefix        string
 	settingsKey         string
-	cacheKey            string
 	backupScope         string
 	filenameTemplate    string
 	includeAgentState   bool
@@ -185,7 +184,7 @@ func formatSQLiteBackupFilename(tpl string) string {
 	return name + ".db.gz"
 }
 
-func mergeRemoteConfigMap(saved, override map[string]any, settingsKey, secretKey string) map[string]any {
+func mergeRemoteConfigMap(saved, override map[string]any, settingsKey string, secretKeys ...string) map[string]any {
 	merged := make(map[string]any)
 	for k, v := range saved {
 		merged[k] = v
@@ -199,8 +198,12 @@ func mergeRemoteConfigMap(saved, override map[string]any, settingsKey, secretKey
 			merged[k] = v
 		}
 	}
-	if sec, _ := merged[secretKey].(string); strings.TrimSpace(sec) == "" && saved != nil {
-		merged[secretKey] = saved[secretKey]
+	if saved != nil {
+		for _, secretKey := range secretKeys {
+			if sec, _ := merged[secretKey].(string); strings.TrimSpace(sec) == "" {
+				merged[secretKey] = saved[secretKey]
+			}
+		}
 	}
 	return merged
 }
@@ -217,10 +220,10 @@ func applyRemoteRunOptions(scope *string, incAgent, incSQLite *bool, opts Remote
 	}
 }
 
-func (s *Service) updateRemoteBackupStatus(ctx context.Context, settingsKey, cacheKey, status, msg, remoteFile string) (string, int64) {
+func (s *Service) updateRemoteBackupStatus(ctx context.Context, settingsKey, status, msg, remoteFile string) string {
 	now := httpx.NowISO()
-	cfgVer, _ := s.settings.UpdateMapAtomicWithVersion(ctx, repo.SettingsKeyMain, func(freshMain map[string]any) (bool, error) {
-		cur, _ := freshMain[settingsKey].(map[string]any)
+	_ = s.settings.UpdateMapAtomic(ctx, repo.SettingsKeyBackupStatus, func(freshStatus map[string]any) (bool, error) {
+		cur, _ := freshStatus[settingsKey].(map[string]any)
 		if cur == nil {
 			cur = map[string]any{}
 		} else {
@@ -235,13 +238,10 @@ func (s *Service) updateRemoteBackupStatus(ctx context.Context, settingsKey, cac
 		cur["lastBackupStatus"] = status
 		cur["lastBackupMessage"] = msg
 		cur["lastBackupFile"] = remoteFile
-		freshMain[settingsKey] = cur
+		freshStatus[settingsKey] = cur
 		return true, nil
 	})
-	if s.cache != nil && cacheKey != "" {
-		_ = s.cache.PutJSON(ctx, cacheKey, now, nil)
-	}
-	return now, cfgVer
+	return now
 }
 
 func (s *Service) pruneRemoteBackupsByKind(ctx context.Context, b remoteBackend, kind string) {
@@ -332,7 +332,7 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 	}
 	if err := b.prepare(ctx); err != nil {
 		logging.L(ctx, "backup").ErrorContext(ctx, "remote backup prepare failed", "op", "backup.remote_prepare", "provider", meta.logLabel, "err", err.Error())
-		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, "failed", err.Error(), "")
 		return nil, err
 	}
 	incAgent := meta.includeAgentState
@@ -343,14 +343,14 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 	})
 	if err != nil {
 		logging.L(ctx, "backup").ErrorContext(ctx, "remote backup export failed", "op", "backup.remote_export", "provider", meta.logLabel, "err", err.Error())
-		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, "failed", err.Error(), "")
 		return nil, err
 	}
 	var bodyBytes []byte
 	if strings.TrimSpace(meta.encryptionPassword) != "" {
 		env, encErr := EncryptPayload(payload, meta.encryptionPassword)
 		if encErr != nil {
-			s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", encErr.Error(), "")
+			s.updateRemoteBackupStatus(ctx, meta.settingsKey, "failed", encErr.Error(), "")
 			return nil, encErr
 		}
 		bodyBytes, err = json.MarshalIndent(env, "", "  ")
@@ -358,14 +358,14 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 		bodyBytes, err = json.MarshalIndent(payload, "", "  ")
 	}
 	if err != nil {
-		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, "failed", err.Error(), "")
 		return nil, err
 	}
 
 	remotePath := b.buildPath(formatBackupFilename(meta.filenameTemplate))
 	if err := b.put(ctx, remotePath, bodyBytes, "application/json; charset=utf-8", "上传 "+meta.displayLabel+" 备份"); err != nil {
 		logging.L(ctx, "backup").ErrorContext(ctx, "remote backup upload failed", "op", "backup.remote_upload", "provider", meta.logLabel, "remote_path", remotePath, "err", err.Error())
-		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), remotePath)
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, "failed", err.Error(), remotePath)
 		return nil, err
 	}
 
@@ -375,7 +375,7 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 		sqlitePath, sqliteSize, err = s.uploadRemoteSQLiteSnapshot(ctx, b)
 		if err != nil {
 			logging.L(ctx, "backup").ErrorContext(ctx, "remote sqlite upload failed", "op", "backup.remote_sqlite_upload", "provider", meta.logLabel, "remote_path", sqlitePath, "err", err.Error())
-			s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), remotePath)
+			s.updateRemoteBackupStatus(ctx, meta.settingsKey, "failed", err.Error(), remotePath)
 			return nil, err
 		}
 	}
@@ -386,7 +386,7 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 	if sqlitePath != "" {
 		msg = fmt.Sprintf("备份已上传到 %s%s（含 SQLite 热备份 %s）", meta.targetPrefix, remotePath, path.Base(sqlitePath))
 	}
-	_, cfgVer := s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "success", msg, remotePath)
+	s.updateRemoteBackupStatus(ctx, meta.settingsKey, "success", msg, remotePath)
 
 	out := map[string]any{
 		"success":   true,
@@ -395,9 +395,6 @@ func (s *Service) runRemoteBackup(ctx context.Context, b remoteBackend, trigger 
 		"size":      len(bodyBytes),
 		"scope":     meta.backupScope,
 		"timestamp": payload.ExportedAt,
-	}
-	if cfgVer > 0 {
-		out["configVersion"] = cfgVer
 	}
 	if payload.AgentBackupStatus != "" {
 		out["agentBackupStatus"] = payload.AgentBackupStatus
@@ -413,17 +410,17 @@ func (s *Service) runRemoteSQLiteBackup(ctx context.Context, b remoteBackend) (m
 	meta := b.meta()
 	if err := b.prepare(ctx); err != nil {
 		logging.L(ctx, "backup").ErrorContext(ctx, "remote sqlite prepare failed", "op", "backup.remote_sqlite_prepare", "provider", meta.logLabel, "err", err.Error())
-		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), "")
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, "failed", err.Error(), "")
 		return nil, err
 	}
 	remotePath, size, err := s.uploadRemoteSQLiteSnapshot(ctx, b)
 	if err != nil {
 		logging.L(ctx, "backup").ErrorContext(ctx, "remote sqlite backup failed", "op", "backup.remote_sqlite", "provider", meta.logLabel, "remote_path", remotePath, "err", err.Error())
-		s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "failed", err.Error(), remotePath)
+		s.updateRemoteBackupStatus(ctx, meta.settingsKey, "failed", err.Error(), remotePath)
 		return nil, err
 	}
 	msg := fmt.Sprintf("SQLite 热备份已上传到 %s%s", meta.targetPrefix, remotePath)
-	now, cfgVer := s.updateRemoteBackupStatus(ctx, meta.settingsKey, meta.cacheKey, "success", msg, remotePath)
+	now := s.updateRemoteBackupStatus(ctx, meta.settingsKey, "success", msg, remotePath)
 	out := map[string]any{
 		"success":   true,
 		"message":   msg,
@@ -431,9 +428,6 @@ func (s *Service) runRemoteSQLiteBackup(ctx context.Context, b remoteBackend) (m
 		"size":      size,
 		"kind":      "sqlite",
 		"timestamp": now,
-	}
-	if cfgVer > 0 {
-		out["configVersion"] = cfgVer
 	}
 	return out, nil
 }

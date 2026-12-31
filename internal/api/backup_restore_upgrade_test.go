@@ -77,7 +77,7 @@ func setupPhase5TestEnv(t *testing.T) (*api.Router, *httptest.Server, *backup.Se
 func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	ctx := context.Background()
 
-	// 1. v3 backup restore containing selfHostedSource, profileMembers, profileShares, pure manual node, and agentMasterState.
+	// 1. v3 backup restore containing selfHostedSource, userSubscriptions, pure manual node, and agentMasterState.
 	_, srv1, backupSvc1, master1, data1, settings1, cache1 := setupPhase5TestEnv(t)
 	if err := settings1.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"profileToken": "sub",
@@ -104,7 +104,6 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 				map[string]any{
 					"id":          "prof-legacy",
 					"name":        "Legacy VIP",
-					"linkId":      "legacy-vip",
 					"enabled":     true,
 					"manualNodes": []any{"manual-keep-1"},
 					"selfHostedSource": map[string]any{
@@ -112,21 +111,13 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 					},
 				},
 			},
-			"profileMembers": []any{
+			"userSubscriptions": []any{
 				map[string]any{
-					"profileId": "prof-legacy",
-					"memberId":  "usr-legacy",
-					"enabled":   true,
-				},
-			},
-			"profileShares": []any{
-				map[string]any{
-					"id":        "shr-init-m1",
-					"profileId": "prof-legacy",
-					"token":     "initmemtok1",
-					"shareKind": "member",
-					"memberId":  "usr-legacy",
-					"enabled":   true,
+					"userId":         "usr-legacy",
+					"planId":         "prof-legacy",
+					"token":          "initmemtok1",
+					"notifyOnAccess": true,
+					"portalMode":     "inherit",
 				},
 			},
 			"ruleTemplates": []any{},
@@ -178,9 +169,9 @@ func TestPhase5BackupRestoreLegacyAndNewDualModeEndToEnd(t *testing.T) {
 	}
 
 	// Verify nodes table contains only pure manual node.
-	manualNodes, err := data1.ListRemoteManualNodes(ctx)
+	manualNodes, err := data1.ListManualNodes(ctx)
 	if err != nil {
-		t.Fatalf("ListRemoteManualNodes: %v", err)
+		t.Fatalf("ListManualNodes: %v", err)
 	}
 	if len(manualNodes) != 1 || manualNodes[0]["id"] != "manual-keep-1" {
 		t.Fatalf("expected only manual-keep-1 in nodes table after v3 restore, got %+v", manualNodes)
@@ -467,8 +458,12 @@ func TestPhase5FullBackupV3AndEncryptedExportRestoreEndToEnd(t *testing.T) {
 	// 2. Seed main secrets, panel_tls + managed cert PEM, share IP window, short link, worker/inbound/user, and traffic history.
 	if err := settings1.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"profileToken": "sub",
-		"myToken":      "sub_tok_v3_secret",
-		"botToken":     "987654:tg-bot-secret-xyz",
+		"notifications": map[string]any{
+			"telegram": map[string]any{
+				"enabled":  true,
+				"botToken": "987654:tg-bot-secret-xyz",
+			},
+		},
 		"externalApi": map[string]any{
 			"enabled": true,
 			"tokens": []any{
@@ -663,7 +658,7 @@ func TestPhase5FullBackupV3AndEncryptedExportRestoreEndToEnd(t *testing.T) {
 	}
 
 	_, srv3, _, _, data3, _, _ := setupPhase5TestEnv(t)
-	if err := data3.PutResource(ctx, map[string]any{
+	if err := data3.PutSubscription(ctx, map[string]any{
 		"id":   "sub-sentinel",
 		"type": "subscription",
 		"name": "KeepMeOnBadPassword",
@@ -693,7 +688,7 @@ func TestPhase5FullBackupV3AndEncryptedExportRestoreEndToEnd(t *testing.T) {
 	if badResp1.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected 400 for wrong backup password, got %d %+v", badResp1.StatusCode, badBody1)
 	}
-	if _, kind, _ := data3.GetResourceByID(ctx, "sub-sentinel"); kind == "" {
+	if _, found, _ := data3.GetSubscriptionByID(ctx, "sub-sentinel"); !found {
 		t.Fatalf("expected sentinel data untouched after failed encrypted restore")
 	}
 
@@ -705,8 +700,8 @@ func TestPhase5FullBackupV3AndEncryptedExportRestoreEndToEnd(t *testing.T) {
 	if okResp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 on correct password restore, got %d %+v", okResp.StatusCode, okBody)
 	}
-	if _, kind, _ := data3.GetResourceByID(ctx, "sub-sentinel"); kind != "" {
-		t.Fatalf("expected sentinel replaced after successful full restore, got kind=%q", kind)
+	if _, found, _ := data3.GetSubscriptionByID(ctx, "sub-sentinel"); found {
+		t.Fatalf("expected sentinel replaced after successful full restore")
 	}
 	connectRecordingWorker(t, srv3.URL, "wk-v3", "V3-Edge", "", "198.51.100.77")
 	subResp3, err := http.Get(srv3.URL + "/sub/v3sharetok?target=nodes")

@@ -1,6 +1,8 @@
 package backup
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -10,6 +12,7 @@ import (
 type AgentStateSyncer interface {
 	ExportStateSnapshot() (map[string]any, error)
 	ImportStateSnapshot(raw any) (map[string]int, error)
+	RunAtomicRestore(ctx context.Context, rawSnapshot any, txFn func(txCtx context.Context, tx *sql.Tx) error) (map[string]int, error)
 }
 
 // ExportOptions configures backup JSON export.
@@ -58,10 +61,6 @@ type BackupDataBlock struct {
 	UserSubscriptions    []repo.UserSubscription    `json:"userSubscriptions,omitempty"`
 	UserSubIPs           []repo.UserSubIPRecord     `json:"userSubIps,omitempty"`
 	UserShortLinks       []repo.UserShortLinkRecord `json:"userShortLinks,omitempty"`
-	ProfileMembers       []map[string]any           `json:"profileMembers,omitempty"`
-	ProfileShares        []map[string]any           `json:"profileShares,omitempty"`
-	ProfileShareIPs      []map[string]any           `json:"profileShareIps,omitempty"`
-	ProfileShortLinks    []map[string]any           `json:"profileShortLinks,omitempty"`
 	MemberTrafficHistory []repo.MemberTrafficRecord `json:"memberTrafficHistory,omitempty"`
 	RuleTemplates        []map[string]any           `json:"ruleTemplates"`
 	Settings             map[string]any             `json:"settings"`
@@ -73,7 +72,6 @@ type BackupDataBlock struct {
 	PublicLinks          any                        `json:"publicLinks,omitempty"`
 	PublicIcons          []repo.PublicIconRecord    `json:"publicIcons,omitempty"`
 	Guestbook            []map[string]any           `json:"guestbook,omitempty"`
-	AccessLogs           []map[string]any           `json:"accessLogs,omitempty"`
 	AnalyticsEvents      []repo.AnalyticsEvent      `json:"analyticsEvents,omitempty"`
 	AgentMasterState     map[string]any             `json:"agentMasterState,omitempty"`
 }
@@ -104,9 +102,11 @@ type RemoteRunOptions struct {
 
 // WebdavFileEntry describes one remote WebDAV backup file.
 type WebdavFileEntry struct {
-	Path string `json:"path"`
-	Name string `json:"name,omitempty"`
-	Kind string `json:"kind,omitempty"`
+	Path         string `json:"path"`
+	Name         string `json:"name,omitempty"`
+	Kind         string `json:"kind,omitempty"`
+	Size         int64  `json:"size,omitempty"`
+	LastModified string `json:"lastModified,omitempty"`
 }
 
 // R2Config stores Cloudflare R2 (S3-compatible) client parameters.

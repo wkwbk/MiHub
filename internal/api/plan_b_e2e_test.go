@@ -244,16 +244,17 @@ func TestPlanB_LegacyTokenAliasAndBackupMigration(t *testing.T) {
 					},
 				},
 				"profiles": []any{
-					map[string]any{"id": "p-a", "name": "PlanA", "linkId": "link-a", "enabled": true, "manualNodes": []any{"mn-1"}},
+					map[string]any{"id": "p-a", "name": "PlanA", "enabled": true, "manualNodes": []any{"mn-1"}},
 					map[string]any{"id": "p-b", "name": "PlanB", "enabled": true, "manualNodes": []any{"mn-2"}},
 				},
-				"profileMembers": []any{
-					map[string]any{"profileId": "p-a", "memberId": "u-alice", "primaryShareId": "sh-1", "boundAt": 1000},
-					map[string]any{"profileId": "p-b", "memberId": "u-alice", "primaryShareId": "sh-2", "boundAt": 2000},
-				},
-				"profileShares": []any{
-					map[string]any{"id": "sh-1", "profileId": "p-a", "shareKind": "member", "memberId": "u-alice", "token": "alice_primary", "enabled": true},
-					map[string]any{"id": "sh-2", "profileId": "p-b", "shareKind": "member", "memberId": "u-alice", "token": "alice_secondary_alias", "enabled": true},
+				"userSubscriptions": []any{
+					map[string]any{
+						"userId":         "u-alice",
+						"planId":         "p-a",
+						"token":          "alice_primary",
+						"notifyOnAccess": true,
+						"portalMode":     "inherit",
+					},
 				},
 				"agentMasterState": map[string]any{
 					"state": map[string]any{

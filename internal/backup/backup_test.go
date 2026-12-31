@@ -68,13 +68,13 @@ func TestV3BackupRestoreAndDryRun(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("PutJSON settings: %v", err)
 	}
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutSubscription(ctx, map[string]any{
 		"id":      "sub-old",
 		"name":    "OldSub",
 		"url":     "https://old.example/sub",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource: %v", err)
+		t.Fatalf("PutSubscription: %v", err)
 	}
 
 	// Standard v3 MiHub backup payload containing mixed remote subs + manual nodes + settings.
@@ -112,7 +112,6 @@ func TestV3BackupRestoreAndDryRun(t *testing.T) {
 			},
 			"settings": map[string]any{
 				"fileName": "RestoredSub",
-				"myToken":  "restored-tok",
 			},
 			"clients": map[string]any{
 				"enabled": true,
@@ -173,8 +172,8 @@ func TestV3BackupRestoreAndDryRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMap after restore: %v", err)
 	}
-	if afterSettings["fileName"] != "RestoredSub" || afterSettings["myToken"] != nil {
-		t.Fatalf("expected restored settings with myToken stripped, got %#v", afterSettings)
+	if afterSettings["fileName"] != "RestoredSub" {
+		t.Fatalf("expected restored settings, got %#v", afterSettings)
 	}
 }
 
@@ -182,13 +181,13 @@ func TestExportRestoreWithGuestbookAgentStateAndHotBackup(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _, _, data, gb, master := setupBackupService(t)
 
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutSubscription(ctx, map[string]any{
 		"id":      "sub-1",
 		"name":    "Sub1",
 		"url":     "https://sub.example/1",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource: %v", err)
+		t.Fatalf("PutSubscription: %v", err)
 	}
 	if err := gb.Upsert(ctx, map[string]any{
 		"id":        "gb-1",
@@ -290,13 +289,13 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 	ctx := context.Background()
 	svc, _, settings, _, data, _, _ := setupBackupService(t)
 
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutSubscription(ctx, map[string]any{
 		"id":      "sub-wd",
 		"name":    "WebDAVSub",
 		"url":     "https://example.com/sub",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource: %v", err)
+		t.Fatalf("PutSubscription: %v", err)
 	}
 
 	var mu sync.Mutex
@@ -480,7 +479,6 @@ func TestV3ExportRestoreUnfilteredCredentialsAndSecrets(t *testing.T) {
 
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
 		"fileName": "SourceHub",
-		"myToken":  "sub-tok-full",
 		"subPath":  "custom-sub",
 		"shortLink": map[string]any{
 			"enabled":  true,
@@ -502,10 +500,6 @@ func TestV3ExportRestoreUnfilteredCredentialsAndSecrets(t *testing.T) {
 			"chatId":   "99999",
 		},
 		"cronSecret": "cron-secret-1",
-		"twoFactor": map[string]any{
-			"enabled": true,
-			"secret":  "SOURCE-2FA-SECRET",
-		},
 		"webdavBackup": map[string]any{
 			"enabled":  true,
 			"password": "wd-secret-password",
@@ -521,6 +515,10 @@ func TestV3ExportRestoreUnfilteredCredentialsAndSecrets(t *testing.T) {
 		"passwordHash": "$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA",
 		"cookieSecret": "cookie-secret-xyz",
 		"workerToken":  "worker-token-xyz",
+		"twoFactor": map[string]any{
+			"enabled": true,
+			"secret":  "SOURCE-2FA-SECRET",
+		},
 	}); err != nil {
 		t.Fatalf("PutJSON auth: %v", err)
 	}
@@ -548,9 +546,6 @@ func TestV3ExportRestoreUnfilteredCredentialsAndSecrets(t *testing.T) {
 	if fullExport.Version != 3 || fullExport.Scope != "full" {
 		t.Fatalf("expected v3 full export, got v=%d scope=%q", fullExport.Version, fullExport.Scope)
 	}
-	if tf, _ := fullExport.Data.Settings["twoFactor"].(map[string]any); tf["secret"] != "SOURCE-2FA-SECRET" {
-		t.Fatalf("expected twoFactor exported unfiltered, got %#v", fullExport.Data.Settings["twoFactor"])
-	}
 	if wd, _ := fullExport.Data.Settings["webdavBackup"].(map[string]any); wd["password"] != "wd-secret-password" {
 		t.Fatalf("expected webdavBackup exported unfiltered, got %#v", fullExport.Data.Settings["webdavBackup"])
 	}
@@ -559,6 +554,9 @@ func TestV3ExportRestoreUnfilteredCredentialsAndSecrets(t *testing.T) {
 	}
 	if fullExport.Data.AuthSettings == nil || fullExport.Data.AuthSettings["cookieSecret"] != "cookie-secret-xyz" {
 		t.Fatalf("expected authSettings exported unfiltered, got %#v", fullExport.Data.AuthSettings)
+	}
+	if tf, _ := fullExport.Data.AuthSettings["twoFactor"].(map[string]any); tf["secret"] != "SOURCE-2FA-SECRET" {
+		t.Fatalf("expected twoFactor exported unfiltered in authSettings, got %#v", fullExport.Data.AuthSettings["twoFactor"])
 	}
 	if fullExport.Data.PanelTLSSettings == nil || fullExport.Data.PanelTLSSettings["domain"] != "panel.example.com" {
 		t.Fatalf("expected panelTlsSettings exported unfiltered, got %#v", fullExport.Data.PanelTLSSettings)
@@ -574,15 +572,15 @@ func TestV3ExportRestoreUnfilteredCredentialsAndSecrets(t *testing.T) {
 	}
 
 	restoredMain, _, _ := settings2.GetMap(ctx, repo.SettingsKeyMain)
-	if restoredMain["myToken"] != nil || restoredMain["subPath"] != "custom-sub" || restoredMain["cronSecret"] != "cron-secret-1" {
-		t.Fatalf("expected main secrets restored and legacy myToken stripped, got %#v", restoredMain)
-	}
-	if tf, _ := restoredMain["twoFactor"].(map[string]any); tf["secret"] != "SOURCE-2FA-SECRET" {
-		t.Fatalf("expected twoFactor restored unfiltered, got %#v", tf)
+	if restoredMain["subPath"] != "custom-sub" || restoredMain["cronSecret"] != "cron-secret-1" {
+		t.Fatalf("expected main secrets restored, got %#v", restoredMain)
 	}
 	var restoredAuth map[string]any
 	if ok, _ := settings2.GetJSON(ctx, repo.SettingsKeyAuth, &restoredAuth); !ok || restoredAuth["workerToken"] != "worker-token-xyz" || restoredAuth["passwordHash"] == "" {
 		t.Fatalf("expected auth settings restored unfiltered, ok=%v auth=%#v", ok, restoredAuth)
+	}
+	if tf, _ := restoredAuth["twoFactor"].(map[string]any); tf["secret"] != "SOURCE-2FA-SECRET" {
+		t.Fatalf("expected twoFactor restored unfiltered in authSettings, got %#v", tf)
 	}
 	var restoredTLS map[string]any
 	if ok, _ := settings2.GetJSON(ctx, repo.SettingsKeyPanelTLS, &restoredTLS); !ok || restoredTLS["domain"] != "panel.example.com" {
@@ -663,13 +661,13 @@ func TestWebdavSecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("PutJSON: %v", err)
 	}
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutSubscription(ctx, map[string]any{
 		"id":      "sub-wd-1",
 		"name":    "WebdavSub",
 		"url":     "https://example.com/wdsub",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource: %v", err)
+		t.Fatalf("PutSubscription: %v", err)
 	}
 
 	incSQLite := true
@@ -890,13 +888,13 @@ func TestBackupRoundTripsUserOutletsAndClearsCaches(t *testing.T) {
 	ctx := context.Background()
 	svc, db1, _, _, data, _, _ := setupBackupService(t)
 
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutManualNode(ctx, map[string]any{
 		"id":      "manual-pure-1",
 		"name":    "Pure Manual",
 		"url":     "vless://11111111-1111-1111-1111-111111111111@8.8.8.8:443#Pure",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource manual: %v", err)
+		t.Fatalf("PutManualNode: %v", err)
 	}
 	if err := data.PutProfile(ctx, map[string]any{
 		"id":      "prof-dm-1",
@@ -965,7 +963,7 @@ func TestBackupRoundTripsUserOutletsAndClearsCaches(t *testing.T) {
 	if hookCalls != 1 {
 		t.Fatalf("expected afterRestore hook called once for dataOnly restore, got %d", hookCalls)
 	}
-	nodes2, err := data2.ListRemoteManualNodes(ctx)
+	nodes2, err := data2.ListManualNodes(ctx)
 	if err != nil || len(nodes2) != 1 || nodes2[0]["id"] != "manual-pure-1" {
 		t.Fatalf("expected only pure manual node after restore, got %+v err=%v", nodes2, err)
 	}
@@ -1008,16 +1006,16 @@ func TestPreRestoreSnapshotBoundedAndEncryptedWithKeyring(t *testing.T) {
 	}
 	svc.SetKeyring(kr)
 
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutSubscription(ctx, map[string]any{
 		"id":      "sub-pre-restore",
 		"name":    "PreRestoreSub",
 		"url":     "https://secret-pre-restore.example/sub?tok=supersecretpre",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource: %v", err)
+		t.Fatalf("PutSubscription: %v", err)
 	}
 	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
-		"myToken": "snap-tok-secret",
+		"cronSecret": "snap-tok-secret",
 	}); err != nil {
 		t.Fatalf("PutJSON: %v", err)
 	}
@@ -1061,153 +1059,240 @@ func TestPreRestoreSnapshotBoundedAndEncryptedWithKeyring(t *testing.T) {
 	}
 }
 
-func TestLegacyBackupUpgradePathWithoutCompatAliases(t *testing.T) {
+func TestWebdavXMLPropfindMetadataAndChronologicalPruning(t *testing.T) {
 	ctx := context.Background()
-	svc, _, settings, _, data, _, master := setupBackupService(t)
+	svc, _, settings, _, _, _, _ := setupBackupService(t)
 
-	legacyBackup := map[string]any{
+	type davItem struct {
+		body    []byte
+		modTime string
+	}
+	var mu sync.Mutex
+	files := map[string]davItem{
+		"/MiHub/mihub-backup-z-older.json": {
+			body:    []byte(`{"version":3}`),
+			modTime: "Mon, 01 Jan 2026 00:00:00 GMT",
+		},
+		"/MiHub/mihub-backup-a-newer.json": {
+			body:    []byte(`{"version":3,"newer":true}`),
+			modTime: "Fri, 15 May 2026 12:30:45 GMT",
+		},
+	}
+
+	davSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case "MKCOL":
+			w.WriteHeader(http.StatusCreated)
+		case "PROPFIND":
+			w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+			w.WriteHeader(207)
+			var sb strings.Builder
+			sb.WriteString(`<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">`)
+			// Include a collection directory entry that looks like a .json name to prove <d:collection/> is skipped.
+			sb.WriteString(`<d:response><d:href>/MiHub/mihub-backup-dir.json/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`)
+			var keys []string
+			for k := range files {
+				keys = append(keys, k)
+			}
+			slices.Sort(keys)
+			for _, k := range keys {
+				it := files[k]
+				sb.WriteString(fmt.Sprintf(
+					`<d:response><d:href>%s</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>%d</d:getcontentlength><d:getlastmodified>%s</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat><d:propstat><d:prop><d:getetag/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>`,
+					k, len(it.body), it.modTime,
+				))
+			}
+			sb.WriteString(`</d:multistatus>`)
+			_, _ = io.WriteString(w, sb.String())
+		case http.MethodPut:
+			raw, _ := io.ReadAll(r.Body)
+			files[r.URL.Path] = davItem{
+				body:    raw,
+				modTime: "Thu, 31 Dec 2026 08:00:00 GMT",
+			}
+			w.WriteHeader(http.StatusCreated)
+		case http.MethodDelete:
+			delete(files, r.URL.Path)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	defer davSrv.Close()
+
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"webdavBackup": map[string]any{
+			"enabled":          true,
+			"endpoint":         davSrv.URL,
+			"username":         "user",
+			"password":         "pass",
+			"remotePath":       "/MiHub",
+			"filenameTemplate": "mihub-backup-{datetime}.json",
+			"retentionCount":   2,
+		},
+	}); err != nil {
+		t.Fatalf("PutJSON: %v", err)
+	}
+
+	entries, err := svc.ListWebdavBackups(ctx)
+	if err != nil {
+		t.Fatalf("ListWebdavBackups: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("expected 2 files (collection skipped), got %+v", entries)
+	}
+	// Must sort by LastModified desc even though "a-newer" < "z-older" alphabetically.
+	if entries[0].Name != "mihub-backup-a-newer.json" || entries[0].Size != int64(len(files["/MiHub/mihub-backup-a-newer.json"].body)) || entries[0].LastModified != "2026-05-15T12:30:45Z" {
+		t.Fatalf("unexpected newest WebDAV entry: %+v", entries[0])
+	}
+	if entries[1].Name != "mihub-backup-z-older.json" || entries[1].LastModified != "2026-01-01T00:00:00Z" {
+		t.Fatalf("unexpected older WebDAV entry: %+v", entries[1])
+	}
+
+	// Running backup with retentionCount=2 must prune z-older (oldest timestamp), keeping the newly uploaded file and a-newer.
+	if _, err := svc.RunWebdavBackup(ctx, "manual", "dataOnly"); err != nil {
+		t.Fatalf("RunWebdavBackup: %v", err)
+	}
+	mu.Lock()
+	_, olderExists := files["/MiHub/mihub-backup-z-older.json"]
+	_, newerExists := files["/MiHub/mihub-backup-a-newer.json"]
+	totalCount := len(files)
+	mu.Unlock()
+	if olderExists || !newerExists || totalCount != 2 {
+		t.Fatalf("expected chronological pruning to remove z-older and keep a-newer + latest; older=%v newer=%v total=%d", olderExists, newerExists, totalCount)
+	}
+}
+
+func TestBackupRestoreSingleTransactionRollbackAtomicity(t *testing.T) {
+	ctx := context.Background()
+	svc, database, settings, _, data, _, master := setupBackupService(t)
+
+	// Seed baseline state across subscriptions, nodes, profiles, settings, and agent_users.
+	if err := data.PutSubscription(ctx, map[string]any{
+		"id":      "sub-keep",
+		"name":    "KeepSub",
+		"url":     "https://keep.example/sub",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutSubscription: %v", err)
+	}
+	if err := data.PutManualNode(ctx, map[string]any{
+		"id":      "node-keep",
+		"name":    "KeepNode",
+		"url":     "vless://11111111-1111-1111-1111-111111111111@keep.example:443#Keep",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutManualNode: %v", err)
+	}
+	if err := data.PutProfile(ctx, map[string]any{
+		"id":      "prof-keep",
+		"name":    "KeepPlan",
+		"enabled": true,
+	}); err != nil {
+		t.Fatalf("PutProfile: %v", err)
+	}
+	if err := settings.PutJSON(ctx, repo.SettingsKeyMain, map[string]any{
+		"fileName": "OriginalHub",
+	}); err != nil {
+		t.Fatalf("PutJSON settings: %v", err)
+	}
+	if _, err := master.ImportStateSnapshot(map[string]any{
+		"state": map[string]any{
+			"users": map[string]any{
+				"usr-keep": map[string]any{"id": "usr-keep", "email": "keep@example.com", "enable": true},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("seed master: %v", err)
+	}
+
+	// Case 1: Invalid agentMasterState (missing state object) aborts restore BEFORE mutating any table.
+	badAgentPayload := map[string]any{
+		"version": 3,
+		"app":     "MiHub",
+		"type":    "mihub-backup",
+		"scope":   "full",
+		"data": map[string]any{
+			"subscriptions": []any{},
+			"profiles":      []any{},
+			"ruleTemplates": []any{},
+			"settings":      map[string]any{"fileName": "ShouldRollback"},
+			"agentMasterState": map[string]any{
+				"notAStateObject": true,
+			},
+		},
+	}
+	if _, err := svc.Restore(ctx, badAgentPayload, backup.RestoreOptions{Scope: "full"}); err == nil {
+		t.Fatal("expected Restore to fail on invalid agentMasterState")
+	}
+
+	// Case 2: Valid agentMasterState, but a SQLite trigger aborts mid-transaction during user_subscriptions insert.
+	// Everything written earlier in the SAME transaction (agent_users, subscriptions, profiles, settings) must roll back 100%!
+	if _, err := database.Writer.ExecContext(ctx, `
+		CREATE TRIGGER fail_user_subs_insert
+		BEFORE INSERT ON user_subscriptions
+		BEGIN
+			SELECT RAISE(ABORT, 'simulated mid-restore failure');
+		END;
+	`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+	defer func() {
+		_, _ = database.Writer.ExecContext(ctx, `DROP TRIGGER IF EXISTS fail_user_subs_insert`)
+	}()
+
+	midFailPayload := map[string]any{
 		"version": 3,
 		"app":     "MiHub",
 		"type":    "mihub-backup",
 		"scope":   "full",
 		"data": map[string]any{
 			"subscriptions": []any{
-				map[string]any{
-					"id":      "mn-1",
-					"name":    "Node1",
-					"url":     "vless://11111111-1111-1111-1111-111111111111@hk.example.com:443#HK",
-					"enabled": true,
-				},
+				map[string]any{"id": "sub-new", "name": "NewSub", "url": "https://new.example/sub", "enabled": true},
 			},
 			"profiles": []any{
-				map[string]any{
-					"id":                "p-std",
-					"name":              "StandardPlan",
-					"linkId":            "std-slug",
-					"enabled":           true,
-					"isPublic":          false,
-					"notifyOnAccess":    false,
-					"fetchMinInterval":  15,
-					"fetchLimitMode":    "strict",
-					"portalMode":        "redirect",
-					"portalRedirectUrl": "https://portal.example.com",
-					"portalNotice":      "Plan Notice",
-					"manualNodes":       []any{"mn-1"},
-				},
-				map[string]any{
-					"id":          "p-pub",
-					"name":        "PublicShowcase",
-					"linkId":      "free-nodes",
-					"description": "Free public nodes",
-					"tags":        []any{"Free"},
-					"enabled":     true,
-					"isPublic":    true,
-					"shortLink":   "https://s.example/free",
-					"manualNodes": []any{"mn-1"},
-				},
+				map[string]any{"id": "prof-new", "name": "NewPlan", "enabled": true},
 			},
-			"profileMembers": []any{
-				map[string]any{"profileId": "p-std", "memberId": "u-alice", "primaryShareId": "sh-alice-1", "boundAt": 1000},
-				map[string]any{"profileId": "p-pub", "memberId": "u-alice", "primaryShareId": "sh-alice-2", "boundAt": 2000},
-			},
-			"profileShares": []any{
-				map[string]any{
-					"id": "sh-alice-1", "profileId": "p-std", "shareKind": "member", "memberId": "u-alice",
-					"token": "alice_primary", "enabled": true,
-				},
-				map[string]any{
-					"id": "sh-alice-2", "profileId": "p-pub", "shareKind": "member", "memberId": "u-alice",
-					"token": "alice_secondary", "enabled": true,
-				},
-				map[string]any{
-					"id": "sh-tmp-1", "profileId": "p-std", "shareKind": "temporary",
-					"remark": "GuestUser", "token": "guest_tok_1", "enabled": true,
-					"burnAfterRead": true, "maxUses": 1,
-				},
-			},
-			"profileShareIps": []any{
-				map[string]any{"shareId": "sh-alice-1", "ipKey": "1.1.1.1", "firstSeenAt": 100, "lastSeenAt": time.Now().UnixMilli(), "hitCount": 2},
-				map[string]any{"shareId": "sh-tmp-1", "ipKey": "2.2.2.2", "firstSeenAt": 300, "lastSeenAt": time.Now().UnixMilli(), "hitCount": 1},
-			},
-			"profileShortLinks": []any{
-				map[string]any{"profileId": "p-pub", "slug": "free", "shortUrl": "https://s.example/free", "targetUrl": "https://panel/sub/free-nodes", "apiUrl": "https://s.example"},
+			"userSubscriptions": []any{
+				map[string]any{"userId": "usr-new", "planId": "prof-new", "token": "new-tok"},
 			},
 			"ruleTemplates": []any{},
-			"settings": map[string]any{
-				"fileName":        "MiHub",
-				"myToken":         "legacy-default-tok",
-				"tokenAutoRotate": map[string]any{"enabled": true},
-				"profileToken":    "sub",
-			},
+			"settings":      map[string]any{"fileName": "MutatedMidTx"},
 			"agentMasterState": map[string]any{
 				"state": map[string]any{
 					"users": map[string]any{
-						"u-alice": map[string]any{"id": "u-alice", "email": "alice@example.com", "enable": true},
+						"usr-new": map[string]any{"id": "usr-new", "email": "new@example.com", "enable": true},
 					},
 				},
 			},
 		},
 	}
-
-	res, err := svc.Restore(ctx, legacyBackup, backup.RestoreOptions{Scope: "full"})
-	if err != nil || res["success"] != true {
-		t.Fatalf("legacy backup Restore failed: err=%v res=%+v", err, res)
+	if _, err := svc.Restore(ctx, midFailPayload, backup.RestoreOptions{Scope: "full"}); err == nil {
+		t.Fatal("expected Restore to fail when user_subscriptions trigger aborts")
 	}
 
-	// 1. Settings stripped legacy default subscription fields.
-	mainCfg, _, _ := settings.GetMap(ctx, repo.SettingsKeyMain)
-	if _, hasMy := mainCfg["myToken"]; hasMy {
-		t.Fatalf("expected myToken stripped from restored settings, got %+v", mainCfg)
+	// Verify 100% rollback of SQLite tables AND in-memory MasterServer state!
+	if _, found, _ := data.GetSubscriptionByID(ctx, "sub-keep"); !found {
+		t.Fatal("expected sub-keep preserved after mid-transaction rollback")
 	}
-	if _, hasRot := mainCfg["tokenAutoRotate"]; hasRot {
-		t.Fatalf("expected tokenAutoRotate stripped from restored settings, got %+v", mainCfg)
+	if _, found, _ := data.GetSubscriptionByID(ctx, "sub-new"); found {
+		t.Fatal("expected sub-new rolled back after mid-transaction failure")
 	}
-
-	// 2. Profiles stripped deprecated outlet fields.
-	stdPlan, found, _ := data.GetProfileByID(ctx, "p-std")
-	if !found || stdPlan["linkId"] != nil || stdPlan["portalMode"] != nil || stdPlan["notifyOnAccess"] != nil || stdPlan["fetchMinInterval"] != nil {
-		t.Fatalf("expected deprecated outlet fields stripped from plan, got %+v", stdPlan)
+	if _, found, _ := data.GetManualNodeByID(ctx, "node-keep"); !found {
+		t.Fatal("expected node-keep preserved after mid-transaction rollback")
 	}
-
-	// 3. Secondary share token must NOT exist anywhere in user_subscriptions; only primary, temporary, and public exist.
-	if _, aliasFound, _ := data.GetUserSubscriptionByToken(ctx, "alice_secondary"); aliasFound {
-		t.Fatalf("did not expect unmigrated secondary share token to resolve in user_subscriptions")
+	if _, found, _ := data.GetProfileByID(ctx, "prof-keep"); !found {
+		t.Fatal("expected prof-keep preserved after mid-transaction rollback")
 	}
-
-	// 4. Standard user u-alice preserved primary token + single bound plan + inherited p-std outlet settings + IP log.
-	aliceSub, okA, _ := data.GetUserSubscriptionByUserID(ctx, "u-alice")
-	if !okA || aliceSub.Token != "alice_primary" || aliceSub.PlanID != "p-std" || aliceSub.NotifyOnAccess ||
-		aliceSub.FetchMinInterval == nil || *aliceSub.FetchMinInterval != 15 ||
-		aliceSub.FetchLimitMode != "strict" || aliceSub.PortalMode != "redirect" ||
-		aliceSub.PortalRedirectURL != "https://portal.example.com" || aliceSub.PortalNotice != "Plan Notice" {
-		t.Fatalf("unexpected upgraded standard user subscription: ok=%v sub=%+v", okA, aliceSub)
+	if mainCfg, _, _ := settings.GetMap(ctx, repo.SettingsKeyMain); mainCfg["fileName"] != "OriginalHub" {
+		t.Fatalf("expected settings[main] rolled back to OriginalHub, got %+v", mainCfg)
 	}
-
-	// 5. Temporary share promoted to kind='temporary' user.
-	tmpUser, tmpFound := master.GetUserSnapshot("tmp-sh-tmp-1")
-	if !tmpFound || tmpUser.Kind != "temporary" || tmpUser.Email != "GuestUser" {
-		t.Fatalf("expected synthesized temporary user, got found=%v user=%+v", tmpFound, tmpUser)
+	if _, ok := master.GetUserSnapshot("usr-keep"); !ok {
+		t.Fatal("expected MasterServer in-memory usr-keep restored on rollback")
 	}
-	tmpSub, okT, _ := data.GetUserSubscriptionByToken(ctx, "guest_tok_1")
-	if !okT || !tmpSub.BurnAfterRead || tmpSub.MaxUses != 1 {
-		t.Fatalf("unexpected upgraded temporary subscription: ok=%v sub=%+v", okT, tmpSub)
-	}
-	tmpIPs, _ := data.ListUserSubIPs(ctx, "tmp-sh-tmp-1", 24, time.Now().UnixMilli())
-	if len(tmpIPs) != 1 || tmpIPs[0].IPKey != "2.2.2.2" {
-		t.Fatalf("expected migrated IP for temporary user, got %+v", tmpIPs)
-	}
-
-	// 6. Public profile promoted to kind='public' user with token='free-nodes' and migrated short link.
-	pubUser, pubFound := master.GetUserSnapshot("pub-p-pub")
-	if !pubFound || pubUser.Kind != "public" || pubUser.Email != "PublicShowcase" {
-		t.Fatalf("expected synthesized public user, got found=%v user=%+v", pubFound, pubUser)
-	}
-	pubSub, okP, _ := data.GetUserSubscriptionByToken(ctx, "free-nodes")
-	if !okP || !pubSub.HideTrafficInfo || pubSub.ShortLink != "https://s.example/free" {
-		t.Fatalf("unexpected upgraded public subscription: ok=%v sub=%+v", okP, pubSub)
-	}
-	links, _ := data.ListAllUserShortLinks(ctx)
-	if len(links) != 1 || links[0].UserID != "pub-p-pub" || links[0].Slug != "free" {
-		t.Fatalf("expected migrated public user short link, got %+v", links)
+	if _, ok := master.GetUserSnapshot("usr-new"); ok {
+		t.Fatal("expected MasterServer in-memory usr-new absent on rollback")
 	}
 }

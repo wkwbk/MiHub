@@ -197,9 +197,46 @@ func (s *resourceService) syncBindings(ctx context.Context) {
 
 func (s *resourceService) listPeersByKind(ctx context.Context, cfg resourceConfig) ([]map[string]any, error) {
 	if cfg.kind == kindNode {
-		return s.deps.data.ListRemoteManualNodes(ctx)
+		return s.deps.data.ListManualNodes(ctx)
 	}
 	return s.deps.data.ListSubscriptions(ctx)
+}
+
+func (s *resourceService) getByKind(ctx context.Context, cfg resourceConfig, id string) (map[string]any, error) {
+	if cfg.kind == kindNode {
+		item, _, err := s.deps.data.GetManualNodeByID(ctx, id)
+		return item, err
+	}
+	item, _, err := s.deps.data.GetSubscriptionByID(ctx, id)
+	return item, err
+}
+
+func (s *resourceService) putOneByKind(ctx context.Context, cfg resourceConfig, item map[string]any) error {
+	if cfg.kind == kindNode {
+		return s.deps.data.PutManualNode(ctx, item)
+	}
+	return s.deps.data.PutSubscription(ctx, item)
+}
+
+func (s *resourceService) putManyByKind(ctx context.Context, cfg resourceConfig, items []map[string]any) error {
+	if cfg.kind == kindNode {
+		return s.deps.data.PutManyManualNodes(ctx, items)
+	}
+	return s.deps.data.PutManySubscriptions(ctx, items)
+}
+
+func (s *resourceService) compareAndSwapByKind(ctx context.Context, cfg resourceConfig, id string, expectedVer int64, item map[string]any) (bool, map[string]any, error) {
+	if cfg.kind == kindNode {
+		return s.deps.data.CompareAndSwapManualNode(ctx, id, expectedVer, item)
+	}
+	return s.deps.data.CompareAndSwapSubscription(ctx, id, expectedVer, item)
+}
+
+func (s *resourceService) deleteAndPruneByKind(ctx context.Context, cfg resourceConfig, ids []string) ([]map[string]any, error) {
+	if cfg.kind == kindNode {
+		return s.deps.data.DeleteManualNodesAndPruneProfiles(ctx, ids)
+	}
+	return s.deps.data.DeleteSubscriptionsAndPruneProfiles(ctx, ids)
 }
 
 func resolveBoolField(raw any, defaultVal bool, strict bool) bool {
@@ -419,7 +456,7 @@ func (s *resourceService) createResource(ctx context.Context, cfg resourceConfig
 	if svcErr != nil {
 		return nil, svcErr
 	}
-	if err := s.deps.data.PutResource(ctx, item); err != nil {
+	if err := s.putOneByKind(ctx, cfg, item); err != nil {
 		return nil, internalServiceError(err)
 	}
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
@@ -427,7 +464,7 @@ func (s *resourceService) createResource(ctx context.Context, cfg resourceConfig
 }
 
 func (s *resourceService) patchResource(ctx context.Context, cfg resourceConfig, id string, body map[string]any, opts resourceMutationOpts) (map[string]any, *serviceError) {
-	current, _, err := s.deps.data.GetResourceByID(ctx, id)
+	current, err := s.getByKind(ctx, cfg, id)
 	if err != nil {
 		return nil, internalServiceError(err)
 	}
@@ -564,7 +601,7 @@ func (s *resourceService) patchResource(ctx context.Context, cfg resourceConfig,
 
 	var saved map[string]any
 	if opts.enableOCC && hasExpected && !force {
-		updated, latest, err := s.deps.data.CompareAndSwapResource(ctx, id, expectedVer, next)
+		updated, latest, err := s.compareAndSwapByKind(ctx, cfg, id, expectedVer, next)
 		if err != nil {
 			return nil, internalServiceError(err)
 		}
@@ -582,7 +619,7 @@ func (s *resourceService) patchResource(ctx context.Context, cfg resourceConfig,
 		saved = latest
 	} else {
 		next["configVersion"] = repo.NormalizeConfigVersion(current["configVersion"]) + 1
-		if err := s.deps.data.PutResource(ctx, next); err != nil {
+		if err := s.putOneByKind(ctx, cfg, next); err != nil {
 			return nil, internalServiceError(err)
 		}
 		saved = next
@@ -601,14 +638,14 @@ func (s *resourceService) patchResource(ctx context.Context, cfg resourceConfig,
 }
 
 func (s *resourceService) deleteResource(ctx context.Context, cfg resourceConfig, id string, opts resourceMutationOpts) ([]map[string]any, *serviceError) {
-	current, _, err := s.deps.data.GetResourceByID(ctx, id)
+	current, err := s.getByKind(ctx, cfg, id)
 	if err != nil {
 		return nil, internalServiceError(err)
 	}
 	if current == nil || !matchesResourceKind(cfg, current) {
 		return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 	}
-	updatedProfiles, err := s.deps.data.DeleteResourcesAndPruneProfiles(ctx, []string{id}, cfg.kind == kindSubscription)
+	updatedProfiles, err := s.deleteAndPruneByKind(ctx, cfg, []string{id})
 	if err != nil && !opts.ignorePruneErr {
 		return nil, internalServiceError(err)
 	}
@@ -642,7 +679,7 @@ func (s *resourceService) batchImportResources(ctx context.Context, cfg resource
 		}
 		created = append(created, item)
 	}
-	if err := s.deps.data.PutManyResources(ctx, created); err != nil {
+	if err := s.putManyByKind(ctx, cfg, created); err != nil {
 		return nil, internalServiceError(err)
 	}
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
@@ -655,7 +692,7 @@ func (s *resourceService) batchToggleResources(ctx context.Context, cfg resource
 		return nil, internalServiceError(err)
 	}
 	changed := toggleEnabledItems(peers, targetAll, idSet, enableVal, nowISO())
-	if err := s.deps.data.PutManyResources(ctx, changed); err != nil {
+	if err := s.putManyByKind(ctx, cfg, changed); err != nil {
 		return nil, internalServiceError(err)
 	}
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
@@ -678,7 +715,7 @@ func (s *resourceService) batchDeleteResources(ctx context.Context, cfg resource
 			deletedIDs = append(deletedIDs, pid)
 		}
 	}
-	updatedProfiles, err := s.deps.data.DeleteResourcesAndPruneProfiles(ctx, deletedIDs, cfg.kind == kindSubscription)
+	updatedProfiles, err := s.deleteAndPruneByKind(ctx, cfg, deletedIDs)
 	if err != nil {
 		return nil, nil, internalServiceError(err)
 	}
@@ -693,7 +730,7 @@ func (s *resourceService) batchUpdateResourceTags(ctx context.Context, cfg resou
 		return nil, internalServiceError(err)
 	}
 	updated := applyBatchTagUpdates(peers, updatesRaw, nowISO())
-	if err := s.deps.data.PutManyResources(ctx, updated); err != nil {
+	if err := s.putManyByKind(ctx, cfg, updated); err != nil {
 		return nil, internalServiceError(err)
 	}
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)

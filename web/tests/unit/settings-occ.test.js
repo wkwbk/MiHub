@@ -235,7 +235,7 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
     );
   });
 
-  it('WebdavBackupSettings and TwoFactorSettingsCard propagate configVersion via inject without dirtying Settings', async () => {
+  it('WebdavBackupSettings and TwoFactorSettingsCard do not dirty Settings or bump main configVersion', async () => {
     const serverSettings = {
       ...structuredClone(DEFAULT_SETTINGS),
       configVersion: 3,
@@ -253,7 +253,6 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
           timestamp: '2026-12-15T12:05:00Z',
           file: 'bak-v4.json',
           message: 'OK',
-          configVersion: 4,
         };
       }
       return { success: true };
@@ -265,11 +264,9 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
           success: true,
           secret: 'JBSWY3DPEHPK3PXP',
           otpauthUri: 'otpauth://totp/MiHub?secret=JBSWY3DPEHPK3PXP',
-          configVersion: 5,
         };
       }
-      if (url === '/api/auth/2fa/enable')
-        return { success: true, enabled: true, recoveryCodes: ['ABCD-1234'], configVersion: 6 };
+      if (url === '/api/auth/2fa/enable') return { success: true, enabled: true, recoveryCodes: ['ABCD-1234'] };
       return { success: true };
     });
 
@@ -307,12 +304,12 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
       .trigger('click');
     await flushPromises();
     expect(wrapper.vm.settings.webdavBackup.lastBackupFile).toBe('bak-v4.json');
-    expect(wrapper.vm.settings.configVersion).toBe(4);
+    expect(wrapper.vm.settings.configVersion).toBe(3);
     expect(wrapper.vm.hasChanges).toBe(false);
 
     await wrapper.get('[data-testid="two-factor-enable-switch"]').trigger('click');
     await flushPromises();
-    expect(wrapper.vm.settings.configVersion).toBe(5);
+    expect(wrapper.vm.settings.configVersion).toBe(3);
 
     await wrapper.find('input[placeholder="123456"]').setValue('123456');
     await wrapper
@@ -320,7 +317,7 @@ describe('saveSettingsWithQueryClient OCC configVersion', () => {
       .find((b) => b.text().trim() === '确认并启用')
       .trigger('click');
     await flushPromises();
-    expect(wrapper.vm.settings.configVersion).toBe(6);
+    expect(wrapper.vm.settings.configVersion).toBe(3);
     expect(wrapper.vm.hasChanges).toBe(false);
   });
 });

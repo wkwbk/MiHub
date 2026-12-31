@@ -265,7 +265,7 @@ func matchesManualNodeQuery(item map[string]any, itemTags []string, netMap map[s
 }
 
 func (rt *Router) handleNodesList(w http.ResponseWriter, r *http.Request) {
-	nodes, err := rt.data.ListRemoteManualNodes(r.Context())
+	nodes, err := rt.data.ListManualNodes(r.Context())
 	if err != nil {
 		rt.writeInternalFailMessage(w, r, "nodes.list", err, "读取独立节点列表失败")
 		return

@@ -260,7 +260,7 @@ func (s *Service) loadR2Config(ctx context.Context) (R2Config, error) {
 func (s *Service) TestR2(ctx context.Context, override map[string]any) error {
 	settingsMain, _, _ := s.settings.GetMap(ctx, repo.SettingsKeyMain)
 	savedR2, _ := settingsMain["r2Backup"].(map[string]any)
-	merged := mergeRemoteConfigMap(savedR2, override, "r2Backup", "secretAccessKey")
+	merged := mergeRemoteConfigMap(savedR2, override, "r2Backup", "secretAccessKey", "encryptionPassword")
 
 	cfg := parseR2Config(merged)
 	if err := assertSafeR2Config(&cfg, s.getOutboundPolicy().AllowPrivate); err != nil {
@@ -387,7 +387,6 @@ func (b r2Backend) meta() remoteMeta {
 		displayLabel:        "R2",
 		targetPrefix:        "R2: ",
 		settingsKey:         "r2Backup",
-		cacheKey:            repo.CacheKeyR2LastChecked,
 		backupScope:         b.cfg.BackupScope,
 		filenameTemplate:    b.cfg.FilenameTemplate,
 		includeAgentState:   b.cfg.IncludeAgentState,

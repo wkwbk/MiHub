@@ -187,7 +187,22 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 	if s.store == nil {
 		return false, nil
 	}
+	var (
+		topologyChanged bool
+		applyMeta       func()
+	)
+	err := s.store.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		var txErr error
+		topologyChanged, applyMeta, txErr = s.persistStateToTxLocked(txCtx, tx, false)
+		return txErr
+	})
+	if err == nil && applyMeta != nil {
+		applyMeta()
+	}
+	return topologyChanged, err
+}
 
+func (s *MasterServer) persistStateToTxLocked(txCtx context.Context, tx *sql.Tx, forceAllTables bool) (bool, func(), error) {
 	nextDigests := map[string]map[string]string{
 		"agent_workers":          make(map[string]string),
 		"agent_inbounds":         make(map[string]string),
@@ -214,11 +229,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 	}
 
 	scanMask := s.dirtyTables | s.dirtyMapsTableMaskLocked()
-	if s.dirtyTables == 0 || len(prevDigests) == 0 {
+	if forceAllTables || s.dirtyTables == 0 || len(prevDigests) == 0 {
 		scanMask = tableAll
 	}
 	canSkip := func(bit uint32, table string) bool {
-		return scanMask&bit == 0 && prevDigests != nil && prevDigests[table] != nil
+		return !forceAllTables && scanMask&bit == 0 && prevDigests != nil && prevDigests[table] != nil
 	}
 
 	var upsertedWorkers []workerFlushItem
@@ -233,7 +248,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			}
 			canonicalJSON, dbData, err := encodeWorkerForDB(wk, s.keyring)
 			if err != nil {
-				return false, err
+				return false, nil, err
 			}
 			lastSeenStr := workerLastSeenStr(wk.LastSeen)
 			var lastSeen any
@@ -266,7 +281,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			}
 			row, encErr := encodeInboundRow(ib)
 			if encErr != nil {
-				return false, encErr
+				return false, nil, encErr
 			}
 			d := digestInboundRow(row.workerID, row.protocol, row.port, row.enabled, row.tag, row.up, row.down, row.data)
 			nextDigests["agent_inbounds"][id] = d
@@ -289,7 +304,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			}
 			row, encErr := encodeUserRow(u)
 			if encErr != nil {
-				return false, encErr
+				return false, nil, encErr
 			}
 			d := digestUserRow(row.enabled, row.email, row.expiryTime, row.totalBytes, row.up, row.down, row.kind, row.data)
 			nextDigests["agent_users"][id] = d
@@ -318,7 +333,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			return v.Enabled
 		})
 		if err != nil {
-			return false, err
+			return false, nil, err
 		}
 	}
 
@@ -329,7 +344,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			return v.Enabled
 		})
 		if err != nil {
-			return false, err
+			return false, nil, err
 		}
 	}
 
@@ -340,7 +355,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			return v.Enabled
 		})
 		if err != nil {
-			return false, err
+			return false, nil, err
 		}
 	}
 
@@ -351,7 +366,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			return v.Enabled
 		})
 		if err != nil {
-			return false, err
+			return false, nil, err
 		}
 	}
 
@@ -388,11 +403,11 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			}
 			outJSON, err := json.Marshal(outbounds)
 			if err != nil {
-				return false, err
+				return false, nil, err
 			}
 			rulesJSON, err := json.Marshal(rules)
 			if err != nil {
-				return false, err
+				return false, nil, err
 			}
 			defOut := s.state.WorkerDefaultOutbound[wid]
 			d := dh.digestStrings("0", defOut, string(outJSON), string(rulesJSON))
@@ -428,7 +443,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			pType := rec.Type
 			cfgRaw, err := json.Marshal(rec.Config)
 			if err != nil {
-				return false, err
+				return false, nil, err
 			}
 			isDefaultInt := boolToInt(rec.IsDefault)
 			d := dh.digestStrings(rec.Name, pType, string(cfgRaw), strconv.Itoa(isDefaultInt), rec.CreatedAt, rec.UpdatedAt)
@@ -438,12 +453,12 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 				if s.keyring != nil {
 					encCfg, changed, encErr := encryptDNSProviderConfig(rec.Config, s.keyring)
 					if encErr != nil {
-						return false, encErr
+						return false, nil, encErr
 					}
 					if changed {
 						dbRaw, marshalErr := json.Marshal(encCfg)
 						if marshalErr != nil {
-							return false, marshalErr
+							return false, nil, marshalErr
 						}
 						dbCfgJSON = string(dbRaw)
 					}
@@ -485,7 +500,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			}
 			targetsJSON, err := json.Marshal(targets)
 			if err != nil {
-				return false, err
+				return false, nil, err
 			}
 			domains := rec.Domains
 			if domains == nil {
@@ -493,7 +508,7 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			}
 			sanJSON, err := json.Marshal(domains)
 			if err != nil {
-				return false, err
+				return false, nil, err
 			}
 			autoRenewInt := boolToInt(rec.AutoRenew)
 			autoSyncInt := boolToInt(rec.AutoSyncNewWorkers)
@@ -533,32 +548,32 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 		}
 		if s.state.Observatory != nil {
 			if err := addKV("observatory", s.state.Observatory); err != nil {
-				return false, err
+				return false, nil, err
 			}
 		}
 		if s.notifyConfigProvider == nil && s.state.Notify != nil {
 			if err := addKV("notify", s.state.Notify); err != nil {
-				return false, err
+				return false, nil, err
 			}
 		}
 		if len(s.state.RevokedWorkers) > 0 {
 			if err := addKV("revoked_workers", s.state.RevokedWorkers); err != nil {
-				return false, err
+				return false, nil, err
 			}
 		}
 		if pendingSyncMap := s.buildPendingCertSyncSnapshotLocked(); len(pendingSyncMap) > 0 {
 			if err := addKV("pending_cert_syncs", pendingSyncMap); err != nil {
-				return false, err
+				return false, nil, err
 			}
 		}
 		if len(s.state.WorkerTags) > 0 {
 			if err := addKV("worker_tags", protocol.NormalizeTags(s.state.WorkerTags)); err != nil {
-				return false, err
+				return false, nil, err
 			}
 		}
 		if s.state.NetDiagConfig != nil && len(s.state.NetDiagConfig.Targets) > 0 {
 			if err := addKV("netdiag_config", s.state.NetDiagConfig); err != nil {
-				return false, err
+				return false, nil, err
 			}
 		}
 		deletedKV = sortedRemovedKeys(prevDigests["agent_kv_config"], nextDigests["agent_kv_config"])
@@ -620,214 +635,211 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 		len(upsertedTraffic) > 0 || len(deletedTraffic) > 0 ||
 		len(upsertedDiag) > 0 || len(deletedDiag) > 0
 	if !anyOtherChange && !topologyChanged {
-		return false, nil
+		return false, func() {}, nil
 	}
 
-	err = s.store.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_workers", "id", deletedWorkers); err != nil {
-			return err
+	if err := deleteRowsByKeyInTx(txCtx, tx, "agent_workers", "id", deletedWorkers); err != nil {
+		return false, nil, err
+	}
+	for _, item := range upsertedWorkers {
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO agent_workers (id, name, region, public_host, online, last_seen, data, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+			 ON CONFLICT(id) DO UPDATE SET
+			   name = excluded.name,
+			   region = excluded.region,
+			   public_host = excluded.public_host,
+			   online = excluded.online,
+			   last_seen = excluded.last_seen,
+			   data = excluded.data,
+			   updated_at = CURRENT_TIMESTAMP`,
+			item.id, item.name, item.region, item.host, item.online, item.lastSeen, item.data,
+		); err != nil {
+			return false, nil, err
 		}
-		for _, item := range upsertedWorkers {
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_workers (id, name, region, public_host, online, last_seen, data, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-				 ON CONFLICT(id) DO UPDATE SET
-				   name = excluded.name,
-				   region = excluded.region,
-				   public_host = excluded.public_host,
-				   online = excluded.online,
-				   last_seen = excluded.last_seen,
-				   data = excluded.data,
-				   updated_at = CURRENT_TIMESTAMP`,
-				item.id, item.name, item.region, item.host, item.online, item.lastSeen, item.data,
-			); err != nil {
-				return err
-			}
-		}
+	}
 
-		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_inbounds", "id", deletedInbounds); err != nil {
+	if err := deleteRowsByKeyInTx(txCtx, tx, "agent_inbounds", "id", deletedInbounds); err != nil {
+		return false, nil, err
+	}
+	for _, item := range upsertedInbounds {
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO agent_inbounds (id, worker_id, protocol, port, enabled, tag, up, down, data, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+			 ON CONFLICT(id) DO UPDATE SET
+			   worker_id = excluded.worker_id,
+			   protocol = excluded.protocol,
+			   port = excluded.port,
+			   enabled = excluded.enabled,
+			   tag = excluded.tag,
+			   up = excluded.up,
+			   down = excluded.down,
+			   data = excluded.data,
+			   updated_at = CURRENT_TIMESTAMP`,
+			item.id, item.workerID, item.protocol, item.port, item.enabled, item.tag, item.up, item.down, item.data,
+		); err != nil {
+			return false, nil, err
+		}
+	}
+
+	if err := deleteRowsByKeyInTx(txCtx, tx, "agent_users", "id", deletedUsers); err != nil {
+		return false, nil, err
+	}
+	for _, item := range upsertedUsers {
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO agent_users (id, enabled, email, expiry_time, total_bytes, up, down, kind, data, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+			 ON CONFLICT(id) DO UPDATE SET
+			   enabled = excluded.enabled,
+			   email = excluded.email,
+			   expiry_time = excluded.expiry_time,
+			   total_bytes = excluded.total_bytes,
+			   up = excluded.up,
+			   down = excluded.down,
+			   kind = excluded.kind,
+			   data = excluded.data,
+			   updated_at = CURRENT_TIMESTAMP`,
+			item.id, item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.kind, item.data,
+		); err != nil {
+			return false, nil, err
+		}
+	}
+
+	upsertFlagTable := func(table string, upserts []flagJSONRow, deletes []string) error {
+		if err := deleteRowsByKeyInTx(txCtx, tx, table, "id", deletes); err != nil {
 			return err
 		}
-		for _, item := range upsertedInbounds {
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_inbounds (id, worker_id, protocol, port, enabled, tag, up, down, data, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+		for _, item := range upserts {
+			query := fmt.Sprintf(
+				`INSERT INTO %s (id, enabled, data, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)
 				 ON CONFLICT(id) DO UPDATE SET
-				   worker_id = excluded.worker_id,
-				   protocol = excluded.protocol,
-				   port = excluded.port,
 				   enabled = excluded.enabled,
-				   tag = excluded.tag,
-				   up = excluded.up,
-				   down = excluded.down,
 				   data = excluded.data,
 				   updated_at = CURRENT_TIMESTAMP`,
-				item.id, item.workerID, item.protocol, item.port, item.enabled, item.tag, item.up, item.down, item.data,
-			); err != nil {
+				table,
+			)
+			if _, err := tx.ExecContext(txCtx, query, item.id, item.enabled, item.data); err != nil {
 				return err
 			}
 		}
-
-		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_users", "id", deletedUsers); err != nil {
-			return err
-		}
-		for _, item := range upsertedUsers {
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_users (id, enabled, email, expiry_time, total_bytes, up, down, kind, data, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-				 ON CONFLICT(id) DO UPDATE SET
-				   enabled = excluded.enabled,
-				   email = excluded.email,
-				   expiry_time = excluded.expiry_time,
-				   total_bytes = excluded.total_bytes,
-				   up = excluded.up,
-				   down = excluded.down,
-				   kind = excluded.kind,
-				   data = excluded.data,
-				   updated_at = CURRENT_TIMESTAMP`,
-				item.id, item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.kind, item.data,
-			); err != nil {
-				return err
-			}
-		}
-
-		upsertFlagTable := func(table string, upserts []flagJSONRow, deletes []string) error {
-			if err := deleteRowsByKeyInTx(txCtx, tx, table, "id", deletes); err != nil {
-				return err
-			}
-			for _, item := range upserts {
-				query := fmt.Sprintf(
-					`INSERT INTO %s (id, enabled, data, updated_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-					 ON CONFLICT(id) DO UPDATE SET
-					   enabled = excluded.enabled,
-					   data = excluded.data,
-					   updated_at = CURRENT_TIMESTAMP`,
-					table,
-				)
-				if _, err := tx.ExecContext(txCtx, query, item.id, item.enabled, item.data); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-		if err := upsertFlagTable("agent_hosts", upsertedHosts, deletedHosts); err != nil {
-			return err
-		}
-		if err := upsertFlagTable("agent_global_outbounds", upsertedGlobalOutbounds, deletedGlobalOutbounds); err != nil {
-			return err
-		}
-		if err := upsertFlagTable("agent_routing_profiles", upsertedRoutingProfiles, deletedRoutingProfiles); err != nil {
-			return err
-		}
-		if err := upsertFlagTable("agent_balancers", upsertedBalancers, deletedBalancers); err != nil {
-			return err
-		}
-
-		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_worker_state", "worker_id", deletedWorkerStates); err != nil {
-			return err
-		}
-		for _, item := range upsertedWorkerStates {
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_worker_state (worker_id, config_version, default_outbound, outbounds_json, rules_json, updated_at)
-				 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-				 ON CONFLICT(worker_id) DO UPDATE SET
-				   config_version = excluded.config_version,
-				   default_outbound = excluded.default_outbound,
-				   outbounds_json = excluded.outbounds_json,
-				   rules_json = excluded.rules_json,
-				   updated_at = CURRENT_TIMESTAMP`,
-				item.workerID, item.ver, item.defOut, item.outJSON, item.rulesJSON,
-			); err != nil {
-				return err
-			}
-		}
-
-		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_dns_providers", "id", deletedDNSProviders); err != nil {
-			return err
-		}
-		for _, item := range upsertedDNSProviders {
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_dns_providers (id, name, type, config_json, is_default, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?)
-				 ON CONFLICT(id) DO UPDATE SET
-				   name = excluded.name,
-				   type = excluded.type,
-				   config_json = excluded.config_json,
-				   is_default = excluded.is_default,
-				   created_at = excluded.created_at,
-				   updated_at = excluded.updated_at`,
-				item.id, item.name, item.providerType, item.configJSON, item.isDefault, item.createdAt, item.updatedAt,
-			); err != nil {
-				return err
-			}
-		}
-
-		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_managed_certs", "domain", deletedCerts); err != nil {
-			return err
-		}
-		for _, item := range upsertedCerts {
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_managed_certs (domain, email, method, target_worker_ids_json, updated_at, san_domains_json, auto_renew, last_error, dns_provider_id, auto_sync_new_workers)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				 ON CONFLICT(domain) DO UPDATE SET
-				   email = excluded.email,
-				   method = excluded.method,
-				   target_worker_ids_json = excluded.target_worker_ids_json,
-				   updated_at = excluded.updated_at,
-				   san_domains_json = excluded.san_domains_json,
-				   auto_renew = excluded.auto_renew,
-				   last_error = excluded.last_error,
-				   dns_provider_id = excluded.dns_provider_id,
-				   auto_sync_new_workers = excluded.auto_sync_new_workers`,
-				item.domain, item.email, item.method, item.targetsJSON, item.updatedAt, item.sanJSON, item.autoRenew, item.lastError, item.dnsProviderID, item.autoSync,
-			); err != nil {
-				return err
-			}
-		}
-
-		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_kv_config", "key", deletedKV); err != nil {
-			return err
-		}
-		for _, item := range upsertedKV {
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO agent_kv_config (key, value_json, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
-				 ON CONFLICT(key) DO UPDATE SET
-				   value_json = excluded.value_json,
-				   updated_at = CURRENT_TIMESTAMP`,
-				item.key, item.val,
-			); err != nil {
-				return err
-			}
-		}
-
-		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_traffic_history", "worker_id", deletedTraffic); err != nil {
-			return err
-		}
-		for _, item := range upsertedTraffic {
-			if err := syncTrafficHistoryInTx(txCtx, tx, item, s.persistedTrafficBuckets[item.workerID]); err != nil {
-				return err
-			}
-		}
-
-		if err := deleteRowsByKeyInTx(txCtx, tx, "agent_netdiag_history", "worker_id", deletedDiag); err != nil {
-			return err
-		}
-		for _, item := range upsertedDiag {
-			if err := syncNetDiagHistoryInTx(txCtx, tx, item, s.persistedNetDiag[item.workerID]); err != nil {
-				return err
-			}
-		}
-
 		return nil
-	})
-	if err == nil {
+	}
+	if err := upsertFlagTable("agent_hosts", upsertedHosts, deletedHosts); err != nil {
+		return false, nil, err
+	}
+	if err := upsertFlagTable("agent_global_outbounds", upsertedGlobalOutbounds, deletedGlobalOutbounds); err != nil {
+		return false, nil, err
+	}
+	if err := upsertFlagTable("agent_routing_profiles", upsertedRoutingProfiles, deletedRoutingProfiles); err != nil {
+		return false, nil, err
+	}
+	if err := upsertFlagTable("agent_balancers", upsertedBalancers, deletedBalancers); err != nil {
+		return false, nil, err
+	}
+
+	if err := deleteRowsByKeyInTx(txCtx, tx, "agent_worker_state", "worker_id", deletedWorkerStates); err != nil {
+		return false, nil, err
+	}
+	for _, item := range upsertedWorkerStates {
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO agent_worker_state (worker_id, config_version, default_outbound, outbounds_json, rules_json, updated_at)
+			 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+			 ON CONFLICT(worker_id) DO UPDATE SET
+			   config_version = excluded.config_version,
+			   default_outbound = excluded.default_outbound,
+			   outbounds_json = excluded.outbounds_json,
+			   rules_json = excluded.rules_json,
+			   updated_at = CURRENT_TIMESTAMP`,
+			item.workerID, item.ver, item.defOut, item.outJSON, item.rulesJSON,
+		); err != nil {
+			return false, nil, err
+		}
+	}
+
+	if err := deleteRowsByKeyInTx(txCtx, tx, "agent_dns_providers", "id", deletedDNSProviders); err != nil {
+		return false, nil, err
+	}
+	for _, item := range upsertedDNSProviders {
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO agent_dns_providers (id, name, type, config_json, is_default, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)
+			 ON CONFLICT(id) DO UPDATE SET
+			   name = excluded.name,
+			   type = excluded.type,
+			   config_json = excluded.config_json,
+			   is_default = excluded.is_default,
+			   created_at = excluded.created_at,
+			   updated_at = excluded.updated_at`,
+			item.id, item.name, item.providerType, item.configJSON, item.isDefault, item.createdAt, item.updatedAt,
+		); err != nil {
+			return false, nil, err
+		}
+	}
+
+	if err := deleteRowsByKeyInTx(txCtx, tx, "agent_managed_certs", "domain", deletedCerts); err != nil {
+		return false, nil, err
+	}
+	for _, item := range upsertedCerts {
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO agent_managed_certs (domain, email, method, target_worker_ids_json, updated_at, san_domains_json, auto_renew, last_error, dns_provider_id, auto_sync_new_workers)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 ON CONFLICT(domain) DO UPDATE SET
+			   email = excluded.email,
+			   method = excluded.method,
+			   target_worker_ids_json = excluded.target_worker_ids_json,
+			   updated_at = excluded.updated_at,
+			   san_domains_json = excluded.san_domains_json,
+			   auto_renew = excluded.auto_renew,
+			   last_error = excluded.last_error,
+			   dns_provider_id = excluded.dns_provider_id,
+			   auto_sync_new_workers = excluded.auto_sync_new_workers`,
+			item.domain, item.email, item.method, item.targetsJSON, item.updatedAt, item.sanJSON, item.autoRenew, item.lastError, item.dnsProviderID, item.autoSync,
+		); err != nil {
+			return false, nil, err
+		}
+	}
+
+	if err := deleteRowsByKeyInTx(txCtx, tx, "agent_kv_config", "key", deletedKV); err != nil {
+		return false, nil, err
+	}
+	for _, item := range upsertedKV {
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO agent_kv_config (key, value_json, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
+			 ON CONFLICT(key) DO UPDATE SET
+			   value_json = excluded.value_json,
+			   updated_at = CURRENT_TIMESTAMP`,
+			item.key, item.val,
+		); err != nil {
+			return false, nil, err
+		}
+	}
+
+	if err := deleteRowsByKeyInTx(txCtx, tx, "agent_traffic_history", "worker_id", deletedTraffic); err != nil {
+		return false, nil, err
+	}
+	for _, item := range upsertedTraffic {
+		if err := syncTrafficHistoryInTx(txCtx, tx, item, s.persistedTrafficBuckets[item.workerID]); err != nil {
+			return false, nil, err
+		}
+	}
+
+	if err := deleteRowsByKeyInTx(txCtx, tx, "agent_netdiag_history", "worker_id", deletedDiag); err != nil {
+		return false, nil, err
+	}
+	for _, item := range upsertedDiag {
+		if err := syncNetDiagHistoryInTx(txCtx, tx, item, s.persistedNetDiag[item.workerID]); err != nil {
+			return false, nil, err
+		}
+	}
+
+	applyMeta := func() {
 		s.persistedDigests = nextDigests
 		if s.persistedTrafficBuckets == nil {
 			s.persistedTrafficBuckets = make(map[string]map[string]protocol.TrafficCounter)
@@ -848,5 +860,5 @@ func (s *MasterServer) persistAllStateToDBLocked(ctx context.Context) (bool, err
 			updatePersistedNetDiagEntry(s.persistedNetDiag, item)
 		}
 	}
-	return topologyChanged, err
+	return topologyChanged, applyMeta, nil
 }

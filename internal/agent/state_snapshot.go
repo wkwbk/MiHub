@@ -3,8 +3,10 @@ package agent
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,6 +17,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/netdiag"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/certstore"
+	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
@@ -191,14 +194,36 @@ func (s *MasterServer) ExportStateSnapshot() (map[string]any, error) {
 
 // ImportStateSnapshot restores Master Agent state from a backup snapshot (and atomically syncs agent nodes in SQLite).
 func (s *MasterServer) ImportStateSnapshot(raw any) (map[string]int, error) {
-	encoded, err := json.Marshal(raw)
+	return s.RunAtomicRestore(context.Background(), raw, nil)
+}
+
+// RunAtomicRestore validates and restores rawSnapshot together with an optional caller SQLite callback
+// inside one single SQLite transaction, preserving canonical lock order (s.mu -> s.persistMu -> store.WithTx)
+// and rolling back both SQLite and in-memory MasterServer state on any error.
+func (s *MasterServer) RunAtomicRestore(
+	ctx context.Context,
+	rawSnapshot any,
+	txFn func(txCtx context.Context, tx *sql.Tx) error,
+) (map[string]int, error) {
+	encoded, err := json.Marshal(rawSnapshot)
 	if err != nil {
 		return nil, err
 	}
-	return s.importStateSnapshotBytes(encoded)
+	return s.runAtomicRestoreBytes(ctx, encoded, txFn)
 }
 
 func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, error) {
+	return s.runAtomicRestoreBytes(context.Background(), raw, nil)
+}
+
+func (s *MasterServer) runAtomicRestoreBytes(
+	ctx context.Context,
+	raw []byte,
+	txFn func(txCtx context.Context, tx *sql.Tx) error,
+) (map[string]int, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var payload struct {
 		State            *persistedState           `json:"state"`
 		PendingCertSyncs map[string][]string       `json:"pendingCertSyncs"`
@@ -230,6 +255,12 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	imported = s.ensureNonNilStateMapsLocked(imported)
 
 	s.mu.Lock()
+	s.persistMu.Lock()
+
+	prevState := s.state
+	prevPendingCerts := maps.Clone(s.pendingCertSyncDomains)
+	prevDirtyTables := s.dirtyTables
+
 	for id, wk := range imported.Workers {
 		if wk == nil {
 			continue
@@ -239,7 +270,7 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		}
 		wk.HasToken = false
 		wk.WSConnected = false
-		prev := s.state.Workers[id]
+		prev := prevState.Workers[id]
 		if strings.TrimSpace(wk.Token) == "" {
 			if prev != nil && strings.TrimSpace(prev.Token) != "" {
 				wk.Token = prev.Token
@@ -280,13 +311,13 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	pruneWorkerMap(imported.TrafficHistory, imported.Workers)
 	pruneWorkerMap(imported.NetDiagHistory, imported.Workers)
 	if len(imported.DNSProviders) == 0 {
-		imported.DNSProviders = s.state.DNSProviders
+		imported.DNSProviders = prevState.DNSProviders
 	} else {
 		for id, p := range imported.DNSProviders {
 			if p == nil {
 				continue
 			}
-			prev := s.state.DNSProviders[id]
+			prev := prevState.DNSProviders[id]
 			if prev == nil {
 				continue
 			}
@@ -302,13 +333,13 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		}
 	}
 	if imported.Notify == nil {
-		imported.Notify = s.state.Notify
-	} else if s.state.Notify != nil {
+		imported.Notify = prevState.Notify
+	} else if prevState.Notify != nil {
 		if imported.Notify.TelegramBotToken == "" {
-			imported.Notify.TelegramBotToken = s.state.Notify.TelegramBotToken
+			imported.Notify.TelegramBotToken = prevState.Notify.TelegramBotToken
 		}
 		if imported.Notify.WebhookSecret == "" {
-			imported.Notify.WebhookSecret = s.state.Notify.WebhookSecret
+			imported.Notify.WebhookSecret = prevState.Notify.WebhookSecret
 		}
 	}
 	if imported.TrafficHistory == nil {
@@ -328,13 +359,71 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 		imported.RevokedWorkers = make(map[string]int64)
 	}
 	imported.WorkerTags = protocol.NormalizeTags(imported.WorkerTags)
+
+	nextPendingCerts := make(map[string][]string)
+	if len(payload.PendingCertSyncs) > 0 {
+		for wid, domains := range payload.PendingCertSyncs {
+			if _, exists := imported.Workers[wid]; !exists || len(domains) == 0 {
+				continue
+			}
+			nextPendingCerts[wid] = append([]string(nil), domains...)
+		}
+	} else {
+		for wid, domains := range prevPendingCerts {
+			if _, exists := imported.Workers[wid]; !exists || len(domains) == 0 {
+				continue
+			}
+			nextPendingCerts[wid] = append([]string(nil), domains...)
+		}
+	}
+
 	s.state = imported
+	s.pendingCertSyncDomains = nextPendingCerts
 	s.ensureDefaultDNSProviderLocked()
 	for _, ib := range s.state.Inbounds {
 		if ib != nil && isInternalRelayInbound(ib) {
 			s.hydrateShareLinksLocked(ib)
 		}
 	}
+	s.markDirtyTablesLocked(tableAll)
+
+	var (
+		topologyChanged bool
+		applyMeta       func()
+	)
+	if s.store != nil {
+		txErr := s.store.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+			var err error
+			topologyChanged, applyMeta, err = s.persistStateToTxLocked(txCtx, tx, true)
+			if err != nil {
+				return err
+			}
+			if txFn != nil {
+				return txFn(txCtx, tx)
+			}
+			return nil
+		})
+		if txErr != nil {
+			s.state = prevState
+			s.pendingCertSyncDomains = prevPendingCerts
+			s.dirtyTables = prevDirtyTables
+			s.persistMu.Unlock()
+			s.mu.Unlock()
+			return nil, txErr
+		}
+	} else if txFn != nil {
+		s.state = prevState
+		s.pendingCertSyncDomains = prevPendingCerts
+		s.dirtyTables = prevDirtyTables
+		s.persistMu.Unlock()
+		s.mu.Unlock()
+		return nil, fmt.Errorf("agent store is not initialized for transactional restore")
+	}
+
+	if applyMeta != nil {
+		applyMeta()
+	}
+
 	bumpedWorkers := make(map[string]struct{})
 	for id := range s.state.Workers {
 		bumpedWorkers[id] = struct{}{}
@@ -354,17 +443,6 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 	pruneWorkerMap(s.activeSnapshot, s.state.Workers)
 	s.workerLogBuf.PruneExcept(s.state.Workers)
 	pruneWorkerMap(s.pendingCommands, s.state.Workers)
-	pruneWorkerMap(s.pendingCertSyncDomains, s.state.Workers)
-	if len(payload.PendingCertSyncs) > 0 {
-		restoredPending := make(map[string][]string, len(payload.PendingCertSyncs))
-		for wid, domains := range payload.PendingCertSyncs {
-			if _, exists := s.state.Workers[wid]; !exists || len(domains) == 0 {
-				continue
-			}
-			restoredPending[wid] = append([]string(nil), domains...)
-		}
-		s.pendingCertSyncDomains = restoredPending
-	}
 	pruneWorkerMap(s.workerOnlineUsers, s.state.Workers)
 	pruneWorkerMap(s.workerOnlineUserIPs, s.state.Workers)
 	pruneWorkerMap(s.workerWasOnline, s.state.Workers)
@@ -389,20 +467,25 @@ func (s *MasterServer) importStateSnapshotBytes(raw []byte) (map[string]int, err
 			delete(s.ipLimitStrikes, uid)
 		}
 	}
-	cs := s.certStore
-	s.markDirtyTablesLocked(tableAll)
-	if err := s.saveStateLocked(); err != nil {
-		s.mu.Unlock()
-		return nil, err
-	}
+
+	s.clearDirtyMapsLocked()
+	s.notifyAllPendingConfigPushesLocked()
+	s.publishPanelEvent(panelTopicAll)
 	s.topologyRev.Add(1)
 	for id := range bumpedWorkers {
 		s.signalWorkerSessionLocked(id)
 	}
+	cs := s.certStore
+	bus := s.eventBus
 	workersCount := len(s.state.Workers)
 	inboundsCount := len(s.state.Inbounds)
 	usersCount := len(s.state.Users)
+	s.persistMu.Unlock()
 	s.mu.Unlock()
+
+	if topologyChanged && bus != nil {
+		bus.Publish(context.Background(), events.TopicNodesSynced, events.NodesSyncedEvent{})
+	}
 
 	if cs != nil {
 		if strings.TrimSpace(payload.AcmeAccountPEM) != "" {

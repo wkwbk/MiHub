@@ -332,18 +332,23 @@ func DisableTwoFactor(ctx context.Context, database *db.DB) error {
 		return fmt.Errorf("database is required")
 	}
 	settingsRepo := repo.NewSettingsRepo(database)
-	mainMap, _, err := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
-	if err != nil {
+	if err := settingsRepo.UpdateMapAtomic(ctx, repo.SettingsKeyAuth, func(cur map[string]any) (bool, error) {
+		if _, exists := cur["twoFactor"]; !exists {
+			return false, nil
+		}
+		delete(cur, "twoFactor")
+		return true, nil
+	}); err != nil {
 		return err
 	}
-	mainMap["twoFactor"] = TwoFactorStoredConfig{
-		Enabled:            false,
-		Secret:             "",
-		PendingSecret:      "",
-		RecoveryCodeHashes: []string{},
-		EnabledAt:          nil,
-	}
-	return settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, mainMap)
+	// Also purge any legacy twoFactor key remaining in settings[main] when invoked offline before startup migration.
+	return settingsRepo.UpdateMapAtomic(ctx, repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
+		if _, exists := cur["twoFactor"]; !exists {
+			return false, nil
+		}
+		delete(cur, "twoFactor")
+		return true, nil
+	})
 }
 
 // ReadInstanceInfo inspects non-sensitive runtime status without creating an uninitialized SQLite file.
@@ -387,7 +392,8 @@ func ReadInstanceInfo(ctx context.Context, dataDir string) (*InstanceInfo, error
 	if err != nil {
 		return nil, err
 	}
-	twoFactor := ExtractTwoFactorConfig(mainMap)
+	twoFactorEnabled := (authCfg.TwoFactor != nil && authCfg.TwoFactor.Enabled && strings.TrimSpace(authCfg.TwoFactor.Secret) != "") ||
+		ExtractTwoFactorConfig(mainMap).Enabled
 	panelPath := ResolvePanelBasePath(mainMap)
 
 	return &InstanceInfo{
@@ -397,6 +403,6 @@ func ReadInstanceInfo(ctx context.Context, dataDir string) (*InstanceInfo, error
 		PanelPath:        panelPath,
 		LoginPath:        PanelLoginPath(panelPath),
 		HasPassword:      strings.TrimSpace(authCfg.PasswordHash) != "",
-		TwoFactorEnabled: twoFactor.Enabled,
+		TwoFactorEnabled: twoFactorEnabled,
 	}, nil
 }

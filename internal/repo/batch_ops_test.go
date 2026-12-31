@@ -34,8 +34,8 @@ func TestBatchOpsChunkingJSON1AndAuditNormalization(t *testing.T) {
 			"configVersion": 3,
 		})
 	}
-	if err := dataRepo.PutManyResources(ctx, nodes); err != nil {
-		t.Fatalf("PutManyResources: %v", err)
+	if err := dataRepo.PutManyManualNodes(ctx, nodes); err != nil {
+		t.Fatalf("PutManyManualNodes: %v", err)
 	}
 
 	// Verify chunked GetNodesByIDs handles >200 IDs plus duplicates and missing entries.

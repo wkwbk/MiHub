@@ -165,7 +165,11 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	twoFactor := auth.ExtractTwoFactorConfig(settingsMain)
+	twoFactor, err := rt.auth.GetTwoFactorConfig(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "登录处理失败"})
+		return
+	}
 	if twoFactor.Enabled && twoFactor.Secret != "" && !rt.auth.IsTwoFactorDisabledByEnv() {
 		if totpCode == "" {
 			nextPreAuth, signErr := auth.CreateSignedToken(signingKey, auth.PreAuthPrefix+strconv.FormatInt(now.UnixMilli(), 10)+":"+generatePreAuthNonce())
@@ -207,16 +211,14 @@ func (rt *Router) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 		recoveryMatched := false
 		if !totpOK && !replayedTotp {
-			_ = rt.settings.UpdateMapAtomic(r.Context(), repo.SettingsKeyMain, func(cur map[string]any) (bool, error) {
-				tf := auth.ExtractTwoFactorConfig(cur)
+			_, _ = rt.auth.UpdateTwoFactorConfig(r.Context(), func(tf auth.TwoFactorStoredConfig) (auth.TwoFactorStoredConfig, bool, error) {
 				matched, remaining := auth.VerifyAndConsumeRecoveryCode(tf.RecoveryCodeHashes, totpCode)
 				if !matched {
-					return false, nil
+					return tf, false, nil
 				}
 				recoveryMatched = true
 				tf.RecoveryCodeHashes = remaining
-				cur["twoFactor"] = tf
-				return true, nil
+				return tf, true, nil
 			})
 		}
 		if !totpOK && !recoveryMatched {
@@ -420,12 +422,11 @@ func (rt *Router) handleTwoFactorStatus(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
-	settingsMain, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
+	cfg, err := rt.auth.GetTwoFactorConfig(r.Context())
 	if err != nil {
-		rt.writeInternalError(w, r, "auth.2fa_status.settings", err, "读取系统设置失败")
+		rt.writeInternalError(w, r, "auth.2fa_status.auth", err, "读取两步验证状态失败")
 		return
 	}
-	cfg := auth.ExtractTwoFactorConfig(settingsMain)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":                true,
 		"enabled":                cfg.Enabled,
@@ -445,13 +446,10 @@ func (rt *Router) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 		rt.writeInternalError(w, r, "auth.2fa_setup.secret", err, "生成两步验证密钥失败")
 		return
 	}
-	cfgVer, err := rt.settings.UpdateMapAtomicWithVersion(r.Context(), repo.SettingsKeyMain, func(settingsMain map[string]any) (bool, error) {
-		current := auth.ExtractTwoFactorConfig(settingsMain)
+	if _, err := rt.auth.UpdateTwoFactorConfig(r.Context(), func(current auth.TwoFactorStoredConfig) (auth.TwoFactorStoredConfig, bool, error) {
 		current.PendingSecret = pendingSecret
-		settingsMain["twoFactor"] = current
-		return true, nil
-	})
-	if err != nil {
+		return current, true, nil
+	}); err != nil {
 		rt.writeInternalError(w, r, "auth.2fa_setup.save", err, "保存两步验证配置失败")
 		return
 	}
@@ -459,12 +457,11 @@ func (rt *Router) handleTwoFactorSetup(w http.ResponseWriter, r *http.Request) {
 	const issuer = "MiHub"
 	const account = "admin"
 	writeJSON(w, http.StatusOK, map[string]any{
-		"success":       true,
-		"secret":        pendingSecret,
-		"otpauthUri":    auth.BuildOtpAuthURI(pendingSecret, issuer, account),
-		"issuer":        issuer,
-		"account":       account,
-		"configVersion": cfgVer,
+		"success":    true,
+		"secret":     pendingSecret,
+		"otpauthUri": auth.BuildOtpAuthURI(pendingSecret, issuer, account),
+		"issuer":     issuer,
+		"account":    account,
 	})
 }
 
@@ -501,26 +498,23 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 	enabledAt := time.Now().UTC().Format(time.RFC3339Nano)
 
 	var badReqMsg string
-	cfgVer, err := rt.settings.UpdateMapAtomicWithVersion(r.Context(), repo.SettingsKeyMain, func(settingsMain map[string]any) (bool, error) {
-		current := auth.ExtractTwoFactorConfig(settingsMain)
+	if _, err := rt.auth.UpdateTwoFactorConfig(r.Context(), func(current auth.TwoFactorStoredConfig) (auth.TwoFactorStoredConfig, bool, error) {
 		if current.PendingSecret == "" {
 			badReqMsg = "请先点击开启两步验证生成密钥后再验证"
-			return false, nil
+			return current, false, nil
 		}
 		if !auth.VerifyTotpCode(current.PendingSecret, code) {
 			badReqMsg = "动态验证码无效或已过期，请核对手机时间后重试"
-			return false, nil
+			return current, false, nil
 		}
-		settingsMain["twoFactor"] = auth.TwoFactorStoredConfig{
+		return auth.TwoFactorStoredConfig{
 			Enabled:            true,
 			Secret:             current.PendingSecret,
 			PendingSecret:      "",
 			RecoveryCodeHashes: hashes,
 			EnabledAt:          &enabledAt,
-		}
-		return true, nil
-	})
-	if err != nil {
+		}, true, nil
+	}); err != nil {
 		rt.writeInternalError(w, r, "auth.2fa_enable.save", err, "保存两步验证配置失败")
 		return
 	}
@@ -536,7 +530,6 @@ func (rt *Router) handleTwoFactorEnable(w http.ResponseWriter, r *http.Request) 
 		"enabledAt":              enabledAt,
 		"recoveryCodes":          recoveryCodes,
 		"recoveryCodesRemaining": len(recoveryCodes),
-		"configVersion":          cfgVer,
 	})
 }
 
@@ -593,19 +586,17 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	settingsMain, currentVer, _, err := rt.settings.GetMapWithVersion(r.Context(), repo.SettingsKeyMain)
+	current, err := rt.auth.GetTwoFactorConfig(r.Context())
 	if err != nil {
-		rt.writeInternalError(w, r, "auth.2fa_disable.settings", err, "读取系统设置失败")
+		rt.writeInternalError(w, r, "auth.2fa_disable.auth", err, "读取两步验证配置失败")
 		return
 	}
-	current := auth.ExtractTwoFactorConfig(settingsMain)
 	if !current.Enabled || current.Secret == "" {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":                true,
 			"enabled":                false,
 			"enabledAt":              nil,
 			"recoveryCodesRemaining": 0,
-			"configVersion":          currentVer,
 		})
 		return
 	}
@@ -642,17 +633,9 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 	}
 	rt.auth.ClearLoginRateLimit(r.Context(), r)
 
-	cfgVer, err := rt.settings.UpdateMapAtomicWithVersion(r.Context(), repo.SettingsKeyMain, func(latest map[string]any) (bool, error) {
-		latest["twoFactor"] = auth.TwoFactorStoredConfig{
-			Enabled:            false,
-			Secret:             "",
-			PendingSecret:      "",
-			RecoveryCodeHashes: []string{},
-			EnabledAt:          nil,
-		}
-		return true, nil
-	})
-	if err != nil {
+	if _, err := rt.auth.UpdateTwoFactorConfig(r.Context(), func(_ auth.TwoFactorStoredConfig) (auth.TwoFactorStoredConfig, bool, error) {
+		return auth.TwoFactorStoredConfig{}, true, nil
+	}); err != nil {
 		rt.writeInternalError(w, r, "auth.2fa_disable.save", err, "保存两步验证配置失败")
 		return
 	}
@@ -663,6 +646,5 @@ func (rt *Router) handleTwoFactorDisable(w http.ResponseWriter, r *http.Request)
 		"enabled":                false,
 		"enabledAt":              nil,
 		"recoveryCodesRemaining": 0,
-		"configVersion":          cfgVer,
 	})
 }

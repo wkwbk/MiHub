@@ -330,13 +330,13 @@ func TestR2LifecycleMockServerAndSecretIsolation(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("PutJSON settings: %v", err)
 	}
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutSubscription(ctx, map[string]any{
 		"id":      "sub-r2-1",
 		"name":    "R2Sub",
 		"url":     "https://example.com/r2sub",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource: %v", err)
+		t.Fatalf("PutSubscription: %v", err)
 	}
 
 	// 1. Test connection
@@ -389,7 +389,7 @@ func TestR2LifecycleMockServerAndSecretIsolation(t *testing.T) {
 	}
 
 	// 5. Modify data, download R2 backup, restore dataAndSettings, verify R2 secret preserved!
-	_ = data.PutResource(ctx, map[string]any{
+	_ = data.PutSubscription(ctx, map[string]any{
 		"id":      "sub-extra",
 		"name":    "ExtraSub",
 		"url":     "https://example.com/extra",
@@ -515,13 +515,13 @@ func TestR2SecretsAndSQLiteSnapshotLifecycle(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("PutJSON: %v", err)
 	}
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutSubscription(ctx, map[string]any{
 		"id":      "sub-1",
 		"name":    "SubOne",
 		"url":     "https://example.com/sub1",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource: %v", err)
+		t.Fatalf("PutSubscription: %v", err)
 	}
 
 	// Run with live overrides (simulating unsaved UI toggles).

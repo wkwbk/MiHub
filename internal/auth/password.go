@@ -31,9 +31,35 @@ var ErrAdminPasswordMissing = errors.New(`未检测到管理员密码，请先�
 
 // StoredAuthConfig represents the settings['auth'] JSON document in SQLite.
 type StoredAuthConfig struct {
-	PasswordHash string `json:"passwordHash,omitempty"`
-	CookieSecret string `json:"cookieSecret,omitempty"`
-	WorkerToken  string `json:"workerToken,omitempty"`
+	PasswordHash string                 `json:"passwordHash,omitempty"`
+	CookieSecret string                 `json:"cookieSecret,omitempty"`
+	WorkerToken  string                 `json:"workerToken,omitempty"`
+	TwoFactor    *TwoFactorStoredConfig `json:"twoFactor,omitempty"`
+}
+
+func cloneTwoFactorConfig(src TwoFactorStoredConfig) TwoFactorStoredConfig {
+	out := src
+	if src.RecoveryCodeHashes != nil {
+		out.RecoveryCodeHashes = append([]string(nil), src.RecoveryCodeHashes...)
+	}
+	if src.EnabledAt != nil {
+		ea := *src.EnabledAt
+		out.EnabledAt = &ea
+	}
+	return out
+}
+
+func cloneStoredAuthConfig(cfg StoredAuthConfig) StoredAuthConfig {
+	out := cfg
+	if cfg.TwoFactor != nil {
+		cp := cloneTwoFactorConfig(*cfg.TwoFactor)
+		out.TwoFactor = &cp
+	}
+	return out
+}
+
+func hasTwoFactorState(tf TwoFactorStoredConfig) bool {
+	return tf.Enabled || strings.TrimSpace(tf.Secret) != "" || strings.TrimSpace(tf.PendingSecret) != "" || len(tf.RecoveryCodeHashes) > 0
 }
 
 // NormalizeSecret trims whitespace, strips BOM/zero-width characters, and unwraps matching outer quotes.
@@ -206,20 +232,24 @@ func (s *Service) loadStoredAuthFresh(ctx context.Context) (StoredAuthConfig, er
 		return cfg, err
 	}
 	s.authCacheMu.Lock()
-	if !s.authCacheLoaded || s.authCacheCfg != cfg {
-		s.authCacheCfg = cfg
-		s.authCacheLoaded = true
+	signingChanged := !s.authCacheLoaded ||
+		s.authCacheCfg.PasswordHash != cfg.PasswordHash ||
+		s.authCacheCfg.CookieSecret != cfg.CookieSecret ||
+		s.authCacheCfg.WorkerToken != cfg.WorkerToken
+	s.authCacheCfg = cloneStoredAuthConfig(cfg)
+	s.authCacheLoaded = true
+	if signingChanged {
 		s.signingKeyCacheValid = false
 		s.signingKeyCache = ""
 	}
 	s.authCacheMu.Unlock()
-	return cfg, nil
+	return cloneStoredAuthConfig(cfg), nil
 }
 
 func (s *Service) loadStoredAuth(ctx context.Context) (StoredAuthConfig, error) {
 	s.authCacheMu.RLock()
 	if s.authCacheLoaded {
-		cfg := s.authCacheCfg
+		cfg := cloneStoredAuthConfig(s.authCacheCfg)
 		s.authCacheMu.RUnlock()
 		return cfg, nil
 	}
@@ -235,7 +265,7 @@ func (s *Service) saveStoredAuth(ctx context.Context, cfg StoredAuthConfig) erro
 		}
 	}
 	s.authCacheMu.Lock()
-	s.authCacheCfg = cfg
+	s.authCacheCfg = cloneStoredAuthConfig(cfg)
 	s.authCacheLoaded = true
 	s.signingKeyCacheValid = false
 	s.signingKeyCache = ""
@@ -257,6 +287,11 @@ func storedAuthFromMap(m map[string]any) StoredAuthConfig {
 	if v, ok := m["workerToken"].(string); ok {
 		cfg.WorkerToken = v
 	}
+	tf := ExtractTwoFactorConfig(m)
+	if hasTwoFactorState(tf) {
+		cp := cloneTwoFactorConfig(tf)
+		cfg.TwoFactor = &cp
+	}
 	return cfg
 }
 
@@ -276,26 +311,31 @@ func writeStoredAuthToMap(m map[string]any, cfg StoredAuthConfig) {
 	} else {
 		delete(m, "workerToken")
 	}
+	if cfg.TwoFactor != nil && hasTwoFactorState(*cfg.TwoFactor) {
+		m["twoFactor"] = cloneTwoFactorConfig(*cfg.TwoFactor)
+	} else {
+		delete(m, "twoFactor")
+	}
 }
 
 func (s *Service) updateStoredAuthAtomic(ctx context.Context, mutate func(*StoredAuthConfig) (bool, error)) (StoredAuthConfig, error) {
 	var finalCfg StoredAuthConfig
 	if s.settingsRepo == nil {
 		s.authCacheMu.Lock()
-		finalCfg = s.authCacheCfg
+		finalCfg = cloneStoredAuthConfig(s.authCacheCfg)
 		save, err := mutate(&finalCfg)
 		if err != nil {
 			s.authCacheMu.Unlock()
 			return StoredAuthConfig{}, err
 		}
 		if save {
-			s.authCacheCfg = finalCfg
+			s.authCacheCfg = cloneStoredAuthConfig(finalCfg)
 			s.authCacheLoaded = true
 			s.signingKeyCacheValid = false
 			s.signingKeyCache = ""
 		}
 		s.authCacheMu.Unlock()
-		return finalCfg, nil
+		return cloneStoredAuthConfig(finalCfg), nil
 	}
 
 	err := s.settingsRepo.UpdateMapAtomic(ctx, repo.SettingsKeyAuth, func(cur map[string]any) (bool, error) {
@@ -304,7 +344,7 @@ func (s *Service) updateStoredAuthAtomic(ctx context.Context, mutate func(*Store
 		if err != nil {
 			return false, err
 		}
-		finalCfg = cfg
+		finalCfg = cloneStoredAuthConfig(cfg)
 		if !save {
 			return false, nil
 		}
@@ -316,12 +356,61 @@ func (s *Service) updateStoredAuthAtomic(ctx context.Context, mutate func(*Store
 	}
 
 	s.authCacheMu.Lock()
-	s.authCacheCfg = finalCfg
+	s.authCacheCfg = cloneStoredAuthConfig(finalCfg)
 	s.authCacheLoaded = true
 	s.signingKeyCacheValid = false
 	s.signingKeyCache = ""
 	s.authCacheMu.Unlock()
-	return finalCfg, nil
+	return cloneStoredAuthConfig(finalCfg), nil
+}
+
+// GetTwoFactorConfig loads the persisted TOTP 2FA configuration from settings['auth'].
+func (s *Service) GetTwoFactorConfig(ctx context.Context) (TwoFactorStoredConfig, error) {
+	cfg, err := s.loadStoredAuthFresh(ctx)
+	if err != nil {
+		return TwoFactorStoredConfig{}, err
+	}
+	if cfg.TwoFactor == nil {
+		return TwoFactorStoredConfig{}, nil
+	}
+	tf := cloneTwoFactorConfig(*cfg.TwoFactor)
+	tf.Secret = strings.TrimSpace(tf.Secret)
+	tf.PendingSecret = strings.TrimSpace(tf.PendingSecret)
+	tf.Enabled = tf.Enabled && tf.Secret != ""
+	return tf, nil
+}
+
+// UpdateTwoFactorConfig atomically reads, transforms, and persists settings['auth'].twoFactor.
+func (s *Service) UpdateTwoFactorConfig(ctx context.Context, mutate func(cur TwoFactorStoredConfig) (TwoFactorStoredConfig, bool, error)) (TwoFactorStoredConfig, error) {
+	var out TwoFactorStoredConfig
+	_, err := s.updateStoredAuthAtomic(ctx, func(cfg *StoredAuthConfig) (bool, error) {
+		var cur TwoFactorStoredConfig
+		if cfg.TwoFactor != nil {
+			cur = cloneTwoFactorConfig(*cfg.TwoFactor)
+			cur.Secret = strings.TrimSpace(cur.Secret)
+			cur.PendingSecret = strings.TrimSpace(cur.PendingSecret)
+			cur.Enabled = cur.Enabled && cur.Secret != ""
+		}
+		next, save, err := mutate(cur)
+		if err != nil {
+			return false, err
+		}
+		out = cloneTwoFactorConfig(next)
+		if !save {
+			return false, nil
+		}
+		if hasTwoFactorState(next) {
+			cp := cloneTwoFactorConfig(next)
+			cfg.TwoFactor = &cp
+		} else {
+			cfg.TwoFactor = nil
+		}
+		return true, nil
+	})
+	if err != nil {
+		return TwoFactorStoredConfig{}, err
+	}
+	return out, nil
 }
 
 // SetAdminPasswordHash persists an Argon2id password hash to settings['auth'].

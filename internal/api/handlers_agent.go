@@ -432,7 +432,7 @@ func (rt *Router) RunScheduledNodeProbe(ctx context.Context) (map[string]any, er
 	if rt == nil || rt.data == nil || rt.master == nil {
 		return map[string]any{"probed": 0, "ok": 0}, nil
 	}
-	nodes, err := rt.data.ListRemoteManualNodes(ctx)
+	nodes, err := rt.data.ListManualNodes(ctx)
 	if err != nil {
 		return nil, err
 	}

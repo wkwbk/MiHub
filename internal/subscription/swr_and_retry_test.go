@@ -71,8 +71,8 @@ func TestSWRFreshStaleBackgroundSingleflightAndForceRefresh(t *testing.T) {
 		"name": "SWR Airport",
 		"url":  srv.URL + "/sub",
 	}
-	if err := dataRepo.PutResource(ctx, sub); err != nil {
-		t.Fatalf("PutResource: %v", err)
+	if err := dataRepo.PutSubscription(ctx, sub); err != nil {
+		t.Fatalf("PutSubscription: %v", err)
 	}
 	opts := FetchSubscriptionOptions{
 		CacheTTL:       5 * time.Minute,

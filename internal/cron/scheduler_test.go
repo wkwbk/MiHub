@@ -217,22 +217,22 @@ func TestRunSubscriptionsAndStartStop(t *testing.T) {
 		t.Fatalf("PutJSON settings: %v", err)
 	}
 
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutSubscription(ctx, map[string]any{
 		"id":      "sub-auto",
 		"name":    "AutoSub",
 		"url":     upSrv.URL + "/s1",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource auto: %v", err)
+		t.Fatalf("PutSubscription auto: %v", err)
 	}
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutSubscription(ctx, map[string]any{
 		"id":         "sub-noauto",
 		"name":       "NoAutoSub",
 		"url":        upSrv.URL + "/s2",
 		"enabled":    true,
 		"autoUpdate": false,
 	}); err != nil {
-		t.Fatalf("PutResource noauto: %v", err)
+		t.Fatalf("PutSubscription noauto: %v", err)
 	}
 
 	sched.Start(ctx)
@@ -248,9 +248,9 @@ func TestRunSubscriptionsAndStartStop(t *testing.T) {
 	}
 
 	// Verify configVersion remained untouched (1).
-	sub, table, err := data.GetResourceByID(ctx, "sub-auto")
-	if err != nil || table == "" {
-		t.Fatalf("GetResourceByID: table=%q err=%v", table, err)
+	sub, found, err := data.GetSubscriptionByID(ctx, "sub-auto")
+	if err != nil || !found {
+		t.Fatalf("GetSubscriptionByID: found=%v err=%v", found, err)
 	}
 	if ver, _ := repo.ToInt64(sub["configVersion"]); ver > 1 {
 		t.Fatalf("expected configVersion preserved (<=1), got %d", ver)

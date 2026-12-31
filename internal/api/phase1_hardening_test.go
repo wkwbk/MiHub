@@ -204,11 +204,11 @@ func TestPhase1CrudNoBogusProfileEnrichmentAndAtomicBatchDelete(t *testing.T) {
 	ctx := context.Background()
 
 	// Seed subscriptions and a profile referencing sub-1
-	if err := dataRepo.PutManyResources(ctx, []map[string]any{
+	if err := dataRepo.PutManySubscriptions(ctx, []map[string]any{
 		{"id": "sub-1", "type": "subscription", "name": "Sub1", "url": "https://a.example/sub", "enabled": true, "sortIndex": 0},
 		{"id": "sub-2", "type": "subscription", "name": "Sub2", "url": "https://b.example/sub", "enabled": true, "sortIndex": 1},
 	}); err != nil {
-		t.Fatalf("PutManyResources: %v", err)
+		t.Fatalf("PutManySubscriptions: %v", err)
 	}
 	if err := dataRepo.PutManyProfiles(ctx, []map[string]any{
 		{"id": "prof-1", "name": "P1", "linkId": "p_one", "subscriptions": []string{"sub-1", "sub-2"}, "manualNodes": []string{}},

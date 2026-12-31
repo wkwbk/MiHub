@@ -25,7 +25,7 @@ const (
 
 var base32NoPad = base32.StdEncoding.WithPadding(base32.NoPadding)
 
-// TwoFactorStoredConfig mirrors settings['main'].twoFactor.
+// TwoFactorStoredConfig represents the persisted TOTP 2FA configuration under settings['auth'].twoFactor.
 type TwoFactorStoredConfig struct {
 	Enabled            bool     `json:"enabled"`
 	Secret             string   `json:"secret"`

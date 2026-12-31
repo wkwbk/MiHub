@@ -128,7 +128,11 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 		it := items[idx]
 		nextEnabled := !tgItemEnabled(it)
 		it["enabled"] = nextEnabled
-		_ = s.data.PutResource(ctx, it)
+		if itemType == "sub" {
+			_ = s.data.PutSubscription(ctx, it)
+		} else {
+			_ = s.data.PutManualNode(ctx, it)
+		}
 		repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 		toast := "已启用"
 		if !nextEnabled {
@@ -246,11 +250,10 @@ func (s *Service) handleTelegramCallbackQuery(r *http.Request, cbID, chatID, use
 			return
 		}
 		itemID := httpx.StrVal(items[idx], "id")
-		_ = s.data.DeleteResourcesByIDs(ctx, []string{itemID})
 		if itemType == "sub" {
-			_, _ = s.data.PruneSubscriptionRefsFromProfiles(ctx, []string{itemID})
+			_, _ = s.data.DeleteSubscriptionsAndPruneProfiles(ctx, []string{itemID})
 		} else {
-			_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, []string{itemID})
+			_, _ = s.data.DeleteManualNodesAndPruneProfiles(ctx, []string{itemID})
 		}
 		repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 		s.answerTelegramCallback(ctx, botToken, cbID, "已删除", false)

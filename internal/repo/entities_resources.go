@@ -16,6 +16,36 @@ type NodeRuntimePatch struct {
 	Network map[string]any
 }
 
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func getByIDInTableWithQuerier(ctx context.Context, querier rowQuerier, table, id string) (map[string]any, bool, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, false, nil
+	}
+	var raw string
+	var cfgVer sql.NullInt64
+	q := fmt.Sprintf(`SELECT data, config_version FROM %s WHERE id = ?`, table)
+	err := querier.QueryRowContext(ctx, q, id).Scan(&raw, &cfgVer)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("get %s %q: %w", table, id, err)
+	}
+	item, err := HydrateEntity(id, raw, cfgVer)
+	if err != nil {
+		return nil, false, err
+	}
+	return item, true, nil
+}
+
+// =========================================================================
+// Subscriptions (`subscriptions` table only)
+// =========================================================================
+
 // ListSubscriptions reads the subscriptions table directly, returns both remote and local subscriptions, and sorts by sortIndex.
 func (r *DataRepo) ListSubscriptions(ctx context.Context) ([]map[string]any, error) {
 	items, err := r.readEntityTable(ctx, "subscriptions")
@@ -48,74 +78,23 @@ func (r *DataRepo) ListRemoteSubscriptions(ctx context.Context) ([]map[string]an
 	return out, nil
 }
 
-// ListRemoteManualNodes reads the nodes table directly, filters by IsManualNodeRecord, and sorts by sortIndex.
-func (r *DataRepo) ListRemoteManualNodes(ctx context.Context) ([]map[string]any, error) {
-	items, err := r.readEntityTable(ctx, "nodes")
-	if err != nil {
-		return nil, err
-	}
-	out := make([]map[string]any, 0, len(items))
-	for _, item := range items {
-		if IsManualNodeRecord(item) {
-			out = append(out, item)
-		}
-	}
-	SortItemsBySortIndex(out)
-	return out, nil
+// GetSubscriptionByID looks up a subscription strictly inside the `subscriptions` table.
+func (r *DataRepo) GetSubscriptionByID(ctx context.Context, id string) (map[string]any, bool, error) {
+	return getByIDInTableWithQuerier(ctx, r.db.Reader, "subscriptions", id)
 }
 
-type rowQuerier interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+// PutSubscription saves a single subscription into the `subscriptions` table.
+func (r *DataRepo) PutSubscription(ctx context.Context, item map[string]any) error {
+	return r.PutManySubscriptions(ctx, []map[string]any{item})
 }
 
-// GetResourceByID finds an item by id across `nodes` and `subscriptions` (checking `nodes` first to match merge precedence).
-func (r *DataRepo) GetResourceByID(ctx context.Context, id string) (map[string]any, string, error) {
-	return getResourceByIDWithQuerier(ctx, r.db.Reader, id)
-}
-
-func getResourceByIDWithQuerier(ctx context.Context, q rowQuerier, id string) (map[string]any, string, error) {
-	for _, tbl := range []string{"nodes", "subscriptions"} {
-		item, found, err := getByIDInTableWithQuerier(ctx, q, tbl, id)
-		if err != nil {
-			return nil, "", err
-		}
-		if found {
-			return item, tbl, nil
-		}
-	}
-	return nil, "", nil
-}
-
-func getByIDInTableWithQuerier(ctx context.Context, querier rowQuerier, table, id string) (map[string]any, bool, error) {
-	var raw string
-	var cfgVer sql.NullInt64
-	q := fmt.Sprintf(`SELECT data, config_version FROM %s WHERE id = ?`, table)
-	err := querier.QueryRowContext(ctx, q, id).Scan(&raw, &cfgVer)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, fmt.Errorf("get %s %q: %w", table, id, err)
-	}
-	item, err := HydrateEntity(id, raw, cfgVer)
-	if err != nil {
-		return nil, false, err
-	}
-	return item, true, nil
-}
-
-// PutResource saves an item into either `nodes` or `subscriptions` based on IsManualNodeRecord and removes any duplicate from the opposite table.
-func (r *DataRepo) PutResource(ctx context.Context, item map[string]any) error {
-	return r.PutManyResources(ctx, []map[string]any{item})
-}
-
-// PutManyResources saves multiple subscription/node items atomically in one transaction.
-func (r *DataRepo) PutManyResources(ctx context.Context, items []map[string]any) error {
+// PutManySubscriptions saves multiple subscriptions atomically into the `subscriptions` table.
+func (r *DataRepo) PutManySubscriptions(ctx context.Context, items []map[string]any) error {
 	if len(items) == 0 {
 		return nil
 	}
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		return r.PutManyResourcesInTx(txCtx, tx, items)
+		return r.PutManySubscriptionsInTx(txCtx, tx, items)
 	})
 	if err == nil {
 		r.InvalidateCatalog()
@@ -123,157 +102,69 @@ func (r *DataRepo) PutManyResources(ctx context.Context, items []map[string]any)
 	return err
 }
 
-// PutManyResourcesInTx saves items inside an already-open transaction.
-func (r *DataRepo) PutManyResourcesInTx(txCtx context.Context, tx *sql.Tx, items []map[string]any) error {
+// PutManySubscriptionsInTx upserts subscriptions inside an already-open transaction without touching `nodes`.
+func (r *DataRepo) PutManySubscriptionsInTx(txCtx context.Context, tx *sql.Tx, items []map[string]any) error {
 	for _, item := range items {
 		id, _ := item["id"].(string)
 		id = strings.TrimSpace(id)
 		if id == "" {
-			return fmt.Errorf("subscription/node item missing id")
+			return fmt.Errorf("subscription item missing id")
 		}
 		raw, cfgVer, err := PrepareEntityForWrite(item)
 		if err != nil {
 			return err
 		}
-		if IsManualNodeRecord(item) {
-			name, proto, enabled, sortIdx := extractNodeColumns(item)
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO nodes (id, name, protocol, enabled, sort_index, data, config_version, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-				 ON CONFLICT(id) DO UPDATE SET
-				   name = excluded.name,
-				   protocol = excluded.protocol,
-				   enabled = excluded.enabled,
-				   sort_index = excluded.sort_index,
-				   data = excluded.data,
-				   config_version = excluded.config_version,
-				   updated_at = CURRENT_TIMESTAMP`,
-				id, name, proto, enabled, sortIdx, raw, cfgVer,
-			); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM subscriptions WHERE id = ?`, id); err != nil {
-				return err
-			}
-		} else {
-			name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr := extractSubscriptionColumns(item)
-			if _, err := tx.ExecContext(
-				txCtx,
-				`INSERT INTO subscriptions (id, name, url, enabled, source_type, sort_index, node_count, last_error, data, config_version, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-				 ON CONFLICT(id) DO UPDATE SET
-				   name = excluded.name,
-				   url = excluded.url,
-				   enabled = excluded.enabled,
-				   source_type = excluded.source_type,
-				   sort_index = excluded.sort_index,
-				   node_count = excluded.node_count,
-				   last_error = excluded.last_error,
-				   data = excluded.data,
-				   config_version = excluded.config_version,
-				   updated_at = CURRENT_TIMESTAMP`,
-				id, name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr, raw, cfgVer,
-			); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
-				return err
-			}
+		name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr := extractSubscriptionColumns(item)
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO subscriptions (id, name, url, enabled, source_type, sort_index, node_count, last_error, data, config_version, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			 ON CONFLICT(id) DO UPDATE SET
+			   name = excluded.name,
+			   url = excluded.url,
+			   enabled = excluded.enabled,
+			   source_type = excluded.source_type,
+			   sort_index = excluded.sort_index,
+			   node_count = excluded.node_count,
+			   last_error = excluded.last_error,
+			   data = excluded.data,
+			   config_version = excluded.config_version,
+			   updated_at = CURRENT_TIMESTAMP`,
+			id, name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr, raw, cfgVer,
+		); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// CompareAndSwapResource atomically updates an item in its target table only if COALESCE(config_version,1) == expectedVersion.
-// Returns (true, updatedItem, nil) on success, (false, latestItemOrNil, nil) on conflict or concurrent deletion.
-func (r *DataRepo) CompareAndSwapResource(ctx context.Context, id string, expectedVersion int64, item map[string]any) (bool, map[string]any, error) {
+// CompareAndSwapSubscription atomically updates a subscription in `subscriptions` only if COALESCE(config_version,1) == expectedVersion.
+func (r *DataRepo) CompareAndSwapSubscription(ctx context.Context, id string, expectedVersion int64, item map[string]any) (bool, map[string]any, error) {
 	id = strings.TrimSpace(id)
-	isNode := IsManualNodeRecord(item)
-	other := "nodes"
-	if isNode {
-		other = "subscriptions"
-	}
 	raw, _, err := PrepareEntityForWrite(item)
 	if err != nil {
 		return false, nil, err
 	}
+	name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr := extractSubscriptionColumns(item)
 
 	var updated bool
 	var latest map[string]any
 	err = r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		var res sql.Result
-		var execErr error
-		if isNode {
-			name, proto, enabled, sortIdx := extractNodeColumns(item)
-			res, execErr = tx.ExecContext(
-				txCtx,
-				`UPDATE nodes
-				 SET name = ?, protocol = ?, enabled = ?, sort_index = ?, data = ?,
-				     config_version = COALESCE(config_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
-				 WHERE id = ? AND COALESCE(config_version, 1) = ?`,
-				name, proto, enabled, sortIdx, raw, id, expectedVersion,
-			)
-		} else {
-			name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr := extractSubscriptionColumns(item)
-			res, execErr = tx.ExecContext(
-				txCtx,
-				`UPDATE subscriptions
-				 SET name = ?, url = ?, enabled = ?, source_type = ?, sort_index = ?, node_count = ?, last_error = ?, data = ?,
-				     config_version = COALESCE(config_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
-				 WHERE id = ? AND COALESCE(config_version, 1) = ?`,
-				name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr, raw, id, expectedVersion,
-			)
-		}
+		res, execErr := tx.ExecContext(
+			txCtx,
+			`UPDATE subscriptions
+			 SET name = ?, url = ?, enabled = ?, source_type = ?, sort_index = ?, node_count = ?, last_error = ?, data = ?,
+			     config_version = COALESCE(config_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+			 WHERE id = ? AND COALESCE(config_version, 1) = ?`,
+			name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr, raw, id, expectedVersion,
+		)
 		if execErr != nil {
 			return execErr
 		}
 		n, _ := res.RowsAffected()
-		if n > 0 {
-			updated = true
-			if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, other), id); err != nil {
-				return err
-			}
-		} else {
-			// Check if row currently exists in the opposite table (migration case)
-			qMove := fmt.Sprintf(`SELECT config_version FROM %s WHERE id = ?`, other)
-			var otherVer sql.NullInt64
-			scanErr := tx.QueryRowContext(txCtx, qMove, id).Scan(&otherVer)
-			if scanErr == nil {
-				currVer := NormalizeConfigVersion(otherVer.Int64)
-				if currVer == expectedVersion {
-					if isNode {
-						name, proto, enabled, sortIdx := extractNodeColumns(item)
-						if _, err := tx.ExecContext(
-							txCtx,
-							`INSERT INTO nodes (id, name, protocol, enabled, sort_index, data, config_version, created_at, updated_at)
-							 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-							 ON CONFLICT(id) DO UPDATE SET name = excluded.name, protocol = excluded.protocol, enabled = excluded.enabled, sort_index = excluded.sort_index, data = excluded.data, config_version = excluded.config_version, updated_at = CURRENT_TIMESTAMP`,
-							id, name, proto, enabled, sortIdx, raw, expectedVersion+1,
-						); err != nil {
-							return err
-						}
-					} else {
-						name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr := extractSubscriptionColumns(item)
-						if _, err := tx.ExecContext(
-							txCtx,
-							`INSERT INTO subscriptions (id, name, url, enabled, source_type, sort_index, node_count, last_error, data, config_version, created_at, updated_at)
-							 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-							 ON CONFLICT(id) DO UPDATE SET name = excluded.name, url = excluded.url, enabled = excluded.enabled, source_type = excluded.source_type, sort_index = excluded.sort_index, node_count = excluded.node_count, last_error = excluded.last_error, data = excluded.data, config_version = excluded.config_version, updated_at = CURRENT_TIMESTAMP`,
-							id, name, rawURL, enabled, sourceType, sortIdx, nodeCount, lastErr, raw, expectedVersion+1,
-						); err != nil {
-							return err
-						}
-					}
-					if _, err := tx.ExecContext(txCtx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, other), id); err != nil {
-						return err
-					}
-					updated = true
-				}
-			}
-		}
+		updated = n > 0
 		var readErr error
-		latest, _, readErr = getResourceByIDWithQuerier(txCtx, tx, id)
+		latest, _, readErr = getByIDInTableWithQuerier(txCtx, tx, "subscriptions", id)
 		return readErr
 	})
 	if err != nil {
@@ -285,9 +176,9 @@ func (r *DataRepo) CompareAndSwapResource(ctx context.Context, id string, expect
 	return updated, latest, nil
 }
 
-// UpdateResourceRuntimeFields updates runtime-only fields in `data` using SQLite JSON1
+// UpdateSubscriptionRuntimeFields updates runtime-only fields in `subscriptions.data` using SQLite JSON1
 // WITHOUT incrementing `config_version`.
-func (r *DataRepo) UpdateResourceRuntimeFields(ctx context.Context, id string, patch map[string]any) error {
+func (r *DataRepo) UpdateSubscriptionRuntimeFields(ctx context.Context, id string, patch map[string]any) error {
 	if len(patch) == 0 {
 		return nil
 	}
@@ -330,14 +221,12 @@ func (r *DataRepo) UpdateResourceRuntimeFields(ctx context.Context, id string, p
 	}
 
 	subArgs := make([]any, 0, len(setParts)*2+len(removeParts)+len(subExtraArgs)+1)
-	nodeArgs := make([]any, 0, len(setParts)*2+len(removeParts)+1)
 	expr := "data"
 	if len(removeParts) > 0 {
 		placeholders := strings.TrimRight(strings.Repeat("?,", len(removeParts)), ",")
 		expr = fmt.Sprintf("json_remove(%s, %s)", expr, placeholders)
 		for _, p := range removeParts {
 			subArgs = append(subArgs, p)
-			nodeArgs = append(nodeArgs, p)
 		}
 	}
 	if len(setParts) > 0 {
@@ -345,13 +234,11 @@ func (r *DataRepo) UpdateResourceRuntimeFields(ctx context.Context, id string, p
 		for i := range setParts {
 			pairs[i] = "?, json(?)"
 			subArgs = append(subArgs, setParts[i], setArgs[i])
-			nodeArgs = append(nodeArgs, setParts[i], setArgs[i])
 		}
 		expr = fmt.Sprintf("json_set(%s, %s)", expr, strings.Join(pairs, ", "))
 	}
 	subArgs = append(subArgs, subExtraArgs...)
 	subArgs = append(subArgs, id)
-	nodeArgs = append(nodeArgs, id)
 
 	subExtraSQL := ""
 	if len(subExtraCols) > 0 {
@@ -370,18 +257,6 @@ func (r *DataRepo) UpdateResourceRuntimeFields(ctx context.Context, id string, p
 		}
 		if n, _ := res.RowsAffected(); n > 0 {
 			changed = true
-			return nil
-		}
-		qNode := fmt.Sprintf(
-			`UPDATE nodes SET data = %s, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND json_valid(data)`,
-			expr,
-		)
-		res, execErr = tx.ExecContext(txCtx, qNode, nodeArgs...)
-		if execErr != nil {
-			return execErr
-		}
-		if n, _ := res.RowsAffected(); n > 0 {
-			changed = true
 		}
 		return nil
 	})
@@ -389,6 +264,154 @@ func (r *DataRepo) UpdateResourceRuntimeFields(ctx context.Context, id string, p
 		r.InvalidateCatalog()
 	}
 	return err
+}
+
+// DeleteSubscriptionsByIDs removes items from `subscriptions` and deletes their node caches.
+func (r *DataRepo) DeleteSubscriptionsByIDs(ctx context.Context, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		return r.DeleteSubscriptionsByIDsInTx(txCtx, tx, ids, true)
+	})
+	if err == nil {
+		r.InvalidateCatalog()
+	}
+	return err
+}
+
+// DeleteSubscriptionsByIDsInTx removes items from `subscriptions` (and optionally their node caches) in an existing transaction.
+func (r *DataRepo) DeleteSubscriptionsByIDsInTx(txCtx context.Context, tx *sql.Tx, ids []string, clearNodeCache bool) error {
+	for _, rawID := range ids {
+		id := strings.TrimSpace(rawID)
+		if id == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(txCtx, `DELETE FROM subscriptions WHERE id = ?`, id); err != nil {
+			return err
+		}
+		if clearNodeCache {
+			if _, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key = ?`, BuildSubscriptionNodeCacheKey(id)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// =========================================================================
+// Manual Nodes (`nodes` table only)
+// =========================================================================
+
+// ListManualNodes reads the nodes table directly, filters by IsManualNodeRecord, and sorts by sortIndex.
+func (r *DataRepo) ListManualNodes(ctx context.Context) ([]map[string]any, error) {
+	items, err := r.readEntityTable(ctx, "nodes")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		if IsManualNodeRecord(item) {
+			out = append(out, item)
+		}
+	}
+	SortItemsBySortIndex(out)
+	return out, nil
+}
+
+// GetManualNodeByID looks up a manual node strictly inside the `nodes` table.
+func (r *DataRepo) GetManualNodeByID(ctx context.Context, id string) (map[string]any, bool, error) {
+	return getByIDInTableWithQuerier(ctx, r.db.Reader, "nodes", id)
+}
+
+// PutManualNode saves a single manual node into the `nodes` table.
+func (r *DataRepo) PutManualNode(ctx context.Context, item map[string]any) error {
+	return r.PutManyManualNodes(ctx, []map[string]any{item})
+}
+
+// PutManyManualNodes saves multiple manual nodes atomically into the `nodes` table.
+func (r *DataRepo) PutManyManualNodes(ctx context.Context, items []map[string]any) error {
+	if len(items) == 0 {
+		return nil
+	}
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		return r.PutManyManualNodesInTx(txCtx, tx, items)
+	})
+	if err == nil {
+		r.InvalidateCatalog()
+	}
+	return err
+}
+
+// PutManyManualNodesInTx upserts manual nodes inside an already-open transaction without touching `subscriptions`.
+func (r *DataRepo) PutManyManualNodesInTx(txCtx context.Context, tx *sql.Tx, items []map[string]any) error {
+	for _, item := range items {
+		id, _ := item["id"].(string)
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return fmt.Errorf("manual node item missing id")
+		}
+		raw, cfgVer, err := PrepareEntityForWrite(item)
+		if err != nil {
+			return err
+		}
+		name, proto, enabled, sortIdx := extractNodeColumns(item)
+		if _, err := tx.ExecContext(
+			txCtx,
+			`INSERT INTO nodes (id, name, protocol, enabled, sort_index, data, config_version, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			 ON CONFLICT(id) DO UPDATE SET
+			   name = excluded.name,
+			   protocol = excluded.protocol,
+			   enabled = excluded.enabled,
+			   sort_index = excluded.sort_index,
+			   data = excluded.data,
+			   config_version = excluded.config_version,
+			   updated_at = CURRENT_TIMESTAMP`,
+			id, name, proto, enabled, sortIdx, raw, cfgVer,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CompareAndSwapManualNode atomically updates a manual node in `nodes` only if COALESCE(config_version,1) == expectedVersion.
+func (r *DataRepo) CompareAndSwapManualNode(ctx context.Context, id string, expectedVersion int64, item map[string]any) (bool, map[string]any, error) {
+	id = strings.TrimSpace(id)
+	raw, _, err := PrepareEntityForWrite(item)
+	if err != nil {
+		return false, nil, err
+	}
+	name, proto, enabled, sortIdx := extractNodeColumns(item)
+
+	var updated bool
+	var latest map[string]any
+	err = r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		res, execErr := tx.ExecContext(
+			txCtx,
+			`UPDATE nodes
+			 SET name = ?, protocol = ?, enabled = ?, sort_index = ?, data = ?,
+			     config_version = COALESCE(config_version, 1) + 1, updated_at = CURRENT_TIMESTAMP
+			 WHERE id = ? AND COALESCE(config_version, 1) = ?`,
+			name, proto, enabled, sortIdx, raw, id, expectedVersion,
+		)
+		if execErr != nil {
+			return execErr
+		}
+		n, _ := res.RowsAffected()
+		updated = n > 0
+		var readErr error
+		latest, _, readErr = getByIDInTableWithQuerier(txCtx, tx, "nodes", id)
+		return readErr
+	})
+	if err != nil {
+		return updated, nil, err
+	}
+	if updated {
+		r.InvalidateCatalog()
+	}
+	return updated, latest, nil
 }
 
 // GetNodesByIDs loads manual nodes from the `nodes` table keyed by ID.
@@ -537,27 +560,13 @@ func (r *DataRepo) BatchUpdateNodeRuntime(ctx context.Context, updates []NodeRun
 	return err
 }
 
-// DeleteNodesByIDsInTx removes nodes by ID within an already-open transaction.
-func (r *DataRepo) DeleteNodesByIDsInTx(txCtx context.Context, tx *sql.Tx, ids []string) error {
-	for _, rawID := range ids {
-		id := strings.TrimSpace(rawID)
-		if id == "" {
-			continue
-		}
-		if _, err := tx.ExecContext(txCtx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// DeleteResourcesByIDs removes items from both `subscriptions` and `nodes` and deletes their node caches.
-func (r *DataRepo) DeleteResourcesByIDs(ctx context.Context, ids []string) error {
+// DeleteManualNodesByIDs removes manual nodes by ID from the `nodes` table.
+func (r *DataRepo) DeleteManualNodesByIDs(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		return r.DeleteResourcesByIDsInTx(txCtx, tx, ids, true)
+		return r.DeleteManualNodesByIDsInTx(txCtx, tx, ids)
 	})
 	if err == nil {
 		r.InvalidateCatalog()
@@ -565,23 +574,15 @@ func (r *DataRepo) DeleteResourcesByIDs(ctx context.Context, ids []string) error
 	return err
 }
 
-// DeleteResourcesByIDsInTx removes items from `subscriptions` and `nodes` (and optionally their node caches) in an existing transaction.
-func (r *DataRepo) DeleteResourcesByIDsInTx(txCtx context.Context, tx *sql.Tx, ids []string, clearNodeCache bool) error {
+// DeleteManualNodesByIDsInTx removes manual nodes by ID within an already-open transaction.
+func (r *DataRepo) DeleteManualNodesByIDsInTx(txCtx context.Context, tx *sql.Tx, ids []string) error {
 	for _, rawID := range ids {
 		id := strings.TrimSpace(rawID)
 		if id == "" {
 			continue
 		}
-		if _, err := tx.ExecContext(txCtx, `DELETE FROM subscriptions WHERE id = ?`, id); err != nil {
-			return err
-		}
 		if _, err := tx.ExecContext(txCtx, `DELETE FROM nodes WHERE id = ?`, id); err != nil {
 			return err
-		}
-		if clearNodeCache {
-			if _, err := tx.ExecContext(txCtx, `DELETE FROM cache WHERE key = ?`, BuildSubscriptionNodeCacheKey(id)); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

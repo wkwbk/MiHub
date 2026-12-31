@@ -55,8 +55,8 @@ func (rt *Router) handleOperatorsPreview(w http.ResponseWriter, r *http.Request)
 	switch {
 	case strings.TrimSpace(req.SubscriptionID) != "":
 		subID := strings.TrimSpace(req.SubscriptionID)
-		sub, table, getErr := rt.data.GetResourceByID(r.Context(), subID)
-		if getErr != nil || sub == nil || table != "subscriptions" {
+		sub, found, getErr := rt.data.GetSubscriptionByID(r.Context(), subID)
+		if getErr != nil || !found || sub == nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": "订阅不存在"})
 			return
 		}

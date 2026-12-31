@@ -211,15 +211,15 @@ func TestResetPasswordPathDisable2FAAndReadInfo(t *testing.T) {
 		t.Fatalf("ResetPanelPath random: %q err=%v", generated, err)
 	}
 
-	// DisableTwoFactor clears enabled flag & secret.
-	mainMap, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
-	mainMap["twoFactor"] = map[string]any{
+	// DisableTwoFactor clears enabled flag & secret in settings[auth].
+	authMap, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyAuth)
+	authMap["twoFactor"] = map[string]any{
 		"enabled":            true,
 		"secret":             "JBSWY3DPEHPK3PXP",
 		"pendingSecret":      "JBSWY3DPEHPK3PXP",
 		"recoveryCodeHashes": []string{"hash1"},
 	}
-	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, mainMap)
+	_ = settingsRepo.PutJSON(ctx, repo.SettingsKeyAuth, authMap)
 
 	infoBefore, err := auth.ReadInstanceInfo(ctx, dir)
 	if err != nil || !infoBefore.DBExists || !infoBefore.HasPassword || !infoBefore.TwoFactorEnabled || infoBefore.PanelPath != generated || infoBefore.LoginPath != generated {
@@ -233,8 +233,8 @@ func TestResetPasswordPathDisable2FAAndReadInfo(t *testing.T) {
 	if err != nil || infoAfter.TwoFactorEnabled {
 		t.Fatalf("expected TwoFactorEnabled=false after disable, got %+v err=%v", infoAfter, err)
 	}
-	mainAfter, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
-	tfAfter := auth.ExtractTwoFactorConfig(mainAfter)
+	authAfter, _, _ := settingsRepo.GetMap(ctx, repo.SettingsKeyAuth)
+	tfAfter := auth.ExtractTwoFactorConfig(authAfter)
 	if tfAfter.Enabled || tfAfter.Secret != "" || tfAfter.PendingSecret != "" || len(tfAfter.RecoveryCodeHashes) != 0 {
 		t.Fatalf("expected 2FA config completely cleared, got %+v", tfAfter)
 	}

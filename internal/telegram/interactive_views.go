@@ -219,13 +219,14 @@ func (s *Service) tgApplyTagOperation(ctx context.Context, itemType, tagName, op
 		if len(ids) == 0 {
 			return 0
 		}
-		if err := s.data.DeleteResourcesByIDs(ctx, ids); err != nil {
-			return 0
-		}
+		var delErr error
 		if itemType == "sub" {
-			_, _ = s.data.PruneSubscriptionRefsFromProfiles(ctx, ids)
+			_, delErr = s.data.DeleteSubscriptionsAndPruneProfiles(ctx, ids)
 		} else {
-			_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, ids)
+			_, delErr = s.data.DeleteManualNodesAndPruneProfiles(ctx, ids)
+		}
+		if delErr != nil {
+			return 0
 		}
 		repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 		return len(ids)
@@ -261,7 +262,13 @@ func (s *Service) tgApplyTagOperation(ctx context.Context, itemType, tagName, op
 	if len(changed) == 0 {
 		return 0
 	}
-	if err := s.data.PutManyResources(ctx, changed); err != nil {
+	var saveErr error
+	if itemType == "sub" {
+		saveErr = s.data.PutManySubscriptions(ctx, changed)
+	} else {
+		saveErr = s.data.PutManyManualNodes(ctx, changed)
+	}
+	if saveErr != nil {
 		return 0
 	}
 	repo.InvalidateNodeCaches(ctx, s.cache, s.data)
@@ -488,53 +495,67 @@ func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string,
 }
 
 func (s *Service) tgSetAllEnabled(ctx context.Context, enabled bool) int {
-	all, _ := s.data.ListResources(ctx)
-	var changed []map[string]any
-	for _, it := range all {
+	subs, _ := s.data.ListSubscriptions(ctx)
+	nodes, _ := s.data.ListManualNodes(ctx)
+	var changedSubs, changedNodes []map[string]any
+	for _, it := range subs {
 		if tgItemEnabled(it) != enabled {
 			it["enabled"] = enabled
-			changed = append(changed, it)
+			changedSubs = append(changedSubs, it)
 		}
 	}
-	if len(changed) == 0 {
+	for _, it := range nodes {
+		if tgItemEnabled(it) != enabled {
+			it["enabled"] = enabled
+			changedNodes = append(changedNodes, it)
+		}
+	}
+	if len(changedSubs) == 0 && len(changedNodes) == 0 {
 		return 0
 	}
-	if err := s.data.PutManyResources(ctx, changed); err != nil {
-		return 0
+	if len(changedSubs) > 0 {
+		if err := s.data.PutManySubscriptions(ctx, changedSubs); err != nil {
+			return 0
+		}
+	}
+	if len(changedNodes) > 0 {
+		if err := s.data.PutManyManualNodes(ctx, changedNodes); err != nil {
+			return 0
+		}
 	}
 	repo.InvalidateNodeCaches(ctx, s.cache, s.data)
-	return len(changed)
+	return len(changedSubs) + len(changedNodes)
 }
 
 func (s *Service) tgDeleteAllResources(ctx context.Context) int {
-	all, _ := s.data.ListResources(ctx)
-	var subIDs, nodeIDs, allIDs []string
-	for _, it := range all {
-		id := httpx.StrVal(it, "id")
-		if id == "" {
-			continue
-		}
-		allIDs = append(allIDs, id)
-		if repo.IsRemoteSubscriptionRecord(it) {
+	subs, _ := s.data.ListSubscriptions(ctx)
+	nodes, _ := s.data.ListManualNodes(ctx)
+	var subIDs, nodeIDs []string
+	for _, it := range subs {
+		if id := httpx.StrVal(it, "id"); id != "" {
 			subIDs = append(subIDs, id)
-		} else {
+		}
+	}
+	for _, it := range nodes {
+		if id := httpx.StrVal(it, "id"); id != "" {
 			nodeIDs = append(nodeIDs, id)
 		}
 	}
-	if len(allIDs) == 0 {
-		return 0
-	}
-	if err := s.data.DeleteResourcesByIDs(ctx, allIDs); err != nil {
+	if len(subIDs) == 0 && len(nodeIDs) == 0 {
 		return 0
 	}
 	if len(subIDs) > 0 {
-		_, _ = s.data.PruneSubscriptionRefsFromProfiles(ctx, subIDs)
+		if _, err := s.data.DeleteSubscriptionsAndPruneProfiles(ctx, subIDs); err != nil {
+			return 0
+		}
 	}
 	if len(nodeIDs) > 0 {
-		_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, nodeIDs)
+		if _, err := s.data.DeleteManualNodesAndPruneProfiles(ctx, nodeIDs); err != nil {
+			return 0
+		}
 	}
 	repo.InvalidateNodeCaches(ctx, s.cache, s.data)
-	return len(allIDs)
+	return len(subIDs) + len(nodeIDs)
 }
 
 func (s *Service) tgAutoLinkToBoundProfile(ctx context.Context, userID string, tgCfg map[string]any, field string, newIDs []string) {

@@ -394,7 +394,7 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 		probeOpts.Timeout = 8 * time.Second
 		if probe := subscription.FetchSubscription(ctx, sub, probeOpts); probe.Success && len(probe.UserInfo) > 0 {
 			r.UserInfo = probe.UserInfo
-			_ = s.deps.Data.UpdateResourceRuntimeFields(ctx, r.ID, map[string]any{
+			_ = s.deps.Data.UpdateSubscriptionRuntimeFields(ctx, r.ID, map[string]any{
 				"userInfo": probe.UserInfo,
 			})
 		}
@@ -451,7 +451,7 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 						lastNotified, _ := repo.ToInt64(sub["lastNotifiedExpire"])
 						if nowMs-lastNotified >= alertCooldownMs {
 							expiryAlerts = append(expiryAlerts, fmt.Sprintf("%s (剩余 %.1f 天)", r.Name, remDays))
-							_ = s.deps.Data.UpdateResourceRuntimeFields(ctx, r.ID, map[string]any{"lastNotifiedExpire": nowMs})
+							_ = s.deps.Data.UpdateSubscriptionRuntimeFields(ctx, r.ID, map[string]any{"lastNotifiedExpire": nowMs})
 						}
 					}
 				}
@@ -462,7 +462,7 @@ func (s *Scheduler) runSubscriptions(ctx context.Context, force bool, notify boo
 						lastNotified, _ := repo.ToInt64(sub["lastNotifiedTraffic"])
 						if nowMs-lastNotified >= alertCooldownMs {
 							trafficAlerts = append(trafficAlerts, fmt.Sprintf("%s (已用 %d%%)", r.Name, pct))
-							_ = s.deps.Data.UpdateResourceRuntimeFields(ctx, r.ID, map[string]any{"lastNotifiedTraffic": nowMs})
+							_ = s.deps.Data.UpdateSubscriptionRuntimeFields(ctx, r.ID, map[string]any{"lastNotifiedTraffic": nowMs})
 						}
 					}
 				}
@@ -578,10 +578,12 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 	if err != nil {
 		return nil, err
 	}
+	backupStatus, _, _ := s.deps.Settings.GetMap(ctx, repo.SettingsKeyBackupStatus)
 
 	type targetSpec struct {
 		name           string
 		cfg            map[string]any
+		status         map[string]any
 		lockKey        string
 		disabledReason string
 		run            func(context.Context) (map[string]any, error)
@@ -589,9 +591,11 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 	var specs []targetSpec
 	if wantWebdav {
 		wd, _ := settingsMain["webdavBackup"].(map[string]any)
+		wdStatus, _ := backupStatus["webdavBackup"].(map[string]any)
 		specs = append(specs, targetSpec{
 			name:           "webdav",
 			cfg:            wd,
+			status:         wdStatus,
 			lockKey:        webdavLockKey,
 			disabledReason: "webdav_disabled",
 			run: func(c context.Context) (map[string]any, error) {
@@ -601,9 +605,11 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 	}
 	if wantR2 {
 		r2, _ := settingsMain["r2Backup"].(map[string]any)
+		r2Status, _ := backupStatus["r2Backup"].(map[string]any)
 		specs = append(specs, targetSpec{
 			name:           "r2",
 			cfg:            r2,
+			status:         r2Status,
 			lockKey:        r2LockKey,
 			disabledReason: "r2_disabled",
 			run: func(c context.Context) (map[string]any, error) {
@@ -635,7 +641,7 @@ func (s *Scheduler) RunBackupForTarget(ctx context.Context, force bool, target s
 			skipReasons = append(skipReasons, "auto_backup_disabled")
 			continue
 		}
-		if !force && !isBackupTargetDue(sp.cfg, now) {
+		if !force && !isBackupTargetDue(sp.cfg, sp.status, now) {
 			targets[sp.name] = map[string]any{"success": true, "skipped": true, "reason": "interval_not_elapsed"}
 			skipReasons = append(skipReasons, "interval_not_elapsed")
 			continue
@@ -940,8 +946,11 @@ func (s *Scheduler) RunProbe(ctx context.Context, force bool) (map[string]any, e
 	return out, nil
 }
 
-func isBackupTargetDue(cfg map[string]any, now time.Time) bool {
-	lastStr := httpx.TrimmedStr(cfg, "lastBackupAt")
+func isBackupTargetDue(cfg, status map[string]any, now time.Time) bool {
+	lastStr := httpx.TrimmedStr(status, "lastBackupAt")
+	if lastStr == "" {
+		lastStr = httpx.TrimmedStr(cfg, "lastBackupAt")
+	}
 	if lastStr == "" {
 		return true
 	}

@@ -307,10 +307,22 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	tsOut["loginDisabledByEnv"] = turnstileEnv.DisableLoginTurnstile
 	cleaned["turnstile"] = tsOut
 
+	var backupStatus map[string]any
+	if rt.settings != nil {
+		backupStatus, _, _ = rt.settings.GetMap(ctx, repo.SettingsKeyBackupStatus)
+	}
+
 	if rawWD, ok := cleaned["webdavBackup"].(map[string]any); ok && rawWD != nil {
 		wdOut := cloneMap(DefaultSettings()["webdavBackup"].(map[string]any))
 		for k, v := range rawWD {
 			wdOut[k] = v
+		}
+		if stMap, ok := backupStatus["webdavBackup"].(map[string]any); ok && stMap != nil {
+			for _, field := range repo.BackupRuntimeStatusFields {
+				if v, exists := stMap[field]; exists && v != nil {
+					wdOut[field] = v
+				}
+			}
 		}
 		hasWDPass := strings.TrimSpace(strVal(wdOut, "password")) != ""
 		hasWDEncPass := strings.TrimSpace(strVal(wdOut, "encryptionPassword")) != ""
@@ -325,6 +337,13 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 		r2Out := cloneMap(DefaultSettings()["r2Backup"].(map[string]any))
 		for k, v := range rawR2 {
 			r2Out[k] = v
+		}
+		if stMap, ok := backupStatus["r2Backup"].(map[string]any); ok && stMap != nil {
+			for _, field := range repo.BackupRuntimeStatusFields {
+				if v, exists := stMap[field]; exists && v != nil {
+					r2Out[field] = v
+				}
+			}
 		}
 		hasR2Secret := strings.TrimSpace(strVal(r2Out, "secretAccessKey")) != ""
 		hasR2EncPass := strings.TrimSpace(strVal(r2Out, "encryptionPassword")) != ""
@@ -359,7 +378,7 @@ func (rt *Router) redactSettings(ctx context.Context, settings map[string]any, s
 	cleaned["telegramPushConfig"] = tgOut
 
 	if rt.auth != nil {
-		cfg := auth.ExtractTwoFactorConfig(settings)
+		cfg, _ := rt.auth.GetTwoFactorConfig(ctx)
 		cleaned["twoFactor"] = map[string]any{
 			"enabled":                cfg.Enabled,
 			"enabledAt":              cfg.EnabledAt,
@@ -384,34 +403,6 @@ func (rt *Router) handleSettings(w http.ResponseWriter, r *http.Request) {
 			fallback["configVersion"] = int64(1)
 			writeJSON(w, http.StatusOK, fallback)
 			return
-		}
-		if rt.cache != nil {
-			var lastChecked string
-			if found, err := rt.cache.GetJSON(r.Context(), repo.CacheKeyWebdavLastChecked, &lastChecked); err == nil && found && lastChecked != "" {
-				wd, _ := settingsMain["webdavBackup"].(map[string]any)
-				if wd == nil {
-					wd = cloneMap(DefaultSettings()["webdavBackup"].(map[string]any))
-				} else {
-					wd = cloneMap(wd)
-				}
-				if prev, _ := wd["lastCheckedAt"].(string); lastChecked > prev {
-					wd["lastCheckedAt"] = lastChecked
-				}
-				settingsMain["webdavBackup"] = wd
-			}
-			var r2LastChecked string
-			if found, err := rt.cache.GetJSON(r.Context(), repo.CacheKeyR2LastChecked, &r2LastChecked); err == nil && found && r2LastChecked != "" {
-				r2Cfg, _ := settingsMain["r2Backup"].(map[string]any)
-				if r2Cfg == nil {
-					r2Cfg = cloneMap(DefaultSettings()["r2Backup"].(map[string]any))
-				} else {
-					r2Cfg = cloneMap(r2Cfg)
-				}
-				if prev, _ := r2Cfg["lastCheckedAt"].(string); r2LastChecked > prev {
-					r2Cfg["lastCheckedAt"] = r2LastChecked
-				}
-				settingsMain["r2Backup"] = r2Cfg
-			}
 		}
 		out := rt.redactSettings(r.Context(), settingsMain, "settings")
 		out["configVersion"] = settingsVer
@@ -562,21 +553,7 @@ func (rt *Router) handleSettingsReset(w http.ResponseWriter, r *http.Request) {
 		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
 		return
 	}
-	oldSettings, _, err := rt.settings.GetMap(r.Context(), repo.SettingsKeyMain)
-	if err != nil {
-		rt.writeInternalFailMessage(w, r, "settings.reset.read", err, "读取系统设置失败")
-		return
-	}
-	twoFactor := auth.ExtractTwoFactorConfig(oldSettings)
-
 	resetMain := DefaultSettings()
-	if twoFactor.Enabled || twoFactor.Secret != "" || twoFactor.PendingSecret != "" || len(twoFactor.RecoveryCodeHashes) > 0 {
-		if rawTF, ok := oldSettings["twoFactor"].(map[string]any); ok && rawTF != nil {
-			resetMain["twoFactor"] = cloneMap(rawTF)
-		} else {
-			resetMain["twoFactor"] = twoFactor
-		}
-	}
 	if err := rt.settings.ResetAllWithMain(r.Context(), resetMain); err != nil {
 		rt.writeInternalFailMessage(w, r, "settings.reset.clear", err, "重置系统设置失败")
 		return

@@ -59,13 +59,13 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 		"configVersion": 1,
 		"sortIndex":     0,
 	}
-	if err := data.PutResource(ctx, sub); err != nil {
-		t.Fatalf("PutResource: %v", err)
+	if err := data.PutSubscription(ctx, sub); err != nil {
+		t.Fatalf("PutSubscription: %v", err)
 	}
 
 	// Valid CAS v1 -> v2
 	sub["name"] = "Airport A v2"
-	ok, cur, err := data.CompareAndSwapResource(ctx, "sub-1", 1, sub)
+	ok, cur, err := data.CompareAndSwapSubscription(ctx, "sub-1", 1, sub)
 	if err != nil || !ok || cur == nil {
 		t.Fatalf("expected CAS v1->v2 success, got ok=%v err=%v cur=%+v", ok, err, cur)
 	}
@@ -75,7 +75,7 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 
 	// Stale CAS with v1 -> conflict, returns latest v2
 	sub["name"] = "Stale overwrite"
-	ok, latest, err := data.CompareAndSwapResource(ctx, "sub-1", 1, sub)
+	ok, latest, err := data.CompareAndSwapSubscription(ctx, "sub-1", 1, sub)
 	if err != nil || ok || latest == nil {
 		t.Fatalf("expected stale CAS conflict, got ok=%v err=%v latest=%+v", ok, err, latest)
 	}
@@ -84,15 +84,15 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 	}
 
 	// Runtime-only update must NOT bump configVersion
-	if err := data.UpdateResourceRuntimeFields(ctx, "sub-1", map[string]any{
+	if err := data.UpdateSubscriptionRuntimeFields(ctx, "sub-1", map[string]any{
 		"nodeCount":  42,
 		"lastUpdate": "2026-12-01T00:00:00Z",
 	}); err != nil {
-		t.Fatalf("UpdateResourceRuntimeFields: %v", err)
+		t.Fatalf("UpdateSubscriptionRuntimeFields: %v", err)
 	}
-	afterRT, _, err := data.GetResourceByID(ctx, "sub-1")
-	if err != nil || afterRT == nil {
-		t.Fatalf("GetResourceByID after runtime update: %v", err)
+	afterRT, foundRT, err := data.GetSubscriptionByID(ctx, "sub-1")
+	if err != nil || !foundRT || afterRT == nil {
+		t.Fatalf("GetSubscriptionByID after runtime update: found=%v err=%v", foundRT, err)
 	}
 	if ver, _ := repo.ToInt64(afterRT["configVersion"]); ver != 2 {
 		t.Fatalf("runtime update must NOT bump configVersion; got %d", ver)
@@ -109,8 +109,8 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 		"enabled":       true,
 		"configVersion": 3,
 	}
-	if err := data.PutResource(ctx, node); err != nil {
-		t.Fatalf("PutResource node: %v", err)
+	if err := data.PutManualNode(ctx, node); err != nil {
+		t.Fatalf("PutManualNode: %v", err)
 	}
 	if err := data.BatchUpdateNodeRuntime(ctx, []repo.NodeRuntimePatch{{
 		ID: "node-1",
@@ -129,7 +129,7 @@ func TestOCCCompareAndSwapAndRuntimePreservation(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("BatchUpdateNodeRuntime: %v", err)
 	}
-	nodeAfter, _, _ := data.GetResourceByID(ctx, "node-1")
+	nodeAfter, _, _ := data.GetManualNodeByID(ctx, "node-1")
 	if ver, _ := repo.ToInt64(nodeAfter["configVersion"]); ver != 3 {
 		t.Fatalf("expected node configVersion unchanged at 3, got %d", ver)
 	}
@@ -304,20 +304,27 @@ func TestDeleteNodeCachesAndNodePrefixTxHelpers(t *testing.T) {
 		}
 	}
 
-	// Verify DeleteNodesByIDsInTx boundaries.
-	_ = data.PutResource(ctx, map[string]any{"id": "manual-del-1", "name": "Del1", "url": "vless://11111111-1111-1111-1111-111111111111@1.1.1.1:443#Del1"})
-	_ = data.PutResource(ctx, map[string]any{"id": "manual-keep-1", "name": "Keep1", "url": "vless://22222222-2222-2222-2222-222222222222@2.2.2.2:443#Keep1"})
+	// Verify DeleteManualNodesByIDsInTx boundaries and strict table isolation.
+	_ = data.PutManualNode(ctx, map[string]any{"id": "manual-del-1", "name": "Del1", "url": "vless://11111111-1111-1111-1111-111111111111@1.1.1.1:443#Del1"})
+	_ = data.PutManualNode(ctx, map[string]any{"id": "manual-keep-1", "name": "Keep1", "url": "vless://22222222-2222-2222-2222-222222222222@2.2.2.2:443#Keep1"})
+	// Putting a subscription with the same ID as a manual node must NOT delete the row from nodes (no cross-table migration).
+	if err := data.PutSubscription(ctx, map[string]any{"id": "manual-keep-1", "name": "SameIDSub", "url": "https://example.com/same-id"}); err != nil {
+		t.Fatalf("PutSubscription same id: %v", err)
+	}
 	err = database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		return data.DeleteNodesByIDsInTx(txCtx, tx, []string{"manual-del-1"})
+		return data.DeleteManualNodesByIDsInTx(txCtx, tx, []string{"manual-del-1"})
 	})
 	if err != nil {
-		t.Fatalf("DeleteNodesByIDsInTx failed: %v", err)
+		t.Fatalf("DeleteManualNodesByIDsInTx failed: %v", err)
 	}
-	if _, tbl, _ := data.GetResourceByID(ctx, "manual-del-1"); tbl != "" {
-		t.Fatalf("expected manual-del-1 deleted, still in %s", tbl)
+	if _, found, _ := data.GetManualNodeByID(ctx, "manual-del-1"); found {
+		t.Fatalf("expected manual-del-1 deleted from nodes")
 	}
-	if _, tbl, _ := data.GetResourceByID(ctx, "manual-keep-1"); tbl != "nodes" {
-		t.Fatalf("expected manual-keep-1 untouched in nodes, got %q", tbl)
+	if _, found, _ := data.GetManualNodeByID(ctx, "manual-keep-1"); !found {
+		t.Fatalf("expected manual-keep-1 untouched in nodes even after PutSubscription with same ID")
+	}
+	if _, found, _ := data.GetSubscriptionByID(ctx, "manual-keep-1"); !found {
+		t.Fatalf("expected subscription row present independently in subscriptions table")
 	}
 }
 
@@ -326,18 +333,21 @@ func TestListRemoteSubscriptionsAndManualNodesSingleTable(t *testing.T) {
 	database := openTestDB(t)
 	data := repo.NewDataRepo(database)
 
-	err := data.PutManyResources(ctx, []map[string]any{
+	if err := data.PutManySubscriptions(ctx, []map[string]any{
 		{"id": "sub-2", "name": "Sub Two", "url": "https://example.com/2", "sortIndex": 20},
 		{"id": "sub-1", "name": "Sub One", "url": "https://example.com/1", "sortIndex": 5},
+	}); err != nil {
+		t.Fatalf("PutManySubscriptions: %v", err)
+	}
+	if err := data.PutManyManualNodes(ctx, []map[string]any{
 		{"id": "node-2", "name": "Node Two", "url": "vless://uuid2@1.2.3.4:443#N2", "sortIndex": 15},
 		{"id": "node-1", "name": "Node One", "url": "ss://YWVzLTEyOC1nY206cGFzcw@1.2.3.4:8388#N1", "sortIndex": 1},
-	})
-	if err != nil {
-		t.Fatalf("PutManyResources: %v", err)
+	}); err != nil {
+		t.Fatalf("PutManyManualNodes: %v", err)
 	}
 
 	// Plant a stray record in the opposite table to prove single-table isolation.
-	err = database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+	err := database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(txCtx, `INSERT INTO nodes (id, data, config_version) VALUES (?, ?, 1)`,
 			"stray-sub-in-nodes", `{"id":"stray-sub-in-nodes","name":"StraySub","url":"https://stray.example.com/sub","sortIndex":0}`); err != nil {
 			return err
@@ -358,12 +368,12 @@ func TestListRemoteSubscriptionsAndManualNodesSingleTable(t *testing.T) {
 		t.Fatalf("unexpected ListRemoteSubscriptions result: %+v", subs)
 	}
 
-	nodes, err := data.ListRemoteManualNodes(ctx)
+	nodes, err := data.ListManualNodes(ctx)
 	if err != nil {
-		t.Fatalf("ListRemoteManualNodes: %v", err)
+		t.Fatalf("ListManualNodes: %v", err)
 	}
 	if len(nodes) != 2 || nodes[0]["id"] != "node-1" || nodes[1]["id"] != "node-2" {
-		t.Fatalf("unexpected ListRemoteManualNodes result: %+v", nodes)
+		t.Fatalf("unexpected ListManualNodes result: %+v", nodes)
 	}
 }
 
@@ -373,12 +383,12 @@ func TestInvalidateNodeCachesAndMaxSortIndex(t *testing.T) {
 	cache := repo.NewCacheRepo(database)
 	data := repo.NewDataRepo(database)
 
-	if err := data.PutManyResources(ctx, []map[string]any{
+	if err := data.PutManySubscriptions(ctx, []map[string]any{
 		{"id": "sub-keep", "name": "Keep", "url": "https://example.com/keep", "enableNodeCache": true, "sortIndex": 3},
 		{"id": "sub-excl", "name": "Excl", "url": "https://example.com/excl", "enableNodeCache": true, "sortIndex": "7.5"},
 		{"id": "sub-plain", "name": "Plain", "url": "https://example.com/plain", "enableNodeCache": false, "sortIndex": 2},
 	}); err != nil {
-		t.Fatalf("PutManyResources: %v", err)
+		t.Fatalf("PutManySubscriptions: %v", err)
 	}
 
 	subs, err := data.ListRemoteSubscriptions(ctx)

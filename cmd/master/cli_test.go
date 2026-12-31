@@ -141,9 +141,9 @@ func TestMasterCLISubcommands(t *testing.T) {
 	// 6. disable-2fa.
 	database, _ = db.Open(ctx, db.ResolvePath(dir))
 	sRepo := repo.NewSettingsRepo(database)
-	mainMap, _, _ := sRepo.GetMap(ctx, repo.SettingsKeyMain)
-	mainMap["twoFactor"] = map[string]any{"enabled": true, "secret": "JBSWY3DPEHPK3PXP"}
-	_ = sRepo.PutJSON(ctx, repo.SettingsKeyMain, mainMap)
+	authMap, _, _ := sRepo.GetMap(ctx, repo.SettingsKeyAuth)
+	authMap["twoFactor"] = map[string]any{"enabled": true, "secret": "JBSWY3DPEHPK3PXP"}
+	_ = sRepo.PutJSON(ctx, repo.SettingsKeyAuth, authMap)
 	_ = database.Close()
 
 	out.Reset()

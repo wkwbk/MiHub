@@ -46,7 +46,7 @@ func (rt *Router) handleNodeCount(w http.ResponseWriter, r *http.Request) {
 
 	var existingSub map[string]any
 	if subID != "" && rt.data != nil {
-		if existing, table, getErr := rt.data.GetResourceByID(r.Context(), subID); getErr == nil && existing != nil && table == "subscriptions" {
+		if existing, found, getErr := rt.data.GetSubscriptionByID(r.Context(), subID); getErr == nil && found && existing != nil {
 			existingSub = existing
 		}
 	}
@@ -334,7 +334,10 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 
 	var sub map[string]any
 	if subID != "" {
-		item, _, _ := rt.data.GetResourceByID(r.Context(), subID)
+		item, found, _ := rt.data.GetSubscriptionByID(r.Context(), subID)
+		if !found || item == nil {
+			item, _, _ = rt.data.GetManualNodeByID(r.Context(), subID)
+		}
 		if item == nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": "订阅不存在"})
 			return

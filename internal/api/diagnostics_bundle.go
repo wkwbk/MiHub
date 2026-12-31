@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent"
-	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/logging"
 	"github.com/wkwbk/MiHub/internal/repo"
 )
@@ -133,8 +132,10 @@ func (rt *Router) handleSystemDiagnosticsBundle(w http.ResponseWriter, r *http.R
 			}
 			settingsFlags["transformMode"] = strVal(sm, "transformMode")
 			settingsFlags["smartPreset"] = strVal(sm, "smartPreset")
-			tf := auth.ExtractTwoFactorConfig(sm)
-			settingsFlags["twoFactorEnabled"] = tf.Enabled
+			if rt.auth != nil {
+				tf, _ := rt.auth.GetTwoFactorConfig(ctx)
+				settingsFlags["twoFactorEnabled"] = tf.Enabled
+			}
 			if ext, ok := sm["externalApi"].(map[string]any); ok && ext != nil {
 				settingsFlags["externalApiEnabled"] = toBoolFlag(ext["enabled"])
 			}

@@ -216,24 +216,43 @@ func (r *DataRepo) PruneSubProfileRefsFromProfiles(ctx context.Context, deletedT
 	return r.pruneProfileRefs(ctx, deletedTokens, "subProfiles", false)
 }
 
-// DeleteResourcesAndPruneProfiles atomically deletes resources and prunes references from profiles in a single transaction.
-func (r *DataRepo) DeleteResourcesAndPruneProfiles(ctx context.Context, ids []string, isSubscription bool) ([]map[string]any, error) {
+// DeleteSubscriptionsAndPruneProfiles atomically deletes subscriptions (and their node caches)
+// and prunes subscription references from profiles in a single transaction.
+func (r *DataRepo) DeleteSubscriptionsAndPruneProfiles(ctx context.Context, ids []string) ([]map[string]any, error) {
 	if len(ids) == 0 {
 		return []map[string]any{}, nil
 	}
-	field := "manualNodes"
-	supportsObjRef := false
-	if isSubscription {
-		field = "subscriptions"
-		supportsObjRef = true
-	}
 	var updated []map[string]any
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
-		if err := r.DeleteResourcesByIDsInTx(txCtx, tx, ids, true); err != nil {
+		if err := r.DeleteSubscriptionsByIDsInTx(txCtx, tx, ids, true); err != nil {
 			return err
 		}
 		var txErr error
-		updated, txErr = r.pruneProfileRefsInTx(txCtx, tx, ids, field, supportsObjRef)
+		updated, txErr = r.pruneProfileRefsInTx(txCtx, tx, ids, "subscriptions", true)
+		return txErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	r.InvalidateCatalog()
+	if updated == nil {
+		return []map[string]any{}, nil
+	}
+	return updated, nil
+}
+
+// DeleteManualNodesAndPruneProfiles atomically deletes manual nodes and prunes manualNode references from profiles in a single transaction.
+func (r *DataRepo) DeleteManualNodesAndPruneProfiles(ctx context.Context, ids []string) ([]map[string]any, error) {
+	if len(ids) == 0 {
+		return []map[string]any{}, nil
+	}
+	var updated []map[string]any
+	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
+		if err := r.DeleteManualNodesByIDsInTx(txCtx, tx, ids); err != nil {
+			return err
+		}
+		var txErr error
+		updated, txErr = r.pruneProfileRefsInTx(txCtx, tx, ids, "manualNodes", false)
 		return txErr
 	})
 	if err != nil {

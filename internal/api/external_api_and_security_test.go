@@ -238,6 +238,26 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 		t.Fatalf("expected preserved ext token to authenticate after rename, got %d", respExt.StatusCode)
 	}
 
+	// 6a. Strict ID matching: an entry with blank token and missing/mismatched id must NOT inherit hash by name or single-element position.
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
+		"externalApi": map[string]any{
+			"enabled": true,
+			"tokens": []map[string]any{
+				{"id": "tok_mismatch", "name": "renamed-token", "token": "", "scopes": []string{"*"}},
+			},
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("save mismatched ext token failed: %d", code)
+	}
+	code, gotMismatchSet := doAdminJSON(t, base, http.MethodGet, "/api/settings", nil)
+	if code != http.StatusOK {
+		t.Fatalf("get settings after mismatch failed: %d", code)
+	}
+	if mismatchToks, _ := gotMismatchSet["externalApi"].(map[string]any)["tokens"].([]any); len(mismatchToks) != 0 {
+		t.Fatalf("expected strict ID matching to drop blank token with mismatched id, got %#v", mismatchToks)
+	}
+
 	// 6b. Saving an unnamed token works, redacts with empty name, and clearToken removes it cleanly
 	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 		"externalApi": map[string]any{

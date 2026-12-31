@@ -289,6 +289,9 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	}
 	settingsRepo.SetKeyring(keyring)
 	dataRepo.SetKeyring(keyring)
+	if migErr := settingsRepo.MigrateLegacySettingsLayout(ctx); migErr != nil {
+		return fmt.Errorf("migrate legacy settings layout: %w", migErr)
+	}
 	if migErr := settingsRepo.MigratePlaintextSecrets(ctx); migErr != nil {
 		return fmt.Errorf("migrate settings secrets: %w", migErr)
 	}

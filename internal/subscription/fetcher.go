@@ -959,14 +959,14 @@ func resolveLocalSubscription(
 	res := FetchSubscription(ctx, sub, opts)
 	if opts.PersistRuntime && dataRepo != nil && id != "" {
 		if res.Success {
-			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
+			_ = dataRepo.UpdateSubscriptionRuntimeFields(ctx, id, map[string]any{
 				"nodeCount":  res.RealNodeCount,
 				"userInfo":   res.UserInfo,
 				"lastError":  nil,
 				"lastUpdate": res.UpdatedAt,
 			})
 		} else {
-			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
+			_ = dataRepo.UpdateSubscriptionRuntimeFields(ctx, id, map[string]any{
 				"nodeCount":  0,
 				"lastError":  res.Error,
 				"lastUpdate": res.UpdatedAt,
@@ -1028,7 +1028,7 @@ func fetchAndPersistSubscription(
 			if res.DetectedName != "" {
 				patch["detectedName"] = res.DetectedName
 			}
-			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, patch)
+			_ = dataRepo.UpdateSubscriptionRuntimeFields(ctx, id, patch)
 		}
 		return cloneFetchResult(res)
 	}
@@ -1044,7 +1044,7 @@ func fetchAndPersistSubscription(
 		attemptAt := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 		logging.L(ctx, "api").WarnContext(ctx, "subscription protective cache used", "op", "subscription.protective_cache", "id", id, "url", scrubURLForLog(rawURL), "err", errMsg)
 		if opts.PersistRuntime && dataRepo != nil && id != "" {
-			_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, map[string]any{
+			_ = dataRepo.UpdateSubscriptionRuntimeFields(ctx, id, map[string]any{
 				"lastError":  errMsg,
 				"lastUpdate": attemptAt,
 			})
@@ -1081,7 +1081,7 @@ func fetchAndPersistSubscription(
 			patch["nodeCount"] = 0
 			patch["userInfo"] = nil
 		}
-		_ = dataRepo.UpdateResourceRuntimeFields(ctx, id, patch)
+		_ = dataRepo.UpdateSubscriptionRuntimeFields(ctx, id, patch)
 	}
 	return res
 }

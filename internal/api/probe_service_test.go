@@ -188,7 +188,7 @@ func TestHandleAgentProbeControlPlaneConcurrentEntryRefreshAndLatencyBackfill(t 
 	rt, dataRepo := newTestProbeRouter(t, dohSrv.URL, ipAPISrv.URL)
 
 	// 1. refreshEntry=true concurrently refreshes stale entry IP (1.1.1.1 -> 223.5.5.5) and merges with fresh exit IP (149.18.1.2).
-	if err := dataRepo.PutResource(context.Background(), map[string]any{
+	if err := dataRepo.PutManualNode(context.Background(), map[string]any{
 		"id":      "n-refresh",
 		"name":    "RelayNode",
 		"url":     "vless://11111111-1111-1111-1111-111111111111@relay.example.com:443?type=tcp#Relay",
@@ -199,7 +199,7 @@ func TestHandleAgentProbeControlPlaneConcurrentEntryRefreshAndLatencyBackfill(t 
 			"networkType": "direct",
 		},
 	}); err != nil {
-		t.Fatalf("PutResource n-refresh: %v", err)
+		t.Fatalf("PutManualNode n-refresh: %v", err)
 	}
 
 	rt.agentProbeTestHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -256,13 +256,13 @@ func TestHandleAgentProbeControlPlaneConcurrentEntryRefreshAndLatencyBackfill(t 
 	}
 
 	// 2. mode="latency" without exitIp still backfills missing entry IP into networks & persists it.
-	if err := dataRepo.PutResource(context.Background(), map[string]any{
+	if err := dataRepo.PutManualNode(context.Background(), map[string]any{
 		"id":      "n-latency",
 		"name":    "LatencyOnly",
 		"url":     "vless://11111111-1111-1111-1111-111111111111@lat.example.com:443?type=tcp#Lat",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource n-latency: %v", err)
+		t.Fatalf("PutManualNode n-latency: %v", err)
 	}
 	rt.agentProbeTestHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -336,13 +336,13 @@ func TestHandleNodesTcpingWithIncludeEntry(t *testing.T) {
 	defer ipAPISrv.Close()
 
 	rt, dataRepo := newTestProbeRouter(t, dohSrv.URL, ipAPISrv.URL)
-	if err := dataRepo.PutResource(context.Background(), map[string]any{
+	if err := dataRepo.PutManualNode(context.Background(), map[string]any{
 		"id":      "n-tcp",
 		"name":    "TcpNode",
 		"url":     "trojan://pw@cdn.example.com:443#TcpNode",
 		"enabled": true,
 	}); err != nil {
-		t.Fatalf("PutResource n-tcp: %v", err)
+		t.Fatalf("PutManualNode n-tcp: %v", err)
 	}
 
 	payload, _ := json.Marshal(map[string]any{

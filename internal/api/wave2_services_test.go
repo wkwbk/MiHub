@@ -134,7 +134,7 @@ func TestWave2SubscriptionServiceLosslessRawConfigNodeIR(t *testing.T) {
 	data, _, _, _, subSvc := setupWave2ServiceTest(t)
 
 	// Lossless MASQUE / custom Clash rawConfig manual node (no URL fallback equivalent).
-	if err := data.PutResource(ctx, map[string]any{
+	if err := data.PutManualNode(ctx, map[string]any{
 		"id":           "mn-raw-1",
 		"name":         "LosslessClashNode",
 		"isManualNode": true,
@@ -150,7 +150,7 @@ func TestWave2SubscriptionServiceLosslessRawConfigNodeIR(t *testing.T) {
 			"ip":          "172.16.0.2/32",
 		},
 	}); err != nil {
-		t.Fatalf("PutResource rawConfig node: %v", err)
+		t.Fatalf("PutManualNode rawConfig node: %v", err)
 	}
 
 	profile := map[string]any{
@@ -231,14 +231,14 @@ func TestWave2ShareMutationInvalidatesRenderedSubscriptionCacheImmediately(t *te
 		"subscriptions": []any{},
 		"manualNodes":   []any{"mn-share-1"},
 	}
-	if err := dataRepo.PutResource(ctx, map[string]any{
+	if err := dataRepo.PutManualNode(ctx, map[string]any{
 		"id":           "mn-share-1",
 		"name":         "CacheNode",
 		"url":          "vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443#CacheNode",
 		"isManualNode": true,
 		"enabled":      true,
 	}); err != nil {
-		t.Fatalf("PutResource: %v", err)
+		t.Fatalf("PutManualNode: %v", err)
 	}
 	if err := dataRepo.PutProfile(ctx, prof); err != nil {
 		t.Fatalf("PutProfile: %v", err)

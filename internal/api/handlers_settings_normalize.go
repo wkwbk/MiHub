@@ -298,28 +298,20 @@ func normalizeExternalAPITokens(rawExtAPI, oldSettings map[string]any) map[strin
 	extClean := cloneMap(rawExtAPI)
 	oldExtAPI, _ := oldSettings["externalApi"].(map[string]any)
 	oldByID := make(map[string]savedTokenMeta)
-	oldByName := make(map[string]savedTokenMeta)
-	var oldTokensList []savedTokenMeta
 	if oldTokens, ok := oldExtAPI["tokens"].([]any); ok {
 		for _, item := range oldTokens {
 			if om, ok := item.(map[string]any); ok && om != nil {
 				meta := extractMeta(om)
-				if meta.hash == "" {
+				if meta.hash == "" || meta.id == "" {
 					continue
 				}
-				oldTokensList = append(oldTokensList, meta)
-				if meta.id != "" {
-					oldByID[meta.id] = meta
-				}
-				if name := strings.TrimSpace(strVal(om, "name")); name != "" {
-					oldByName[name] = meta
-				}
+				oldByID[meta.id] = meta
 			}
 		}
 	}
 	if rawTokens, ok := extClean["tokens"].([]any); ok {
 		merged := make([]any, 0, len(rawTokens))
-		for idx, item := range rawTokens {
+		for _, item := range rawTokens {
 			tm, ok := item.(map[string]any)
 			if !ok || tm == nil {
 				continue
@@ -336,38 +328,31 @@ func normalizeExternalAPITokens(rawExtAPI, oldSettings map[string]any) map[strin
 				delete(tClean, "expiresAt")
 			}
 			tClean["name"] = strings.TrimSpace(strVal(tClean, "name"))
-			if strings.TrimSpace(strVal(tClean, "id")) == "" {
-				if len(oldTokensList) == 1 && len(rawTokens) == 1 && oldTokensList[0].id != "" {
-					tClean["id"] = oldTokensList[0].id
-				}
-				if strings.TrimSpace(strVal(tClean, "id")) == "" {
-					tClean["id"] = "tok_" + randomHex(6)
-				}
-			}
+			id := strings.TrimSpace(strVal(tClean, "id"))
 
 			var meta savedTokenMeta
 			if rawTok := strings.TrimSpace(strVal(tClean, "token")); rawTok != "" {
 				meta.hash = hashExternalAPIToken(rawTok)
 				meta.preview = maskSecretPreview(rawTok)
+				if id == "" {
+					id = "tok_" + randomHex(6)
+				}
 			} else if incomingHash := strings.ToLower(strings.TrimSpace(strVal(tClean, "tokenHash"))); len(incomingHash) == 64 {
 				if _, err := hex.DecodeString(incomingHash); err == nil {
 					meta.hash = incomingHash
 					meta.preview = strings.TrimSpace(strVal(tm, "tokenPreview"))
+					if id == "" {
+						id = "tok_" + randomHex(6)
+					}
 				}
-			}
-			if meta.hash == "" {
-				if id := strings.TrimSpace(strVal(tClean, "id")); id != "" && oldByID[id].hash != "" {
-					meta = oldByID[id]
-				} else if name := strings.TrimSpace(strVal(tClean, "name")); name != "" && oldByName[name].hash != "" {
-					meta = oldByName[name]
-				} else if len(oldTokensList) == 1 && len(rawTokens) == 1 && idx == 0 {
-					meta = oldTokensList[0]
-				}
+			} else if id != "" && oldByID[id].hash != "" {
+				meta = oldByID[id]
 			}
 			delete(tClean, "token")
 			if meta.hash == "" {
 				continue
 			}
+			tClean["id"] = id
 			tClean["tokenHash"] = meta.hash
 			if meta.preview != "" {
 				tClean["tokenPreview"] = meta.preview
@@ -442,6 +427,9 @@ func normalizeIntegrationSettings(incoming, oldSettings map[string]any, envTurns
 		delete(wdClean, "clearPassword")
 		delete(wdClean, "hasEncryptionPassword")
 		delete(wdClean, "clearEncryptionPassword")
+		for _, field := range repo.BackupRuntimeStatusFields {
+			delete(wdClean, field)
+		}
 		incoming["webdavBackup"] = wdClean
 	}
 
@@ -454,6 +442,9 @@ func normalizeIntegrationSettings(incoming, oldSettings map[string]any, envTurns
 		delete(r2Clean, "clearSecretAccessKey")
 		delete(r2Clean, "hasEncryptionPassword")
 		delete(r2Clean, "clearEncryptionPassword")
+		for _, field := range repo.BackupRuntimeStatusFields {
+			delete(r2Clean, field)
+		}
 		incoming["r2Backup"] = r2Clean
 	}
 

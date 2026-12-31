@@ -497,6 +497,7 @@ func TestRuleTemplatesValidationAndBackupRestoreNotifySync(t *testing.T) {
 			"agentMasterState": map[string]any{
 				"version": "1.0.0",
 				"state": map[string]any{
+					"workers": map[string]any{},
 					"notify": map[string]any{
 						"enabled":          false,
 						"telegramBotToken": "",

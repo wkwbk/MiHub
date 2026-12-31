@@ -156,8 +156,10 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 	if tagName == "" {
 		tagName = "TG-导入-" + time.Now().In(cst).Format("2006-01-02_15:04")
 	}
-	newItems := make([]map[string]any, 0, len(nodes)+len(subURLs))
+	newNodes := make([]map[string]any, 0, len(nodes))
+	newSubs := make([]map[string]any, 0, len(subURLs))
 	var addedNodeIDs, addedSubIDs []string
+	nextSortOffset := 0
 
 	for _, u := range nodes {
 		u = strings.TrimSpace(u)
@@ -180,12 +182,13 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 			name = fmt.Sprintf("TG-%d", addedNodes+1)
 		}
 		id := httpx.RandomUUID()
-		newItems = append(newItems, map[string]any{
+		nextSortOffset++
+		newNodes = append(newNodes, map[string]any{
 			"id":               id,
 			"name":             name,
 			"url":              u,
 			"enabled":          true,
-			"sortIndex":        maxSort + float64(len(newItems)+1),
+			"sortIndex":        maxSort + float64(nextSortOffset),
 			"tags":             []string{tagName},
 			"source":           "telegram",
 			"telegram_user_id": userID,
@@ -202,12 +205,13 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 		}
 		seenURLs[su] = struct{}{}
 		id := httpx.RandomUUID()
-		newItems = append(newItems, map[string]any{
+		nextSortOffset++
+		newSubs = append(newSubs, map[string]any{
 			"id":               id,
 			"name":             "TG 订阅 " + time.Now().In(cst).Format("01-02 15:04"),
 			"url":              su,
 			"enabled":          true,
-			"sortIndex":        maxSort + float64(len(newItems)+1),
+			"sortIndex":        maxSort + float64(nextSortOffset),
 			"tags":             []string{tagName},
 			"source":           "telegram",
 			"telegram_user_id": userID,
@@ -217,9 +221,16 @@ func (s *Service) tgImportMixedContent(ctx context.Context, rawText, userID, tag
 		addedSubs++
 	}
 
-	if len(newItems) > 0 {
-		if err := s.data.PutManyResources(ctx, newItems); err != nil {
-			return 0, 0, skippedDups, err
+	if len(newNodes) > 0 || len(newSubs) > 0 {
+		if len(newNodes) > 0 {
+			if err := s.data.PutManyManualNodes(ctx, newNodes); err != nil {
+				return 0, 0, skippedDups, err
+			}
+		}
+		if len(newSubs) > 0 {
+			if err := s.data.PutManySubscriptions(ctx, newSubs); err != nil {
+				return 0, 0, skippedDups, err
+			}
 		}
 		if len(addedNodeIDs) > 0 && tgCfg != nil {
 			s.tgAutoLinkToBoundProfile(ctx, userID, tgCfg, "manualNodes", addedNodeIDs)
@@ -421,8 +432,7 @@ func (s *Service) tgHandleSortCmd(ctx context.Context, botToken, chatID string, 
 		return
 	}
 	sortKey := strings.ToLower(strings.TrimSpace(args[0]))
-	all, _ := s.data.ListResources(ctx)
-	nodes := tgFilterByType(all, "node")
+	nodes, _ := s.data.ListManualNodes(ctx)
 	if len(nodes) == 0 {
 		reply("📭 暂无手动节点可排序")
 		return
@@ -463,7 +473,7 @@ func (s *Service) tgHandleSortCmd(ctx context.Context, botToken, chatID string, 
 	for idx, it := range nodes {
 		it["sortIndex"] = idx
 	}
-	if err := s.data.PutManyResources(ctx, nodes); err != nil {
+	if err := s.data.PutManyManualNodes(ctx, nodes); err != nil {
 		reply("❌ 排序保存失败: " + html.EscapeString(err.Error()))
 		return
 	}
@@ -472,8 +482,7 @@ func (s *Service) tgHandleSortCmd(ctx context.Context, botToken, chatID string, 
 }
 
 func (s *Service) tgFindDuplicateGroups(ctx context.Context) [][]map[string]any {
-	all, _ := s.data.ListResources(ctx)
-	nodes := tgFilterByType(all, "node")
+	nodes, _ := s.data.ListManualNodes(ctx)
 	groupsMap := make(map[string][]map[string]any)
 	var order []string
 	for _, n := range nodes {
@@ -508,8 +517,7 @@ func (s *Service) tgCleanDuplicates(ctx context.Context) int {
 	if len(delIDs) == 0 {
 		return 0
 	}
-	_ = s.data.DeleteResourcesByIDs(ctx, delIDs)
-	_, _ = s.data.PruneManualNodeRefsFromProfiles(ctx, delIDs)
+	_, _ = s.data.DeleteManualNodesAndPruneProfiles(ctx, delIDs)
 	repo.InvalidateNodeCaches(ctx, s.cache, s.data)
 	return len(delIDs)
 }

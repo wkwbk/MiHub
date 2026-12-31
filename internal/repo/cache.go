@@ -14,9 +14,7 @@ import (
 )
 
 const (
-	CachePrefixPublicPreview  = "public_preview_"
-	CacheKeyWebdavLastChecked = "mihub_webdav_backup_last_checked"
-	CacheKeyR2LastChecked     = "mihub_r2_backup_last_checked"
+	CachePrefixPublicPreview = "public_preview_"
 
 	RuntimePrefixSubNodes   = "mem_sub_nodes:"
 	RuntimePrefixSubResp    = "sub_resp:"
