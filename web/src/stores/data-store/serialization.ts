@@ -34,7 +34,7 @@ export const RESOURCE_ENDPOINTS: Record<ResourceKind, ResourceEndpointGroup> = {
   },
 };
 
-const COMMON_NON_PATCH_KEYS = ['id', 'sortIndex', 'configVersion', 'createdAt', 'updatedAt', 'downloadCount'] as const;
+const COMMON_NON_PATCH_KEYS = ['id', 'sortIndex', 'configVersion', 'createdAt', 'updatedAt'] as const;
 
 const RESOURCE_EPHEMERAL_KEYS = [
   'isUpdating',
@@ -57,7 +57,7 @@ const RESOURCE_NON_PATCH_KEYS = [
   'network',
 ] as const;
 
-const PROFILE_NON_PATCH_KEYS = [...COMMON_NON_PATCH_KEYS, 'shareCount'] as const;
+const PROFILE_NON_PATCH_KEYS = [...COMMON_NON_PATCH_KEYS] as const;
 
 function resolveNormalizedConfigVersion(entity: { configVersion?: unknown }): number {
   const candidate = Number(entity.configVersion);

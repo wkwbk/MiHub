@@ -133,8 +133,6 @@ const effectiveFilteredProfiles = computed(() =>
   Array.isArray(props.filteredProfiles) ? props.filteredProfiles : props.profiles,
 );
 
-const profileToken = computed(() => (dataStore.settings?.profileToken || '').trim() || 'sub');
-
 const resolveInitialModalScope = (preferredScope?: ResourceScope): ResourceScope => {
   if (preferredScope) return preferredScope;
   if (selectedProfileIds.value.size > 0) return 'selected';
@@ -453,7 +451,6 @@ const draggableProfiles = computed({
       :filtered-profiles="effectiveFilteredProfiles"
       :has-active-filters="hasActiveFilters"
       :initial-scope="exportInitialScope"
-      :profile-token="profileToken"
       :profiles="profiles"
       :selected-ids="selectedProfileIds"
       kind="profile"

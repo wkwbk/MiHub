@@ -853,13 +853,13 @@ func (s *resourceService) createProfile(ctx context.Context, body map[string]any
 	return next, nil
 }
 
-func (s *resourceService) patchProfile(ctx context.Context, id string, body map[string]any, opts profileMutationOpts) (map[string]any, *shortLinkSyncSummary, *serviceError) {
+func (s *resourceService) patchProfile(ctx context.Context, id string, body map[string]any, opts profileMutationOpts) (map[string]any, *serviceError) {
 	current, found, err := s.deps.data.GetProfileByID(ctx, id)
 	if err != nil {
-		return nil, nil, internalServiceError(err)
+		return nil, internalServiceError(err)
 	}
 	if !found || current == nil {
-		return nil, nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
+		return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 	}
 
 	var hasExpected, force bool
@@ -868,7 +868,7 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 		var verValid bool
 		hasExpected, expectedVer, force, verValid = parseExpectedConfigVersion(body)
 		if !verValid {
-			return nil, nil, &serviceError{status: http.StatusBadRequest, message: "configVersion 格式无效"}
+			return nil, &serviceError{status: http.StatusBadRequest, message: "configVersion 格式无效"}
 		}
 	}
 
@@ -910,7 +910,7 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 		}
 		if opts.validateRefs && (hasSubUpdate || hasNodeUpdate) {
 			if svcErr := s.validateExtProfileRefs(ctx, checkSubs, checkNodes); svcErr != nil {
-				return nil, nil, svcErr
+				return nil, svcErr
 			}
 		}
 		if rawSH, has := body["selfHostedSource"]; has {
@@ -919,7 +919,7 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 			} else {
 				sh, present, parseErr := protocol.ParseProfileSelfHostedSource(rawSH)
 				if parseErr != nil {
-					return nil, nil, &serviceError{status: http.StatusBadRequest, code: "invalid_self_hosted_source", message: parseErr.Error()}
+					return nil, &serviceError{status: http.StatusBadRequest, code: "invalid_self_hosted_source", message: parseErr.Error()}
 				}
 				if present {
 					next["selfHostedSource"] = sh.ToMap()
@@ -931,7 +931,7 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 	} else {
 		next, err = sanitizeProfileFields(body, current)
 		if err != nil {
-			return nil, nil, &serviceError{status: http.StatusBadRequest, message: err.Error()}
+			return nil, &serviceError{status: http.StatusBadRequest, message: err.Error()}
 		}
 	}
 
@@ -939,12 +939,12 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 	next["id"] = realID
 
 	if trimmedStr(next, "name") == "" {
-		return nil, nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
+		return nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
 	}
 
 	_, err = s.deps.data.ListProfiles(ctx)
 	if err != nil {
-		return nil, nil, internalServiceError(err)
+		return nil, internalServiceError(err)
 	}
 
 	next["updatedAt"] = nowISO()
@@ -953,13 +953,13 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 	if opts.enableOCC && hasExpected && !force {
 		updated, latest, err := s.deps.data.CompareAndSwapProfile(ctx, realID, expectedVer, next)
 		if err != nil {
-			return nil, nil, internalServiceError(err)
+			return nil, internalServiceError(err)
 		}
 		if !updated {
 			if latest == nil {
-				return nil, nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
+				return nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 			}
-			return nil, nil, &serviceError{
+			return nil, &serviceError{
 				status:  http.StatusConflict,
 				code:    "VERSION_CONFLICT",
 				message: "该记录已在其他终端或标签页更新，请选择加载最新内容或强制覆盖保存",
@@ -970,14 +970,14 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 	} else {
 		next["configVersion"] = repo.NormalizeConfigVersion(current["configVersion"]) + 1
 		if err := s.deps.data.PutProfile(ctx, next); err != nil {
-			return nil, nil, internalServiceError(err)
+			return nil, internalServiceError(err)
 		}
 		saved = next
 	}
 
 	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
-	return saved, nil, nil
+	return saved, nil
 }
 
 func appendProfileDeleteTokens(tokens []string, p map[string]any) []string {
@@ -990,29 +990,29 @@ func appendProfileDeleteTokens(tokens []string, p map[string]any) []string {
 	return tokens
 }
 
-func (s *resourceService) deleteProfile(ctx context.Context, id string, opts profileMutationOpts) (string, []map[string]any, *shortLinkSyncSummary, *serviceError) {
+func (s *resourceService) deleteProfile(ctx context.Context, id string, opts profileMutationOpts) (string, []map[string]any, *serviceError) {
 	current, found, err := s.deps.data.GetProfileByID(ctx, id)
 	if err != nil {
-		return "", nil, nil, internalServiceError(err)
+		return "", nil, internalServiceError(err)
 	}
 	if !found || current == nil {
-		return "", nil, nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
+		return "", nil, &serviceError{status: http.StatusNotFound, code: opts.notFoundCode, message: opts.notFoundMsg}
 	}
 	realID := strVal(current, "id")
 	tokens := appendProfileDeleteTokens(nil, current)
 	updatedProfiles, err := s.deps.data.DeleteProfilesAndPruneSubRefs(ctx, []map[string]any{current}, tokens)
 	if err != nil && !opts.ignorePruneErr {
-		return "", nil, nil, internalServiceError(err)
+		return "", nil, internalServiceError(err)
 	}
 	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
-	return realID, updatedProfiles, nil, nil
+	return realID, updatedProfiles, nil
 }
 
-func (s *resourceService) batchDeleteProfiles(ctx context.Context, targetAll bool, idSet map[string]struct{}) ([]string, []map[string]any, *shortLinkSyncSummary, *serviceError) {
+func (s *resourceService) batchDeleteProfiles(ctx context.Context, targetAll bool, idSet map[string]struct{}) ([]string, []map[string]any, *serviceError) {
 	all, err := s.deps.data.ListProfiles(ctx)
 	if err != nil {
-		return nil, nil, nil, internalServiceError(err)
+		return nil, nil, internalServiceError(err)
 	}
 	toDelete := make([]map[string]any, 0)
 	pruneTokens := make([]string, 0)
@@ -1028,11 +1028,11 @@ func (s *resourceService) batchDeleteProfiles(ctx context.Context, targetAll boo
 	}
 	updatedProfiles, err := s.deps.data.DeleteProfilesAndPruneSubRefs(ctx, toDelete, pruneTokens)
 	if err != nil {
-		return nil, nil, nil, internalServiceError(err)
+		return nil, nil, internalServiceError(err)
 	}
 	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
-	return deletedIDs, updatedProfiles, nil, nil
+	return deletedIDs, updatedProfiles, nil
 }
 
 // =========================================================================

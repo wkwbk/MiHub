@@ -44,20 +44,17 @@ func TestMasterCLISubcommands(t *testing.T) {
 		t.Fatalf("expected /m-* panel path in init output:\n%s", initOut)
 	}
 
+	if strings.Contains(initOut, "Subscription Token") {
+		t.Fatalf("did not expect deprecated Subscription Token in init output:\n%s", initOut)
+	}
+
 	// Extract secret values to ensure `info` never leaks them.
 	var generatedWorkerToken string
-	var generatedSubToken string
 	for _, line := range strings.Split(initOut, "\n") {
 		if strings.Contains(line, "Worker Token") {
 			parts := strings.SplitN(line, ":", 2)
 			if len(parts) == 2 {
 				generatedWorkerToken = strings.TrimSpace(parts[1])
-			}
-		}
-		if strings.Contains(line, "Subscription Token") {
-			parts := strings.SplitN(line, ":", 2)
-			if len(parts) == 2 {
-				generatedSubToken = strings.TrimSpace(parts[1])
 			}
 		}
 	}
@@ -165,7 +162,7 @@ func TestMasterCLISubcommands(t *testing.T) {
 	if !strings.Contains(infoOut, "Password Set     : yes") || !strings.Contains(infoOut, "2FA Enabled      : no") || !strings.Contains(infoOut, "Panel Path       : /m-") || !strings.Contains(infoOut, "Login Path       : /m-") {
 		t.Fatalf("unexpected info output:\n%s", infoOut)
 	}
-	for _, secret := range []string{"$argon2id$", stored.PasswordHash, stored.CookieSecret, generatedWorkerToken, generatedSubToken} {
+	for _, secret := range []string{"$argon2id$", stored.PasswordHash, stored.CookieSecret, generatedWorkerToken} {
 		if secret != "" && strings.Contains(infoOut, secret) {
 			t.Fatalf("info output leaked sensitive material %q:\n%s", secret, infoOut)
 		}

@@ -316,7 +316,7 @@ func (a *App) statusBadge(state serviceState) string {
 }
 
 // RenderInitCredentials prints the one-time initial Master credentials cleanly without wrapping long tokens.
-func RenderInitCredentials(out io.Writer, dataDir, panelPath, adminPassword, subToken, workerToken string) {
+func RenderInitCredentials(out io.Writer, dataDir, panelPath, adminPassword, workerToken string) {
 	app := &App{
 		Out:            out,
 		ColorEnabled:   detectColorEnabled(out, os.LookupEnv),
@@ -341,7 +341,6 @@ func RenderInitCredentials(out io.Writer, dataDir, panelPath, adminPassword, sub
 	fmt.Fprintf(out, "  %s : %s\n", app.styleDim("Panel Path        "), app.styleCyan(cleanPanel))
 	fmt.Fprintf(out, "  %s : %s\n", app.styleDim("Login Path        "), app.styleCyan(loginPath))
 	fmt.Fprintf(out, "  %s : %s\n", app.styleDim("Admin Password    "), app.styleBold(app.styleYellow(adminPassword)))
-	fmt.Fprintf(out, "  %s : %s\n", app.styleDim("Subscription Token"), app.styleBold(subToken))
 	fmt.Fprintf(out, "  %s : %s\n", app.styleDim("Worker Token      "), app.styleBold(workerToken))
 	fmt.Fprintln(out, rule)
 }

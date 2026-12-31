@@ -521,38 +521,30 @@ func (rt *Router) handleProfilePatch(w http.ResponseWriter, r *http.Request, id 
 		writeBodyReadFail(w, err, "请求数据格式错误")
 		return
 	}
-	saved, syncSummary, svcErr := rt.resources.patchProfile(r.Context(), id, body, adminProfileOpts())
+	saved, svcErr := rt.resources.patchProfile(r.Context(), id, body, adminProfileOpts())
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
-	resp := map[string]any{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data":    rt.enrichProfilePayload(r.Context(), saved),
-	}
-	if syncSummary != nil {
-		resp["shortLinkSync"] = syncSummary
-	}
-	writeJSON(w, http.StatusOK, resp)
+	})
 }
 
 func (rt *Router) handleProfileDelete(w http.ResponseWriter, r *http.Request, id string) {
-	realID, updatedProfiles, syncSummary, svcErr := rt.resources.deleteProfile(r.Context(), id, adminProfileOpts())
+	realID, updatedProfiles, svcErr := rt.resources.deleteProfile(r.Context(), id, adminProfileOpts())
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
-	resp := map[string]any{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data": map[string]any{
 			"id":              realID,
 			"updatedProfiles": rt.enrichProfilesPayload(r.Context(), updatedProfiles),
 		},
-	}
-	if syncSummary != nil {
-		resp["shortLinkSync"] = syncSummary
-	}
-	writeJSON(w, http.StatusOK, resp)
+	})
 }
 
 func (rt *Router) handleProfileBatch(w http.ResponseWriter, r *http.Request) {
@@ -604,22 +596,18 @@ func (rt *Router) handleProfileBatchDelete(w http.ResponseWriter, r *http.Reques
 		writeFailMessage(w, http.StatusBadRequest, "请指定要删除的 ID 列表或传入 all: true")
 		return
 	}
-	deletedIDs, updatedProfiles, syncSummary, svcErr := rt.resources.batchDeleteProfiles(r.Context(), targetAll, idSet)
+	deletedIDs, updatedProfiles, svcErr := rt.resources.batchDeleteProfiles(r.Context(), targetAll, idSet)
 	if svcErr != nil {
 		rt.writeAdminServiceError(w, r, svcErr)
 		return
 	}
-	resp := map[string]any{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data": map[string]any{
 			"deletedIds":      deletedIDs,
 			"updatedProfiles": rt.enrichProfilesPayload(r.Context(), updatedProfiles),
 		},
-	}
-	if syncSummary != nil {
-		resp["shortLinkSync"] = syncSummary
-	}
-	writeJSON(w, http.StatusOK, resp)
+	})
 }
 
 func (rt *Router) handleProfileBatchTags(w http.ResponseWriter, r *http.Request) {

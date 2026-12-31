@@ -5,6 +5,7 @@ import {
   extractResourceRenameUpdates,
 } from '@/composables/common/resource-batch-rename.js';
 import {
+  buildMembersExportPayload,
   buildProfilesExportPayload,
   buildResourceExportFilename,
   buildSubscriptionsExportPayload,
@@ -124,21 +125,48 @@ describe('resource export', () => {
       id: 'p-1',
       name: '自用组',
       enabled: true,
-      isPublic: true,
+      target: 'clash',
+      transformMode: 'smart',
       tags: ['常用'],
       subscriptions: ['sub-1'],
       manualNodes: ['n-1', 'n-2'],
-      shortLink: 'https://s.example.com/abc',
-      description: '自用分享',
+      selfHostedSource: { enabled: true },
+      description: '自用方案',
     },
     {
       id: 'p-2',
       name: '测试组',
       enabled: false,
-      isPublic: false,
       tags: [],
       subscriptions: [],
       manualNodes: [],
+    },
+  ];
+
+  const members = [
+    {
+      member: { id: 'usr-1', email: 'alice@example.com', kind: 'standard', enable: true },
+      subscription: {
+        token: 'tok-alice',
+        displayName: 'Alice 主力',
+        passcode: 'sec99',
+        shortLink: 'https://s.example.com/alice',
+        tags: ['主力'],
+      },
+      plan: { planId: 'p-1', planName: '自用组', enabled: true },
+      shortLinks: [],
+    },
+    {
+      member: { id: 'usr-2', email: 'bob@example.com', kind: 'temporary', enable: true },
+      subscription: {
+        token: 'tok-bob',
+        displayName: '',
+        passcode: '',
+        shortLink: '',
+        tags: [],
+      },
+      plan: { planId: 'p-1', planName: '自用组', enabled: true },
+      shortLinks: [],
     },
   ];
 
@@ -160,36 +188,63 @@ describe('resource export', () => {
     expect(parsed[0]).toMatchObject({ name: '主力订阅', url: 'https://example.com/sub1', tags: ['主力', '高速'] });
   });
 
-  it('exports profiles with share URLs and optional shortLink preference', () => {
-    const urls = buildProfilesExportPayload(profiles, {
+  it('exports profiles as route plan configs (csv and json) without legacy share URLs', () => {
+    const csv = buildProfilesExportPayload(profiles, { format: 'csv' });
+    expect(csv.extension).toBe('csv');
+    expect(csv.exportedCount).toBe(2);
+    expect(csv.content).toContain('id,name,enabled,target,transformMode,tags,subscriptionsCount,manualNodesCount,selfHostedEnabled,description');
+    expect(csv.content).toContain('p-1,自用组,true,clash,smart,常用,1,2,true,自用方案');
+
+    const json = buildProfilesExportPayload(profiles, { format: 'json' });
+    const parsed = JSON.parse(json.content);
+    expect(parsed).toHaveLength(2);
+    expect(parsed[0]).toMatchObject({ id: 'p-1', name: '自用组', target: 'clash', transformMode: 'smart' });
+    expect(parsed[0].url).toBeUndefined();
+    expect(parsed[0].shortLink).toBeUndefined();
+  });
+
+  it('exports member subscriptions with v2 URLs, passcodes, and optional shortLink preference', () => {
+    const urls = buildMembersExportPayload(members, {
       format: 'urls',
       origin: 'https://mihub.test',
       profileToken: 'custom-sub',
     });
     expect(urls.exportedCount).toBe(2);
-    expect(urls.content).toBe('https://mihub.test/custom-sub/p-1\nhttps://mihub.test/custom-sub/p-2');
+    expect(urls.content).toBe(
+      'https://mihub.test/custom-sub/tok-alice?key=sec99\nhttps://mihub.test/custom-sub/tok-bob',
+    );
 
-    const shortUrls = buildProfilesExportPayload(profiles, {
+    const shortUrls = buildMembersExportPayload(members, {
       format: 'urls',
       origin: 'https://mihub.test',
       profileToken: 'sub',
       preferShortLink: true,
     });
-    expect(shortUrls.content).toBe('https://s.example.com/abc\nhttps://mihub.test/sub/p-2');
+    expect(shortUrls.content).toBe('https://s.example.com/alice\nhttps://mihub.test/sub/tok-bob');
 
-    const json = buildProfilesExportPayload(profiles, {
+    const named = buildMembersExportPayload(members, {
+      format: 'named',
+      origin: 'https://mihub.test',
+      profileToken: 'sub',
+      preferShortLink: true,
+    });
+    expect(named.content).toContain('# Alice 主力\nhttps://s.example.com/alice');
+    expect(named.content).toContain('# bob@example.com\nhttps://mihub.test/sub/tok-bob');
+
+    const json = buildMembersExportPayload(members, {
       format: 'json',
       origin: 'https://mihub.test',
       profileToken: 'sub',
     });
     const parsed = JSON.parse(json.content);
-    expect(parsed[0].url).toBe('https://mihub.test/sub/p-1');
-    expect(parsed[0].shortLink).toBe('https://s.example.com/abc');
+    expect(parsed[0].url).toBe('https://mihub.test/sub/tok-alice?key=sec99');
+    expect(parsed[0].shortLink).toBe('https://s.example.com/alice');
   });
 
   it('builds descriptive export filenames', () => {
     const date = new Date(2026, 10, 29, 10, 30);
     expect(buildResourceExportFilename('subscription', 'csv', date)).toBe('mihub-subscriptions-csv-20261129-1030.csv');
-    expect(buildResourceExportFilename('profile', 'urls', date)).toBe('mihub-profiles-urls-20261129-1030.txt');
+    expect(buildResourceExportFilename('profile', 'json', date)).toBe('mihub-profiles-json-20261129-1030.json');
+    expect(buildResourceExportFilename('member', 'urls', date)).toBe('mihub-members-urls-20261129-1030.txt');
   });
 });

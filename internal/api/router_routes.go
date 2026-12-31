@@ -115,6 +115,7 @@ func (rt *Router) registerAdminResourceRoutes(mux *http.ServeMux, opts RouterOpt
 	mux.HandleFunc("/api/parse-subscription", RequireAdmin(opts.Auth, rt.handleParseSubscription))
 	mux.HandleFunc("/api/shortlink/test", RequireAdmin(opts.Auth, rt.handleShortlinkTest))
 	mux.HandleFunc("/api/shortlink/create", RequireAdmin(opts.Auth, rt.handleShortlinkCreate))
+	mux.HandleFunc("/api/shortlink/delete", RequireAdmin(opts.Auth, rt.handleShortlinkDelete))
 	mux.HandleFunc("/api/test-notification", RequireAdmin(opts.Auth, rt.notifier.HandleTestNotification))
 	mux.HandleFunc("/api/telegram/setup", RequireAdmin(opts.Auth, rt.telegram.HandleTelegramSetup))
 }

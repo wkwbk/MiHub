@@ -6,8 +6,9 @@ import UserTokenSecurityModal from '@/components/modals/UserTokenSecurityModal.v
 import { mountWithPlugins } from '../helpers/mount.js';
 import { DIALOG_STUBS } from '../helpers/stubs.js';
 
-const { copyMock } = vi.hoisted(() => ({
+const { copyMock, deleteShortLinkMock } = vi.hoisted(() => ({
   copyMock: vi.fn().mockResolvedValue(true),
+  deleteShortLinkMock: vi.fn().mockResolvedValue({ success: true, slug: 'alice-main', shortLink: 'https://s.test/alice-clash' }),
 }));
 
 vi.mock('@/utils/clipboard.js', () => ({
@@ -19,6 +20,7 @@ vi.mock('@/lib/api/members.js', async () => {
   return {
     ...actual,
     fetchMemberSubIPs: vi.fn().mockResolvedValue([]),
+    deleteUserShortLink: deleteShortLinkMock,
   };
 });
 
@@ -100,5 +102,59 @@ describe('UserSubscriptionLinkModal & UserTokenSecurityModal', () => {
     expect(mainInput.element.value).toBe(`${window.location.origin}/feed/tok-alice?key=sec99`);
     expect(wrapper.find('[data-testid="user-link-modal-rotate-btn"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="user-link-modal-reset-usage-btn"]').exists()).toBe(true);
+  });
+
+  it('renders multiple tracked short links and deletes one via deleteUserShortLink', async () => {
+    const itemWithShortLinks = {
+      ...sampleItem,
+      subscription: {
+        ...sampleItem.subscription,
+        shortLink: 'https://s.test/alice-main',
+      },
+      shortLinks: [
+        {
+          userId: 'usr-1',
+          apiUrl: 'https://s.test',
+          slug: 'alice-main',
+          shortUrl: 'https://s.test/alice-main',
+          targetUrl: 'https://mihub.test/feed/tok-alice',
+        },
+        {
+          userId: 'usr-1',
+          apiUrl: 'https://s.test',
+          slug: 'alice-clash',
+          shortUrl: 'https://s.test/alice-clash',
+          targetUrl: 'https://mihub.test/feed/tok-alice?clash',
+        },
+      ],
+    };
+
+    const { wrapper } = mountWithPlugins(UserSubscriptionLinkModal, {
+      props: {
+        show: true,
+        item: itemWithShortLinks,
+      },
+      stubs: {
+        ...DIALOG_STUBS,
+      },
+    });
+    await flushPromises();
+
+    const rows = wrapper.findAll('[data-testid="user-tracked-shortlink-row"]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].text()).toContain('https://s.test/alice-main');
+    expect(rows[1].text()).toContain('https://s.test/alice-clash');
+    expect(rows[1].text()).toContain('?clash');
+
+    await rows[0].get('[data-testid="user-shortlink-delete-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(deleteShortLinkMock).toHaveBeenCalledWith({
+      slug: 'alice-main',
+      userId: 'usr-1',
+      apiUrl: 'https://s.test',
+    });
+    expect(wrapper.emitted('updated')).toBeTruthy();
+    expect(wrapper.findAll('[data-testid="user-tracked-shortlink-row"]')).toHaveLength(1);
   });
 });

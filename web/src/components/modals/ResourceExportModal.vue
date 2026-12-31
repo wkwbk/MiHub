@@ -1,12 +1,14 @@
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Switch } from '@/components/ui/switch/index.js';
 import BaseExportModal, { type BaseExportTestIds } from '@/components/modals/BaseExportModal.vue';
 import { useI18n } from '@/i18n/index.js';
 import type { StoreProfileConfig, StoreResourceItem } from '@/queries/useAppDataQueries.js';
+import type { GlobalMemberItem } from '@/lib/api/members.js';
 import { resolveScopedResources, type ResourceScope } from '@/composables/common/batch-rename-core.js';
 import { resolveInitialResourceScope } from '@/composables/common/export-utils.js';
 import {
+  buildMembersExportPayload,
   buildProfilesExportPayload,
   buildResourceExportFilename,
   buildSubscriptionsExportPayload,
@@ -22,6 +24,8 @@ const props = withDefaults(
     filteredSubscriptions?: StoreResourceItem[];
     profiles?: StoreProfileConfig[];
     filteredProfiles?: StoreProfileConfig[];
+    members?: GlobalMemberItem[];
+    filteredMembers?: GlobalMemberItem[];
     selectedIds?: Set<string>;
     initialScope?: ResourceScope;
     hasActiveFilters?: boolean;
@@ -33,6 +37,8 @@ const props = withDefaults(
     filteredSubscriptions: () => [],
     profiles: () => [],
     filteredProfiles: () => [],
+    members: () => [],
+    filteredMembers: () => [],
     selectedIds: () => new Set<string>(),
     initialScope: 'selected',
     hasActiveFilters: false,
@@ -49,6 +55,9 @@ const { t } = useI18n();
 const selectedCount = computed(() => {
   const idSet = props.selectedIds;
   if (!idSet || idSet.size === 0) return 0;
+  if (props.kind === 'member') {
+    return props.members.filter((item) => idSet.has(item.member.id)).length;
+  }
   const list = props.kind === 'subscription' ? props.subscriptions : props.profiles;
   return list.filter((item) => idSet.has(item.id)).length;
 });
@@ -60,28 +69,56 @@ const scope = ref<ResourceScope>(
     hasActiveFilters: props.hasActiveFilters,
   }),
 );
-const format = ref<ResourceExportFormat>('urls');
+const format = ref<ResourceExportFormat>(props.kind === 'profile' ? 'json' : 'urls');
 const onlyEnabled = ref(false);
 const preferShortLink = ref(false);
 
-const modalTitle = computed(() =>
-  props.kind === 'subscription' ? t('resourceExport.subscriptionTitle') : t('resourceExport.profileTitle'),
-);
-const modalSubtitle = computed(() =>
-  props.kind === 'subscription' ? t('resourceExport.subscriptionSubtitle') : t('resourceExport.profileSubtitle'),
-);
-
-const allCount = computed(() => (props.kind === 'subscription' ? props.subscriptions.length : props.profiles.length));
-const filteredCount = computed(() =>
-  props.kind === 'subscription' ? props.filteredSubscriptions.length : props.filteredProfiles.length,
+watch(
+  [() => props.kind, () => props.show],
+  ([kind]) => {
+    if (kind === 'profile' && (format.value === 'urls' || format.value === 'named')) {
+      format.value = 'json';
+    }
+  },
+  { immediate: true },
 );
 
-const formatTabs = computed<Array<{ key: ResourceExportFormat; label: string }>>(() => [
-  { key: 'urls', label: t('resourceExport.formatUrls') },
-  { key: 'named', label: t('resourceExport.formatNamed') },
-  { key: 'csv', label: t('resourceExport.formatCsv') },
-  { key: 'json', label: t('resourceExport.formatJson') },
-]);
+const modalTitle = computed(() => {
+  if (props.kind === 'subscription') return t('resourceExport.subscriptionTitle');
+  if (props.kind === 'member') return t('resourceExport.memberTitle');
+  return t('resourceExport.profileTitle');
+});
+const modalSubtitle = computed(() => {
+  if (props.kind === 'subscription') return t('resourceExport.subscriptionSubtitle');
+  if (props.kind === 'member') return t('resourceExport.memberSubtitle');
+  return t('resourceExport.profileSubtitle');
+});
+
+const allCount = computed(() => {
+  if (props.kind === 'subscription') return props.subscriptions.length;
+  if (props.kind === 'member') return props.members.length;
+  return props.profiles.length;
+});
+const filteredCount = computed(() => {
+  if (props.kind === 'subscription') return props.filteredSubscriptions.length;
+  if (props.kind === 'member') return props.filteredMembers.length;
+  return props.filteredProfiles.length;
+});
+
+const formatTabs = computed<Array<{ key: ResourceExportFormat; label: string }>>(() => {
+  if (props.kind === 'profile') {
+    return [
+      { key: 'csv', label: t('resourceExport.formatCsv') },
+      { key: 'json', label: t('resourceExport.formatJson') },
+    ];
+  }
+  return [
+    { key: 'urls', label: t('resourceExport.formatUrls') },
+    { key: 'named', label: t('resourceExport.formatNamed') },
+    { key: 'csv', label: t('resourceExport.formatCsv') },
+    { key: 'json', label: t('resourceExport.formatJson') },
+  ];
+});
 
 const testIds: BaseExportTestIds = {
   formatTabs: 'resource-export-format-tabs',
@@ -113,18 +150,34 @@ const scopedProfilesAll = computed(() =>
     : [],
 );
 
+const scopedMembersAll = computed<GlobalMemberItem[]>(() => {
+  if (props.kind !== 'member') return [];
+  if (scope.value === 'selected') {
+    const idSet = props.selectedIds;
+    if (!idSet || idSet.size === 0) return [];
+    return props.members.filter((item) => idSet.has(item.member.id));
+  }
+  if (scope.value === 'filtered') {
+    return props.filteredMembers;
+  }
+  return props.members;
+});
+
 const hasDisabledInScope = computed(() => {
   if (props.kind === 'subscription') {
     return scopedSubscriptionsAll.value.some((item) => item.enabled === false);
+  }
+  if (props.kind === 'member') {
+    return scopedMembersAll.value.some((item) => item.member.enable === false);
   }
   return scopedProfilesAll.value.some((item) => item.enabled === false);
 });
 
 const hasShortLinkInScope = computed(
   () =>
-    props.kind === 'profile' &&
+    props.kind === 'member' &&
     (format.value === 'urls' || format.value === 'named') &&
-    scopedProfilesAll.value.some((item) => typeof item.shortLink === 'string' && item.shortLink.trim()),
+    scopedMembersAll.value.some((item) => Boolean(item.subscription?.shortLink?.trim())),
 );
 
 const exportResult = computed(() => {
@@ -134,15 +187,21 @@ const exportResult = computed(() => {
       : scopedSubscriptionsAll.value;
     return buildSubscriptionsExportPayload(items, { format: format.value });
   }
+  if (props.kind === 'member') {
+    const items = onlyEnabled.value
+      ? scopedMembersAll.value.filter((item) => item.member.enable !== false)
+      : scopedMembersAll.value;
+    return buildMembersExportPayload(items, {
+      format: format.value,
+      origin: typeof window !== 'undefined' ? window.location.origin : '',
+      profileToken: props.profileToken,
+      preferShortLink: preferShortLink.value,
+    });
+  }
   const items = onlyEnabled.value
     ? scopedProfilesAll.value.filter((item) => item.enabled !== false)
     : scopedProfilesAll.value;
-  return buildProfilesExportPayload(items, {
-    format: format.value,
-    origin: typeof window !== 'undefined' ? window.location.origin : '',
-    profileToken: props.profileToken,
-    preferShortLink: preferShortLink.value,
-  });
+  return buildProfilesExportPayload(items, { format: format.value });
 });
 </script>
 

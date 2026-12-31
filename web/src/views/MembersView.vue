@@ -7,6 +7,7 @@ import {
   BarChart3,
   ChevronDown,
   Copy,
+  Download,
   FileText,
   FlaskConical,
   Globe,
@@ -94,6 +95,9 @@ const UserSubscriptionLinkModal = defineAsyncComponent(
   () => import('@/components/modals/UserSubscriptionLinkModal.vue'),
 );
 const UserTokenSecurityModal = defineAsyncComponent(() => import('@/components/modals/UserTokenSecurityModal.vue'));
+const ResourceExportModal = defineAsyncComponent(() => import('@/components/modals/ResourceExportModal.vue'));
+
+const exportModalOpen = ref(false);
 
 const BYTES_PER_GB = 1024 ** 3;
 
@@ -225,6 +229,7 @@ const memberForm = reactive({
   planId: '',
   email: '',
   note: '',
+  description: '',
   totalGBInput: 0,
   resetDay: 0,
   expiryDate: '',
@@ -494,6 +499,7 @@ function openCreateDialog(kind: UserKind = 'standard') {
         ? `public-${Math.random().toString(36).slice(2, 6)}`
         : '';
   memberForm.note = '';
+  memberForm.description = '';
   memberForm.totalGBInput = 0;
   memberForm.resetDay = 0;
   memberForm.expiryDate = '';
@@ -547,6 +553,7 @@ function openEditDialog(item: GlobalMemberItem, tab: 'basic' | 'policies' = 'bas
   memberForm.planId = item.plan?.planId || sub?.planId || '';
   memberForm.email = item.member.email || '';
   memberForm.note = item.member.note || '';
+  memberForm.description = sub?.description || '';
   memberForm.totalGBInput = item.member.totalGB ? Number((item.member.totalGB / BYTES_PER_GB).toFixed(2)) : 0;
   memberForm.resetDay = item.member.resetDay || 0;
   memberForm.expiryDate = formatDateInput(item.member.expiryTime);
@@ -640,13 +647,14 @@ async function submitMemberDialog() {
       planId: memberForm.planId,
       token: memberForm.token.trim() || undefined,
       displayName: memberForm.displayName.trim(),
-      tags: memberForm.kind === 'public' ? [...memberForm.tags] : [],
+      description: memberForm.description.trim(),
+      tags: [...memberForm.tags],
       burnAfterRead: memberForm.burnAfterRead,
       maxUses: Math.max(0, Number(memberForm.maxUses) || 0),
-      graceSeconds: Math.max(0, Math.min(600, Number(memberForm.graceSeconds) || 0)),
+      graceSeconds: Math.max(0, Math.min(86400, Number(memberForm.graceSeconds) || 0)),
       expireMode: memberForm.expireMode,
       expireDurationSec:
-        memberForm.expireMode === 'after_first_use'
+        memberForm.expireMode === 'after_first_use' || memberForm.expireMode === 'duration'
           ? Math.max(3600, Math.round((Number(memberForm.expireDurationHours) || 24) * 3600))
           : 0,
       expiresAt: memberForm.expireMode === 'fixed' ? parseDateEndOfDayMs(memberForm.subExpiryDate) || null : null,
@@ -965,6 +973,14 @@ onUnmounted(() => {
                 <span>{{ t('members.createPublic') }}</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
+              <DropdownMenuItem
+                :disabled="items.length === 0"
+                data-testid="members-view-export-btn"
+                @select="exportModalOpen = true"
+              >
+                <Download />
+                <span>{{ t('resourceExport.memberTitle') }}</span>
+              </DropdownMenuItem>
               <DropdownMenuItem :disabled="loading" @select="loadAll(false)">
                 <RefreshCw :class="{ 'animate-spin': loading }" />
                 <span>{{ t('members.refresh') }}</span>
@@ -1515,6 +1531,17 @@ onUnmounted(() => {
                   />
                 </div>
 
+                <label v-if="memberForm.kind === 'public'" class="flex flex-col gap-1.5 sm:col-span-2">
+                  <span class="text-fg-muted">{{ t('members.publicDescLabel') }}</span>
+                  <Textarea
+                    v-model="memberForm.description"
+                    :placeholder="t('members.publicDescPlaceholder')"
+                    class="px-3 py-2 text-xs text-fg placeholder:text-fg-subtle"
+                    data-testid="member-dialog-description-input"
+                    rows="2"
+                  />
+                </label>
+
                 <label class="flex flex-col gap-1.5 sm:col-span-2">
                   <span class="text-fg-muted">{{ t('members.dialogNoteLabel') }}</span>
                   <Textarea
@@ -1630,7 +1657,7 @@ onUnmounted(() => {
                   </label>
                   <label class="flex flex-col gap-1.5">
                     <span class="text-fg-muted">{{ t('members.graceSecondsLabel') }}</span>
-                    <Input v-model.number="memberForm.graceSeconds" max="600" min="0" type="number" />
+                    <Input v-model.number="memberForm.graceSeconds" max="86400" min="0" type="number" />
                   </label>
                   <label class="flex flex-col gap-1.5">
                     <span class="text-fg-muted">{{ t('members.expireModeLabel') }}</span>
@@ -1643,12 +1670,16 @@ onUnmounted(() => {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="never">{{ t('members.expireModeNever') }}</SelectItem>
+                        <SelectItem value="duration">{{ t('members.expireModeDuration') }}</SelectItem>
                         <SelectItem value="after_first_use">{{ t('members.expireModeAfterFirstUse') }}</SelectItem>
                         <SelectItem value="fixed">{{ t('members.expireModeFixed') }}</SelectItem>
                       </SelectContent>
                     </Select>
                   </label>
-                  <label v-if="memberForm.expireMode === 'after_first_use'" class="flex flex-col gap-1.5">
+                  <label
+                    v-if="memberForm.expireMode === 'after_first_use' || memberForm.expireMode === 'duration'"
+                    class="flex flex-col gap-1.5"
+                  >
                     <span class="text-fg-muted">{{ t('members.expireDurationHoursLabel') }}</span>
                     <Input v-model.number="memberForm.expireDurationHours" min="1" type="number" />
                   </label>
@@ -1952,6 +1983,17 @@ onUnmounted(() => {
       v-if="simulateModalOpen"
       v-model:show="simulateModalOpen"
       :member="simulateModalMember"
+    />
+
+    <ResourceExportModal
+      v-if="exportModalOpen"
+      v-model:show="exportModalOpen"
+      :filtered-members="filteredItems"
+      :has-active-filters="Boolean(searchQuery.trim() || kindFilter !== 'all' || planFilterId)"
+      :initial-scope="searchQuery.trim() || kindFilter !== 'all' || planFilterId ? 'filtered' : 'all'"
+      :members="items"
+      :profile-token="subPath"
+      kind="member"
     />
   </div>
 </template>

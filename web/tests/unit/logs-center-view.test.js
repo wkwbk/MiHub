@@ -664,34 +664,26 @@ describe('LogsCenterView', () => {
     vi.unstubAllGlobals();
   });
 
-  it('AuditLogsPanel exposes profile_shares, profile_members, and members filter categories', async () => {
+  it('AuditLogsPanel exposes members and external_api filter categories without legacy v1 categories', async () => {
     fetchAuditLogsMock.mockResolvedValue({
       success: true,
-      total: 3,
+      total: 2,
       entries: [
         {
           id: '1',
-          category: 'profile_shares',
-          action: 'share.create',
-          actor: 'admin',
+          category: 'external_api',
+          action: 'post /api/v1/profiles',
+          actor: 'ext:ci-bot',
           status: 'success',
           timestamp: 1700000001000,
         },
         {
           id: '2',
-          category: 'profile_members',
-          action: 'profile_member.add',
-          actor: 'admin',
-          status: 'success',
-          timestamp: 1700000002000,
-        },
-        {
-          id: '3',
           category: 'members',
           action: 'member.kick',
           actor: 'admin',
           status: 'success',
-          timestamp: 1700000003000,
+          timestamp: 1700000002000,
         },
       ],
     });
@@ -703,14 +695,16 @@ describe('LogsCenterView', () => {
     await flushPromises();
 
     const categoryValues = wrapper.findAll('[data-value]').map((el) => el.attributes('data-value'));
-    expect(categoryValues).toEqual(expect.arrayContaining(['profile_shares', 'profile_members', 'members']));
+    expect(categoryValues).toEqual(expect.arrayContaining(['members', 'external_api']));
+    expect(categoryValues).not.toContain('profile_shares');
+    expect(categoryValues).not.toContain('profile_members');
 
-    await wrapper.findComponent(PASSIVE_SELECT_STUBS.Select).vm.$emit('update:modelValue', 'profile_members');
+    await wrapper.findComponent(PASSIVE_SELECT_STUBS.Select).vm.$emit('update:modelValue', 'external_api');
     await nextTick();
 
     const rows = wrapper.findAll('[data-testid="audit-log-row"]');
     expect(rows).toHaveLength(1);
-    expect(rows[0].text()).toContain('profile_member.add');
+    expect(rows[0].text()).toContain('post /api/v1/profiles');
     wrapper.unmount();
   });
 });

@@ -34,7 +34,6 @@ type InitResult struct {
 	PanelPath          string
 	LoginPath          string
 	AdminPassword      string
-	SubToken           string
 	WorkerToken        string
 }
 
@@ -108,8 +107,7 @@ func GenerateRandomPassword(length int) (string, error) {
 	return string(buf), nil
 }
 
-// GenerateRandomSubToken generates a random lowercase alphanumeric subscription token.
-func GenerateRandomSubToken(length int) (string, error) {
+func generateRandomLowerAlnum(length int) (string, error) {
 	if length <= 0 {
 		length = 16
 	}
@@ -126,7 +124,7 @@ func GenerateRandomSubToken(length int) (string, error) {
 
 // GenerateRandomPanelPath generates a stealth panel base path formatted as /m-<8 lowercase alnum>.
 func GenerateRandomPanelPath() (string, error) {
-	suffix, err := GenerateRandomSubToken(8)
+	suffix, err := generateRandomLowerAlnum(8)
 	if err != nil {
 		return "", err
 	}
@@ -256,22 +254,13 @@ func InitDatabase(ctx context.Context, database *db.DB, dataDir string, force bo
 		return nil, err
 	}
 
-	subToken, _ := mainMap["myToken"].(string)
-	subToken = strings.TrimSpace(subToken)
-	if subToken == "" {
-		subToken, err = GenerateRandomSubToken(16)
-		if err != nil {
-			return nil, err
-		}
-	}
-
 	nextAuth := StoredAuthConfig{
 		PasswordHash: passHash,
 		CookieSecret: cookieSecret,
 		WorkerToken:  workerToken,
 	}
 	mainMap["panelBasePath"] = panelPath
-	mainMap["myToken"] = subToken
+	delete(mainMap, "myToken")
 
 	if err := settingsRepo.PutJSONBatch(ctx, []repo.SettingsBatchEntry{
 		{Key: repo.SettingsKeyAuth, Val: nextAuth},
@@ -287,7 +276,6 @@ func InitDatabase(ctx context.Context, database *db.DB, dataDir string, force bo
 		PanelPath:          panelPath,
 		LoginPath:          PanelLoginPath(panelPath),
 		AdminPassword:      plainPass,
-		SubToken:           subToken,
 		WorkerToken:        workerToken,
 	}, nil
 }

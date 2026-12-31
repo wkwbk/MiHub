@@ -38,14 +38,6 @@ func TestGenerateRandomSecretsUnambiguousAndStrong(t *testing.T) {
 		t.Fatalf("unexpected random panel path %q", panelPath)
 	}
 
-	subTok, err := auth.GenerateRandomSubToken(16)
-	if err != nil {
-		t.Fatalf("GenerateRandomSubToken: %v", err)
-	}
-	if !regexp.MustCompile(`^[a-z2-9]{16}$`).MatchString(subTok) {
-		t.Fatalf("unexpected sub token %q", subTok)
-	}
-
 	hexTok, err := auth.GenerateRandomHex(32)
 	if err != nil {
 		t.Fatalf("GenerateRandomHex: %v", err)
@@ -71,7 +63,7 @@ func TestInitDatabaseIdempotencyAndForce(t *testing.T) {
 	if res1.AlreadyInitialized {
 		t.Fatalf("expected first init to report AlreadyInitialized=false")
 	}
-	if len(res1.AdminPassword) != 16 || len(res1.SubToken) != 16 || len(res1.WorkerToken) != 64 {
+	if len(res1.AdminPassword) != 16 || len(res1.WorkerToken) != 64 {
 		t.Fatalf("unexpected init result lengths: %+v", res1)
 	}
 	if !strings.HasPrefix(res1.PanelPath, "/m-") || res1.LoginPath != res1.PanelPath {
@@ -95,7 +87,7 @@ func TestInitDatabaseIdempotencyAndForce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMap main: %v", err)
 	}
-	if main1["panelBasePath"] != res1.PanelPath || main1["myToken"] != res1.SubToken {
+	if main1["panelBasePath"] != res1.PanelPath || main1["myToken"] != nil {
 		t.Fatalf("unexpected stored main settings: %+v", main1)
 	}
 
@@ -112,8 +104,8 @@ func TestInitDatabaseIdempotencyAndForce(t *testing.T) {
 		t.Fatalf("expected stored auth unchanged on repeat init: %+v != %+v", stored2, stored1)
 	}
 
-	// Preserve existing non-default myToken on --force.
-	main1["myToken"] = "custom-user-sub-token"
+	// Force re-init rotates credentials and cleans any stale myToken key.
+	main1["myToken"] = "stale-legacy-token"
 	if err := settingsRepo.PutJSON(ctx, repo.SettingsKeyMain, main1); err != nil {
 		t.Fatalf("PutJSON main: %v", err)
 	}
@@ -124,8 +116,12 @@ func TestInitDatabaseIdempotencyAndForce(t *testing.T) {
 	if resForce.AlreadyInitialized || resForce.AdminPassword == res1.AdminPassword || resForce.WorkerToken == res1.WorkerToken {
 		t.Fatalf("expected force init to rotate credentials, got %+v", resForce)
 	}
-	if resForce.SubToken != "custom-user-sub-token" {
-		t.Fatalf("expected custom myToken preserved on force init, got %q", resForce.SubToken)
+	mainAfter, _, err := settingsRepo.GetMap(ctx, repo.SettingsKeyMain)
+	if err != nil {
+		t.Fatalf("GetMap main after force: %v", err)
+	}
+	if mainAfter["myToken"] != nil {
+		t.Fatalf("expected stale myToken removed on force init, got %#v", mainAfter["myToken"])
 	}
 }
 

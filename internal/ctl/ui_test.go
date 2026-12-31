@@ -289,13 +289,16 @@ func TestHasMihubUserSilentAndRenderInitCredentials(t *testing.T) {
 	}
 
 	var initOut bytes.Buffer
-	RenderInitCredentials(&initOut, "/var/lib/mihub", "/m-vu8a49q5", "NesasayTB6x8Rk8A", "cqm9s9cnhf4a65hz", "126428239d04a04fa24604a22f3372308ec247aa60247cfc57db7ed8f5120c3e")
+	RenderInitCredentials(&initOut, "/var/lib/mihub", "/m-vu8a49q5", "NesasayTB6x8Rk8A", "126428239d04a04fa24604a22f3372308ec247aa60247cfc57db7ed8f5120c3e")
 	got := initOut.String()
 	if strings.Contains(got, "====") {
 		t.Fatalf("expected no legacy ==== borders in init output:\n%s", got)
 	}
 	if strings.Contains(got, "\x1b") {
 		t.Fatalf("expected zero ANSI escapes for non-TTY buffer:\n%q", got)
+	}
+	if strings.Contains(got, "Subscription Token") {
+		t.Fatalf("did not expect deprecated Subscription Token in RenderInitCredentials output:\n%s", got)
 	}
 	for _, want := range []string{
 		"Data Dir",
@@ -305,8 +308,6 @@ func TestHasMihubUserSilentAndRenderInitCredentials(t *testing.T) {
 		"Login Path",
 		"Admin Password",
 		"NesasayTB6x8Rk8A",
-		"Subscription Token",
-		"cqm9s9cnhf4a65hz",
 		"Worker Token",
 		"126428239d04a04fa24604a22f3372308ec247aa60247cfc57db7ed8f5120c3e",
 	} {

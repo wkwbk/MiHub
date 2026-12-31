@@ -39,7 +39,6 @@ import {
   Users,
   X,
 } from '@lucide/vue';
-import type { ProfileConfig } from '@/core/types.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import { SegmentedControl, type SegmentedControlOption } from '@/components/ui/segmented-control/index.js';
@@ -278,15 +277,6 @@ const topRejectReasons = computed(() =>
   })),
 );
 
-const targetProfileDownloadCount = computed(() => {
-  const list = (dataStore?.profiles || []) as ProfileConfig[];
-  if (selectedProfileId.value) {
-    const p = list.find((item) => item?.id === selectedProfileId.value);
-    return Number(p?.downloadCount) || 0;
-  }
-  return list.reduce((sum, item) => sum + (Number(item?.downloadCount) || 0), 0);
-});
-
 function toggleRejectReasonFilter(reason: string): void {
   if (selectedRejectReason.value === reason) {
     selectedRejectReason.value = '';
@@ -384,15 +374,6 @@ async function handleClearAnalytics(): Promise<void> {
     await clearAnalyticsWithQuery(queryClient, {
       profileId: selectedProfileId.value,
     });
-    const storeProfiles = (dataStore?.profiles || []) as ProfileConfig[];
-    if (selectedProfileId.value) {
-      const target = storeProfiles.find((p) => p?.id === selectedProfileId.value);
-      if (target) target.downloadCount = 0;
-    } else {
-      storeProfiles.forEach((p) => {
-        if (p) p.downloadCount = 0;
-      });
-    }
     selectedRejectReason.value = '';
     eventsPage.value = 1;
     toastStore?.showToast(t('analytics.cleared'), 'success');
@@ -475,9 +456,7 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                 <span>{{ t('analytics.refresh') }}</span>
               </Button>
               <Button
-                :disabled="
-                  clearing || (overview.totalVisits === 0 && eventsTotal === 0 && targetProfileDownloadCount === 0)
-                "
+                :disabled="clearing || (overview.totalVisits === 0 && eventsTotal === 0)"
                 data-testid="analytics-clear-btn"
                 size="sm"
                 type="button"

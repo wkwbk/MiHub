@@ -2,6 +2,16 @@ import type { UserSubClientPolicy, UserSubExpireMode, UserSubFailAction, UserSub
 import type { UserKind, UserSpec } from '@/core/agent-types.js';
 import { API_ENDPOINTS, MEMBERS_PATHS } from '@/constants/api-endpoints.js';
 import { api, APIError } from '@/lib/http.js';
+import { useToastStore } from '@/stores/useToastStore.js';
+import { notifyShortLinkSync } from '@/utils/shortlink-sync.js';
+
+function maybeNotifyShortLinkSync(res: unknown): void {
+  try {
+    notifyShortLinkSync(res, useToastStore().showToast);
+  } catch {
+    // Pinia may not be active in isolated API tests
+  }
+}
 
 export interface UserSubscription {
   userId: string;
@@ -147,16 +157,20 @@ export async function createMember(payload: UpsertMemberPayload): Promise<Global
 
 export async function updateMember(memberId: string, payload: UpsertMemberPayload): Promise<GlobalMemberItem> {
   const res = await api.patch<{ success?: boolean; data?: GlobalMemberItem }>(MEMBERS_PATHS.item(memberId), payload);
+  maybeNotifyShortLinkSync(res);
   if (!res.data) throw new APIError('Failed to update member', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
 
 export async function deleteMember(memberId: string): Promise<{ success: boolean }> {
-  return await api.del<{ success: boolean }>(MEMBERS_PATHS.item(memberId));
+  const res = await api.del<{ success: boolean }>(MEMBERS_PATHS.item(memberId));
+  maybeNotifyShortLinkSync(res);
+  return res;
 }
 
 export async function rotateMemberToken(memberId: string): Promise<GlobalMemberItem> {
   const res = await api.post<{ success?: boolean; data?: GlobalMemberItem }>(MEMBERS_PATHS.rotateToken(memberId), {});
+  maybeNotifyShortLinkSync(res);
   if (!res.data) throw new APIError('Failed to rotate member token', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
@@ -212,4 +226,17 @@ export async function createUserShortLink(payload: {
   error?: string;
 }> {
   return await api.post(API_ENDPOINTS.SHORTLINK_CREATE, payload);
+}
+
+export async function deleteUserShortLink(payload: {
+  slug: string;
+  userId?: string;
+  apiUrl?: string;
+}): Promise<{
+  success: boolean;
+  slug?: string;
+  shortLink?: string;
+  error?: string;
+}> {
+  return await api.post(API_ENDPOINTS.SHORTLINK_DELETE, payload);
 }

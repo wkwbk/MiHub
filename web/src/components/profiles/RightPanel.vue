@@ -219,8 +219,10 @@ const handleGenerateShortLink = async () => {
     generatedShortLink.value = result.shortUrl;
     customSlug.value = '';
 
-    if (result.savedToUser) {
+    if (targetUser?.member.id) {
       void membersQuery.refetch();
+    }
+    if (result.savedToUser) {
       showToast(t('dashboard.linkCard.shortLinkCreatedAndSaved'), 'success');
     } else {
       showToast(t('dashboard.linkCard.shortLinkCreated'), 'success');

@@ -13,6 +13,7 @@ import {
   QrCode,
   Send,
   Sparkles,
+  Trash2,
   Zap,
 } from '@lucide/vue';
 import {
@@ -24,9 +25,14 @@ import {
   DialogSection,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
-import { createUserShortLink, type GlobalMemberItem } from '@/lib/api/members.js';
+import {
+  createUserShortLink,
+  deleteUserShortLink,
+  type GlobalMemberItem,
+} from '@/lib/api/members.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -58,8 +64,10 @@ const copiedTarget = ref('');
 let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
 
 const customSlug = ref('');
-const shortUrl = ref('');
 const creatingShort = ref(false);
+const deletingSlug = ref('');
+const localCreatedLinks = ref<Array<{ slug: string; shortUrl: string; targetUrl: string; apiUrl: string }>>([]);
+const localDeletedSlugs = ref<Set<string>>(new Set());
 
 onUnmounted(() => {
   if (copyResetTimer) {
@@ -128,12 +136,80 @@ function clientHint(opt: ClientOption): string {
   return opt.hint || t(opt.hintKey || '');
 }
 
+function extractSlugFromUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    const segs = u.pathname.split('/').filter(Boolean);
+    return segs[segs.length - 1] || '';
+  } catch {
+    const trimmed = rawUrl.replace(/[?#].*$/, '').replace(/\/+$/, '');
+    const idx = trimmed.lastIndexOf('/');
+    return idx >= 0 ? trimmed.slice(idx + 1) : '';
+  }
+}
+
+function extractFormatHint(targetUrl: string): string {
+  if (!targetUrl) return '';
+  const qIdx = targetUrl.indexOf('?');
+  if (qIdx < 0) return '';
+  const params = targetUrl
+    .slice(qIdx + 1)
+    .split('&')
+    .filter((p) => p && !p.toLowerCase().startsWith('key='));
+  return params.length > 0 ? `?${params[0]}` : '';
+}
+
+interface DisplayShortLink {
+  slug: string;
+  shortUrl: string;
+  targetUrl: string;
+  apiUrl: string;
+  isPrimary: boolean;
+  formatHint: string;
+}
+
+const trackedShortLinks = computed<DisplayShortLink[]>(() => {
+  const primaryUrl = String(props.item?.subscription?.shortLink || '').trim();
+  const deleted = localDeletedSlugs.value;
+  const bySlug = new Map<string, DisplayShortLink>();
+
+  const addEntry = (entry: { slug: string; shortUrl: string; targetUrl?: string; apiUrl?: string }) => {
+    const slug = String(entry.slug || '').trim();
+    const shortUrl = String(entry.shortUrl || '').trim();
+    if (!slug || !shortUrl || deleted.has(slug)) return;
+    const targetUrl = String(entry.targetUrl || '').trim();
+    bySlug.set(slug, {
+      slug,
+      shortUrl,
+      targetUrl,
+      apiUrl: String(entry.apiUrl || '').trim(),
+      isPrimary: primaryUrl !== '' && shortUrl === primaryUrl,
+      formatHint: extractFormatHint(targetUrl),
+    });
+  };
+
+  for (const rec of props.item?.shortLinks ?? []) {
+    addEntry(rec);
+  }
+  for (const rec of localCreatedLinks.value) {
+    addEntry(rec);
+  }
+  if (primaryUrl) {
+    const primarySlug = extractSlugFromUrl(primaryUrl);
+    if (primarySlug && !bySlug.has(primarySlug)) {
+      addEntry({ slug: primarySlug, shortUrl: primaryUrl });
+    }
+  }
+  return Array.from(bySlug.values());
+});
+
 watch(
-  () => [props.show, props.item?.member.id, props.item?.subscription?.shortLink],
+  () => [props.show, props.item?.member.id, props.item?.shortLinks, props.item?.subscription?.shortLink],
   () => {
     copiedTarget.value = '';
-    shortUrl.value = props.item?.subscription?.shortLink || '';
     customSlug.value = '';
+    localCreatedLinks.value = [];
+    localDeletedSlugs.value = new Set();
   },
   { immediate: true },
 );
@@ -182,7 +258,19 @@ async function handleCreateShortLink() {
       showToast(res?.error || t('members.shortLinkFailed'), 'error');
       return;
     }
-    shortUrl.value = res.shortUrl;
+    const createdSlug = res.slug || extractSlugFromUrl(res.shortUrl);
+    if (createdSlug) {
+      localDeletedSlugs.value.delete(createdSlug);
+      localCreatedLinks.value = [
+        ...localCreatedLinks.value.filter((item) => item.slug !== createdSlug),
+        {
+          slug: createdSlug,
+          shortUrl: res.shortUrl,
+          targetUrl: res.url || mainUrl.value,
+          apiUrl: String(settingsStore.config?.shortLink?.apiUrl || '').trim(),
+        },
+      ];
+    }
     customSlug.value = '';
     await copyTextToClipboard(res.shortUrl);
     showToast(t('members.shortLinkSaved'), 'success');
@@ -191,6 +279,32 @@ async function handleCreateShortLink() {
     showToast(err instanceof Error ? err.message : t('members.toastActionFailed'), 'error');
   } finally {
     creatingShort.value = false;
+  }
+}
+
+async function handleDeleteShortLink(entry: DisplayShortLink) {
+  if (!props.item?.member.id || !entry.slug || deletingSlug.value) return;
+  deletingSlug.value = entry.slug;
+  try {
+    const res = await deleteUserShortLink({
+      slug: entry.slug,
+      userId: props.item.member.id,
+      apiUrl: entry.apiUrl || undefined,
+    });
+    if (!res?.success) {
+      showToast(res?.error || t('members.shortLinkDeleteFailed'), 'error');
+      return;
+    }
+    const nextDeleted = new Set(localDeletedSlugs.value);
+    nextDeleted.add(entry.slug);
+    localDeletedSlugs.value = nextDeleted;
+    localCreatedLinks.value = localCreatedLinks.value.filter((item) => item.slug !== entry.slug);
+    showToast(t('members.shortLinkDeleted'), 'success');
+    emit('updated');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('members.shortLinkDeleteFailed'), 'error');
+  } finally {
+    deletingSlug.value = '';
   }
 }
 </script>
@@ -271,25 +385,53 @@ async function handleCreateShortLink() {
             </div>
           </DialogSection>
 
-          <!-- Short Link -->
+          <!-- Short Links -->
           <DialogSection
-            v-if="shortLinkEnabled || shortUrl"
+            v-if="shortLinkEnabled || trackedShortLinks.length > 0"
             :title="t('members.shortLinkLabel')"
             body-class="space-y-2"
           >
-            <div v-if="shortUrl" class="flex items-center gap-2">
-              <Input :model-value="shortUrl" class="font-mono text-xs flex-1" readonly />
-              <Button
-                size="sm"
-                type="button"
-                variant="secondary"
-                @click="openQr(shortUrl, t('members.shortLinkLabel'))"
+            <div v-if="trackedShortLinks.length > 0" class="space-y-1.5">
+              <div
+                v-for="entry in trackedShortLinks"
+                :key="entry.slug"
+                class="flex items-center gap-2 rounded-md border border-line bg-inset/25 px-2.5 py-1.5"
+                data-testid="user-tracked-shortlink-row"
               >
-                <QrCode class="h-3.5 w-3.5" />
-              </Button>
-              <Button size="sm" type="button" variant="secondary" @click="copyUrl(shortUrl)">
-                <Copy class="h-3.5 w-3.5" />
-              </Button>
+                <div class="flex min-w-0 flex-1 items-center gap-1.5">
+                  <span class="truncate font-mono text-xs text-fg">{{ entry.shortUrl }}</span>
+                  <Badge v-if="entry.isPrimary" class="shrink-0" size="xs" variant="info">
+                    {{ t('members.shortLinkPrimaryBadge') }}
+                  </Badge>
+                  <Badge v-if="entry.formatHint" class="shrink-0 font-mono" size="xs" variant="default">
+                    {{ entry.formatHint }}
+                  </Badge>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <Button
+                    size="xs"
+                    type="button"
+                    variant="secondary"
+                    @click="openQr(entry.shortUrl, t('members.shortLinkLabel'))"
+                  >
+                    <QrCode class="h-3.5 w-3.5" />
+                  </Button>
+                  <Button size="xs" type="button" variant="secondary" @click="copyUrl(entry.shortUrl)">
+                    <Copy class="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    :disabled="deletingSlug === entry.slug"
+                    data-testid="user-shortlink-delete-btn"
+                    size="xs"
+                    type="button"
+                    variant="ghost"
+                    @click="handleDeleteShortLink(entry)"
+                  >
+                    <Loader2 v-if="deletingSlug === entry.slug" class="h-3.5 w-3.5 animate-spin" />
+                    <Trash2 v-else class="h-3.5 w-3.5 text-status-danger" />
+                  </Button>
+                </div>
+              </div>
             </div>
             <div v-if="shortLinkEnabled" class="flex items-center gap-2">
               <Input

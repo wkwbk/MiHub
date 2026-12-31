@@ -1,8 +1,10 @@
 import type { StoreProfileConfig, StoreResourceItem } from '@/queries/useAppDataQueries.js';
+import type { GlobalMemberItem } from '@/lib/api/members.js';
+import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { computeUtf8ByteSize, truncateExportPreview } from '@/composables/common/export-utils.js';
 import { getItemTags } from '@/utils/tags.js';
 
-export type ResourceExportKind = 'subscription' | 'profile';
+export type ResourceExportKind = 'subscription' | 'profile' | 'member';
 export type ResourceExportFormat = 'urls' | 'named' | 'csv' | 'json';
 
 export interface ResourceExportResult {
@@ -52,21 +54,20 @@ function escapeCsvField(value: unknown): string {
   return str;
 }
 
-function buildProfileShareUrl(
-  profile: StoreProfileConfig,
+export function buildMemberSubscriptionUrl(
+  item: GlobalMemberItem,
   options: {
     origin?: string;
     profileToken?: string;
   } = {},
 ): string {
+  const token = String(item.subscription?.token || '').trim();
+  if (!token) return '';
   const origin = (options.origin || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
-  const token =
-    String(options.profileToken || '')
-      .trim()
-      .replace(/^\/+|\/+$/g, '') || 'sub';
-  const idToUse = String(profile.id || '').trim();
-  if (!origin) return `/${token}/${idToUse}`;
-  return `${origin}/${token}/${idToUse}`;
+  const subPath = normalizeSubPath(options.profileToken || '', 'sub');
+  const base = origin ? `${origin}/${subPath}/${token}` : `/${subPath}/${token}`;
+  const passcode = String(item.subscription?.passcode || '').trim();
+  return passcode ? `${base}?key=${encodeURIComponent(passcode)}` : base;
 }
 
 export function buildSubscriptionsExportPayload(
@@ -165,6 +166,72 @@ export function buildProfilesExportPayload(
   profiles: StoreProfileConfig[],
   options: {
     format: ResourceExportFormat;
+  },
+): ResourceExportResult {
+  const effectiveFormat: ResourceExportFormat = options.format === 'csv' ? 'csv' : 'json';
+  let content = '';
+  let exportedCount = 0;
+  let mimeType = 'application/json;charset=utf-8';
+  let extension = 'json';
+
+  if (effectiveFormat === 'csv') {
+    mimeType = 'text/csv;charset=utf-8';
+    extension = 'csv';
+    const rows = [
+      'id,name,enabled,target,transformMode,tags,subscriptionsCount,manualNodesCount,selfHostedEnabled,description',
+    ];
+    for (const profile of profiles) {
+      rows.push(
+        [
+          escapeCsvField(profile.id || ''),
+          escapeCsvField(profile.name || ''),
+          escapeCsvField(profile.enabled !== false),
+          escapeCsvField(profile.target || ''),
+          escapeCsvField(profile.transformMode || ''),
+          escapeCsvField(getItemTags(profile).join(';')),
+          escapeCsvField(Array.isArray(profile.subscriptions) ? profile.subscriptions.length : 0),
+          escapeCsvField(Array.isArray(profile.manualNodes) ? profile.manualNodes.length : 0),
+          escapeCsvField(Boolean(profile.selfHostedSource?.enabled)),
+          escapeCsvField(profile.description || ''),
+        ].join(','),
+      );
+      exportedCount += 1;
+    }
+    content = rows.join('\n');
+  } else {
+    const cleanItems = profiles.map((profile) => ({
+      id: String(profile.id || '').trim(),
+      name: String(profile.name || '').trim(),
+      enabled: profile.enabled !== false,
+      ...(profile.target ? { target: profile.target } : {}),
+      ...(profile.transformMode ? { transformMode: profile.transformMode } : {}),
+      ...(profile.smartPreset ? { smartPreset: profile.smartPreset } : {}),
+      tags: getItemTags(profile),
+      ...(profile.description ? { description: profile.description } : {}),
+      subscriptions: Array.isArray(profile.subscriptions) ? profile.subscriptions : [],
+      manualNodes: Array.isArray(profile.manualNodes) ? profile.manualNodes : [],
+      ...(profile.selfHostedSource ? { selfHostedSource: profile.selfHostedSource } : {}),
+      ...(Array.isArray(profile.operators) && profile.operators.length > 0 ? { operators: profile.operators } : {}),
+      ...(profile.prefixSettings ? { prefixSettings: profile.prefixSettings } : {}),
+    }));
+    exportedCount = cleanItems.length;
+    content = JSON.stringify(cleanItems, null, 2);
+  }
+
+  return finalizeResourceExportResult({
+    format: effectiveFormat,
+    content,
+    exportedCount,
+    skippedCount: 0,
+    mimeType,
+    extension,
+  });
+}
+
+export function buildMembersExportPayload(
+  members: GlobalMemberItem[],
+  options: {
+    format: ResourceExportFormat;
     origin?: string;
     profileToken?: string;
     preferShortLink?: boolean;
@@ -177,16 +244,16 @@ export function buildProfilesExportPayload(
   let mimeType = 'text/plain;charset=utf-8';
   let extension = 'txt';
 
-  const resolveLink = (profile: StoreProfileConfig): string => {
-    const shortLink = typeof profile.shortLink === 'string' ? profile.shortLink.trim() : '';
+  const resolveLink = (item: GlobalMemberItem): string => {
+    const shortLink = String(item.subscription?.shortLink || '').trim();
     if (preferShortLink && shortLink) return shortLink;
-    return buildProfileShareUrl(profile, { origin, profileToken });
+    return buildMemberSubscriptionUrl(item, { origin, profileToken });
   };
 
   if (format === 'urls') {
     const lines: string[] = [];
-    for (const profile of profiles) {
-      const link = resolveLink(profile);
+    for (const item of members) {
+      const link = resolveLink(item);
       if (!link) {
         skippedCount += 1;
         continue;
@@ -197,34 +264,34 @@ export function buildProfilesExportPayload(
     content = lines.join('\n');
   } else if (format === 'named') {
     const blocks: string[] = [];
-    for (const profile of profiles) {
-      const link = resolveLink(profile);
+    for (const item of members) {
+      const link = resolveLink(item);
       if (!link) {
         skippedCount += 1;
         continue;
       }
-      const name = String(profile.name || '').trim();
-      blocks.push(name ? `# ${name}\n${link}` : link);
+      const label = String(item.subscription?.displayName || item.member.email || '').trim();
+      blocks.push(label ? `# ${label}\n${link}` : link);
       exportedCount += 1;
     }
     content = blocks.join('\n\n');
   } else if (format === 'csv') {
     mimeType = 'text/csv;charset=utf-8';
     extension = 'csv';
-    const rows = ['name,url,shortLink,enabled,isPublic,tags,subscriptionsCount,manualNodesCount,description'];
-    for (const profile of profiles) {
-      const shareUrl = buildProfileShareUrl(profile, { origin, profileToken });
+    const rows = ['email,displayName,kind,planName,url,shortLink,enabled,tags'];
+    for (const item of members) {
+      const subUrl = buildMemberSubscriptionUrl(item, { origin, profileToken });
+      const tags = Array.isArray(item.subscription?.tags) ? item.subscription.tags : [];
       rows.push(
         [
-          escapeCsvField(profile.name || ''),
-          escapeCsvField(shareUrl),
-          escapeCsvField(profile.shortLink || ''),
-          escapeCsvField(profile.enabled !== false),
-          escapeCsvField(Boolean(profile.isPublic)),
-          escapeCsvField(getItemTags(profile).join(';')),
-          escapeCsvField(Array.isArray(profile.subscriptions) ? profile.subscriptions.length : 0),
-          escapeCsvField(Array.isArray(profile.manualNodes) ? profile.manualNodes.length : 0),
-          escapeCsvField(profile.description || ''),
+          escapeCsvField(item.member.email || ''),
+          escapeCsvField(item.subscription?.displayName || ''),
+          escapeCsvField(item.member.kind || 'standard'),
+          escapeCsvField(item.plan?.planName || ''),
+          escapeCsvField(subUrl),
+          escapeCsvField(item.subscription?.shortLink || ''),
+          escapeCsvField(item.member.enable !== false),
+          escapeCsvField(tags.join(';')),
         ].join(','),
       );
       exportedCount += 1;
@@ -233,18 +300,22 @@ export function buildProfilesExportPayload(
   } else {
     mimeType = 'application/json;charset=utf-8';
     extension = 'json';
-    const cleanItems = profiles.map((profile) => ({
-      name: String(profile.name || '').trim(),
-      url: buildProfileShareUrl(profile, { origin, profileToken }),
-      ...(profile.shortLink ? { shortLink: profile.shortLink } : {}),
-      enabled: profile.enabled !== false,
-      isPublic: Boolean(profile.isPublic),
-      tags: getItemTags(profile),
-      ...(profile.description ? { description: profile.description } : {}),
-      subscriptions: Array.isArray(profile.subscriptions) ? profile.subscriptions : [],
-      manualNodes: Array.isArray(profile.manualNodes) ? profile.manualNodes : [],
-      ...(profile.expiresAt ? { expiresAt: profile.expiresAt } : {}),
-    }));
+    const cleanItems = members.map((item) => {
+      const subUrl = buildMemberSubscriptionUrl(item, { origin, profileToken });
+      const shortLink = String(item.subscription?.shortLink || '').trim();
+      const tags = Array.isArray(item.subscription?.tags) ? item.subscription.tags : [];
+      return {
+        email: String(item.member.email || '').trim(),
+        ...(item.subscription?.displayName ? { displayName: item.subscription.displayName } : {}),
+        kind: item.member.kind || 'standard',
+        enabled: item.member.enable !== false,
+        ...(item.plan?.planId ? { planId: item.plan.planId } : {}),
+        ...(item.plan?.planName ? { planName: item.plan.planName } : {}),
+        ...(subUrl ? { url: subUrl } : {}),
+        ...(shortLink ? { shortLink } : {}),
+        tags,
+      };
+    });
     exportedCount = cleanItems.length;
     content = JSON.stringify(cleanItems, null, 2);
   }
@@ -266,7 +337,8 @@ export function buildResourceExportFilename(
 ): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`;
-  const prefix = kind === 'subscription' ? 'mihub-subscriptions' : 'mihub-profiles';
+  const prefix =
+    kind === 'subscription' ? 'mihub-subscriptions' : kind === 'member' ? 'mihub-members' : 'mihub-profiles';
   const ext = format === 'csv' ? 'csv' : format === 'json' ? 'json' : 'txt';
   return `${prefix}-${format}-${stamp}.${ext}`;
 }

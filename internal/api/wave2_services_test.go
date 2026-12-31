@@ -106,7 +106,7 @@ func TestWave2ResourceServiceDirectLifecycleOCCAndPruning(t *testing.T) {
 	}
 
 	// Deleting child profile must prune its linkId ref from parent profile via resourceService.
-	_, updated, _, svcErr := resSvc.deleteProfile(ctx, strVal(childProf, "id"), adminProfileOpts())
+	_, updated, svcErr := resSvc.deleteProfile(ctx, strVal(childProf, "id"), adminProfileOpts())
 	if svcErr != nil || len(updated) != 1 {
 		t.Fatalf("deleteProfile pruning child_link_w2 failed: err=%+v updated=%+v", svcErr, updated)
 	}

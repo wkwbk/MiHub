@@ -1144,7 +1144,7 @@ func (rt *Router) extPatchProfile(w http.ResponseWriter, r *http.Request, id str
 	if !ok {
 		return
 	}
-	saved, _, svcErr := rt.resources.patchProfile(r.Context(), id, body, extProfileOpts())
+	saved, svcErr := rt.resources.patchProfile(r.Context(), id, body, extProfileOpts())
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return
@@ -1153,7 +1153,7 @@ func (rt *Router) extPatchProfile(w http.ResponseWriter, r *http.Request, id str
 }
 
 func (rt *Router) extDeleteProfile(w http.ResponseWriter, r *http.Request, id string) {
-	realID, _, _, svcErr := rt.resources.deleteProfile(r.Context(), id, extProfileOpts())
+	realID, _, svcErr := rt.resources.deleteProfile(r.Context(), id, extProfileOpts())
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
 		return

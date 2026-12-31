@@ -91,7 +91,7 @@ func runSubcommand(subcmd string, args []string, stdout, stderr io.Writer, promp
 			return 0
 		}
 
-		ctl.RenderInitCredentials(stdout, res.DataDir, res.PanelPath, res.AdminPassword, res.SubToken, res.WorkerToken)
+		ctl.RenderInitCredentials(stdout, res.DataDir, res.PanelPath, res.AdminPassword, res.WorkerToken)
 		return 0
 
 	case "reset-password":

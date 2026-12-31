@@ -194,3 +194,76 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// 13. POST /api/shortlink/delete (admin, deletes Sink short link and local user tracking record)
+func (rt *Router) handleShortlinkDelete(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeStandardError(w, http.StatusMethodNotAllowed, "Method Not Allowed", "INTERNAL_ERROR")
+		return
+	}
+	body, err := readJSONWithLimit(w, r, maxNormalBodyBytes)
+	if err != nil {
+		writeBodyReadFail(w, err, "请求格式错误")
+		return
+	}
+	slug := trimmedStr(body, "slug")
+	if slug == "" || !shortSlugRe.MatchString(slug) {
+		writeFailMessage(w, http.StatusBadRequest, "短链后缀无效")
+		return
+	}
+
+	cfg, _, sinkEnabled := rt.resolveActiveSinkConfig(r.Context())
+	reqAPIURL := ""
+	if rawAPI := trimmedStr(body, "apiUrl"); rawAPI != "" {
+		if norm, normErr := normalizeSinkAPIURL(rawAPI); normErr == nil {
+			reqAPIURL = norm
+		} else {
+			reqAPIURL = strings.TrimRight(rawAPI, "/")
+		}
+	}
+	effectiveAPIURL := reqAPIURL
+	if effectiveAPIURL == "" && sinkEnabled {
+		effectiveAPIURL = cfg.APIURL
+	}
+
+	if sinkEnabled && (reqAPIURL == "" || strings.EqualFold(reqAPIURL, cfg.APIURL)) {
+		if err := rt.sinkDeleteLink(r.Context(), cfg, slug); err != nil {
+			writeFailMessage(w, http.StatusBadGateway, "删除 Sink 短链失败: "+err.Error())
+			return
+		}
+	}
+
+	if effectiveAPIURL != "" {
+		_ = rt.data.DeleteUserShortLinkBySlug(r.Context(), effectiveAPIURL, slug)
+	}
+
+	userID := trimmedStr(body, "userId")
+	primaryShortURL := ""
+	if userID != "" {
+		if sub, found, sErr := rt.data.GetUserSubscriptionByUserID(r.Context(), userID); sErr == nil && found && sub != nil {
+			primaryShortURL = sub.ShortLink
+			trimmedPrimary := strings.TrimSpace(sub.ShortLink)
+			matchesPrimary := (effectiveAPIURL != "" && strings.EqualFold(extractSlugFromShortURL(trimmedPrimary, effectiveAPIURL), slug)) ||
+				strings.HasSuffix(strings.ToLower(trimmedPrimary), "/"+strings.ToLower(slug))
+			if matchesPrimary {
+				nextPrimary := ""
+				if rem, rErr := rt.data.ListUserShortLinksByUserIDs(r.Context(), []string{userID}); rErr == nil {
+					for _, rec := range rem {
+						if strings.TrimSpace(rec.ShortURL) != "" {
+							nextPrimary = strings.TrimSpace(rec.ShortURL)
+							break
+						}
+					}
+				}
+				_, _ = rt.data.UpdateUserSubscriptionShortLink(r.Context(), userID, nextPrimary)
+				primaryShortURL = nextPrimary
+			}
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":   true,
+		"slug":      slug,
+		"shortLink": primaryShortURL,
+	})
+}

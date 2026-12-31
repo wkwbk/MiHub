@@ -247,7 +247,6 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	// Enable Sink shortLink in settings.
 	code, resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/settings", map[string]any{
 		"profileToken": "sub",
-		"myToken":      "global-tok",
 		"shortLink": map[string]any{
 			"enabled":  true,
 			"apiUrl":   sink.server.URL,
@@ -364,6 +363,9 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	if code != http.StatusOK || patchResp["success"] != true {
 		t.Fatalf("patch user token failed: %d %+v", code, patchResp)
 	}
+	if syncMap, _ := patchResp["shortLinkSync"].(map[string]any); syncMap == nil || syncMap["updated"] != float64(3) {
+		t.Fatalf("expected shortLinkSync.updated=3 in patch member response, got %+v", patchResp["shortLinkSync"])
+	}
 
 	sink.mu.Lock()
 	if got := sink.links["vip-univ"].URL; got != "https://mihub.example.com/sub/"+longTok {
@@ -414,6 +416,9 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	if code != http.StatusOK || rotResp["success"] != true {
 		t.Fatalf("rotate-token failed: %d %+v", code, rotResp)
 	}
+	if syncMap, _ := rotResp["shortLinkSync"].(map[string]any); syncMap == nil || syncMap["updated"] != float64(3) {
+		t.Fatalf("expected shortLinkSync.updated=3 in rotate-token response, got %+v", rotResp["shortLinkSync"])
+	}
 	rotatedTok := rotResp["data"].(map[string]any)["subscription"].(map[string]any)["token"].(string)
 	if rotatedTok == "" || rotatedTok == longTok {
 		t.Fatalf("expected rotated token distinct from %q, got %q", longTok, rotatedTok)
@@ -453,10 +458,30 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	}
 	sink.mu.Unlock()
 
-	// === Test D: Delete user 1 -> deletes all 3 short links, keeps user 2 ===
+	// === Test C2: Delete single tracked short link via POST /api/shortlink/delete ===
+	code, delSingleResp := doAdminJSON(t, baseURL, http.MethodPost, "/api/shortlink/delete", map[string]any{
+		"slug":   "vip-univ",
+		"userId": u1ID,
+	})
+	if code != http.StatusOK || delSingleResp["success"] != true {
+		t.Fatalf("delete single shortlink failed: %d %+v", code, delSingleResp)
+	}
+	if gotPrimary, _ := delSingleResp["shortLink"].(string); gotPrimary != sink.server.URL+"/vip-clash" {
+		t.Fatalf("expected primary shortLink fallback to vip-clash, got %q", gotPrimary)
+	}
+	sink.mu.Lock()
+	if _, exists := sink.links["vip-univ"]; exists {
+		t.Fatalf("expected vip-univ deleted from Sink")
+	}
+	sink.mu.Unlock()
+
+	// === Test D: Delete user 1 -> deletes remaining 2 short links, keeps user 2 ===
 	code, delResp := doAdminJSON(t, baseURL, http.MethodDelete, "/api/members/"+u1ID, nil)
 	if code != http.StatusOK || delResp["success"] != true {
 		t.Fatalf("delete user 1 failed: %d %+v", code, delResp)
+	}
+	if syncMap, _ := delResp["shortLinkSync"].(map[string]any); syncMap == nil || syncMap["deleted"] != float64(2) {
+		t.Fatalf("expected shortLinkSync.deleted=2 in delete member response, got %+v", delResp["shortLinkSync"])
 	}
 	sink.mu.Lock()
 	for _, gone := range []string{"vip-univ", "vip-clash", "vip-untracked"} {

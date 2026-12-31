@@ -59,6 +59,7 @@ export const API_ENDPOINTS = {
   // 短链服务
   SHORTLINK_TEST: '/api/shortlink/test',
   SHORTLINK_CREATE: '/api/shortlink/create',
+  SHORTLINK_DELETE: '/api/shortlink/delete',
 
   // 备份与 WebDAV / R2
   BACKUP_EXPORT: '/api/backup/export',

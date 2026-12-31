@@ -800,13 +800,14 @@ func (rt *Router) handleGlobalMemberPatch(w http.ResponseWriter, r *http.Request
 		nextSub.PlanID = targetPlanID
 	}
 
+	var shortLinkSync *shortLinkSyncSummary
 	if nextSub != nil {
 		if _, subErr := rt.data.UpsertUserSubscription(ctx, *nextSub); subErr != nil {
 			rt.writeInternalFailMessage(w, r, "members.update_sub", subErr, "更新订阅策略失败")
 			return
 		}
 		if oldToken != "" && !strings.EqualFold(oldToken, nextSub.Token) {
-			_ = rt.syncSinkOnUserTokenUpdated(ctx, memberID, oldToken, nextSub.Token)
+			shortLinkSync = rt.syncSinkOnUserTokenUpdated(ctx, memberID, oldToken, nextSub.Token)
 		}
 	}
 
@@ -822,10 +823,14 @@ func (rt *Router) handleGlobalMemberPatch(w http.ResponseWriter, r *http.Request
 		"memberId": memberID,
 		"enable":   updated.Enable,
 	})
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"success": true,
 		"data":    payload,
-	})
+	}
+	if shortLinkSync != nil {
+		resp["shortLinkSync"] = shortLinkSync
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleGlobalMemberDelete(w http.ResponseWriter, r *http.Request, memberID string) {
@@ -848,15 +853,19 @@ func (rt *Router) handleGlobalMemberDelete(w http.ResponseWriter, r *http.Reques
 	_, _ = rt.SyncMasterProfileBindings(ctx)
 	rt.invalidateUserSubCaches(ctx, memberID)
 	invalidateNodeCaches(ctx, rt.cache, rt.data)
-	_ = rt.syncSinkOnUserDeleted(ctx, memberID, sub, trackedLinks)
+	shortLinkSync := rt.syncSinkOnUserDeleted(ctx, memberID, sub, trackedLinks)
 
 	rt.recordAudit(r, "members", "delete", memberID, "success", map[string]any{
 		"memberId": memberID,
 	})
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"success":   true,
 		"deletedId": memberID,
-	})
+	}
+	if shortLinkSync != nil {
+		resp["shortLinkSync"] = shortLinkSync
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleGlobalMemberRotateToken(w http.ResponseWriter, r *http.Request, memberID string) {
@@ -881,18 +890,23 @@ func (rt *Router) handleGlobalMemberRotateToken(w http.ResponseWriter, r *http.R
 		writeFailMessage(w, http.StatusNotFound, "用户订阅记录不存在")
 		return
 	}
+	var shortLinkSync *shortLinkSyncSummary
 	if oldSub != nil && oldSub.Token != "" {
-		_ = rt.syncSinkOnUserTokenUpdated(ctx, memberID, oldSub.Token, updatedSub.Token)
+		shortLinkSync = rt.syncSinkOnUserTokenUpdated(ctx, memberID, oldSub.Token, updatedSub.Token)
 	}
 	rt.invalidateUserSubCaches(ctx, memberID)
 	invalidateNodeCaches(ctx, rt.cache, rt.data)
 	rt.recordAudit(r, "members", "rotate_token", memberID, "success", map[string]any{
 		"memberId": memberID,
 	})
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"success": true,
 		"data":    rt.loadSingleUserOutletPayload(ctx, u),
-	})
+	}
+	if shortLinkSync != nil {
+		resp["shortLinkSync"] = shortLinkSync
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleGlobalMemberResetUsage(w http.ResponseWriter, r *http.Request, memberID string) {
