@@ -2,8 +2,6 @@ import type {
   OperatorTraceResult,
   ParseSubscriptionResponse,
   ProfileConfig,
-  ProfileSelfHostedSource,
-  SelfHostedSourcePreviewResult,
   SubscriptionItem,
   SubscriptionUserInfo,
 } from '@/core/types.js';
@@ -407,31 +405,6 @@ export async function uploadPublicIcon(blob: Blob): Promise<{
 
 export async function fetchNodePreview<T = Record<string, unknown>>(endpoint: string, payload: object): Promise<T> {
   return await api.post<T>(endpoint, payload);
-}
-
-export async function previewSelfHostedSource(
-  selfHostedSource: ProfileSelfHostedSource,
-): Promise<SelfHostedSourcePreviewResult> {
-  const res = await api.post<{ success?: boolean; data?: SelfHostedSourcePreviewResult }>(
-    API_ENDPOINTS.PROFILES_PREVIEW_SELF_HOSTED_SOURCE,
-    { selfHostedSource },
-  );
-  return (
-    res.data ?? {
-      matchedWorkers: [],
-      matchedInbounds: [],
-      summary: {
-        totalWorkers: 0,
-        onlineWorkers: 0,
-        offlineWorkers: 0,
-        totalInbounds: 0,
-        activeInbounds: 0,
-        skippedOfflineInbounds: 0,
-        totalVariants: 0,
-        estimatedNodeCount: 0,
-      },
-    }
-  );
 }
 
 export async function simulateSubscription(

@@ -7,24 +7,21 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent"
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
 
 type builtSubscriptionPipeline struct {
-	IsExpired              bool
-	Nodes                  []string
-	NodeIRs                []*core.NodeIR
-	ClashProxyProviders    []subscription.ClashProxyProviderSpec
-	RealNodeCount          int
-	SkippedAuthSelfHosted  int
-	UsedPreviewPlaceholder bool
-	AggregatedUserInfo     map[string]int64
-	SourceResults          []subscription.FetchSubscriptionResult
-	ServedCache            bool
-	ServedStale            bool
+	IsExpired           bool
+	Nodes               []string
+	NodeIRs             []*core.NodeIR
+	ClashProxyProviders []subscription.ClashProxyProviderSpec
+	RealNodeCount       int
+	AggregatedUserInfo  map[string]int64
+	SourceResults       []subscription.FetchSubscriptionResult
+	ServedCache         bool
+	ServedStale         bool
 }
 
 func isClashProxyProviderSub(sub map[string]any) bool {
@@ -63,65 +60,6 @@ func buildClashProxyProviderSpec(sub map[string]any, prefixCfg effectivePrefixSe
 	}
 }
 
-func isProfileExpired(_ map[string]any) bool {
-	return false
-}
-
-func isBoundAgentUserInactive(u protocol.UserSpec, nowMs int64) (inactive bool, expiredOrExhausted bool) {
-	expired := u.ExpiryTime > 0 && u.ExpiryTime <= nowMs
-	exhausted := u.QuotaDisabled || (u.TotalGB > 0 && u.Up+u.Down >= u.TotalGB)
-	return !u.Enable || expired || exhausted, expired || exhausted
-}
-
-type subscriptionRequestIdentity struct {
-	UserID                       string
-	IsConcreteUser               bool // true when scoped to a concrete user (standard or temporary)
-	UserKind                     string
-	PreviewPlaceholderSelfHosted bool
-	UserSub                      *repo.UserSubscription
-}
-
-// resolveRequestIdentity determines the effective proxy identity for a subscription request.
-// Public users are strictly anonymous (never inject self-hosted credentials).
-func resolveRequestIdentity(user *protocol.UserSpec) subscriptionRequestIdentity {
-	if user == nil {
-		return subscriptionRequestIdentity{}
-	}
-	kind := protocol.NormalizeUserKind(user.Kind)
-	if kind == protocol.UserKindPublic {
-		return subscriptionRequestIdentity{
-			UserID:         "",
-			IsConcreteUser: false,
-			UserKind:       kind,
-		}
-	}
-	uid := strings.TrimSpace(user.ID)
-	return subscriptionRequestIdentity{
-		UserID:         uid,
-		IsConcreteUser: uid != "",
-		UserKind:       kind,
-	}
-}
-
-func (rt *Router) isRequestMemberInactive(identity subscriptionRequestIdentity) bool {
-	return rt.subSvc.isRequestMemberInactive(identity)
-}
-
-func profileUsesSelfHostedSource(p map[string]any) (protocol.ProfileSelfHostedSource, bool) {
-	if p == nil {
-		return protocol.ProfileSelfHostedSource{}, false
-	}
-	raw, exists := p["selfHostedSource"]
-	if !exists || raw == nil {
-		return protocol.ProfileSelfHostedSource{}, false
-	}
-	src, ok, err := protocol.ParseProfileSelfHostedSource(raw)
-	if err != nil || !ok || !src.Enabled {
-		return protocol.ProfileSelfHostedSource{}, false
-	}
-	return src, true
-}
-
 func (rt *Router) newOperatorContext(ctx context.Context, subName string) *core.OperatorContext {
 	return rt.subSvc.newOperatorContext(ctx, subName)
 }
@@ -133,13 +71,13 @@ func (rt *Router) collectAndBuildSubscription(
 	searchParams map[string]string,
 	forceRefresh bool,
 ) builtSubscriptionPipeline {
-	return rt.collectAndBuildSubscriptionWithIdentity(
+	return rt.collectAndBuildSubscriptionForSubUser(
 		ctx,
 		profile,
 		settingsMain,
 		searchParams,
 		forceRefresh,
-		resolveRequestIdentity(nil),
+		nil,
 	)
 }
 
@@ -157,17 +95,15 @@ type subscriptionPipelineBuilder struct {
 	settingsMain  map[string]any
 	searchParams  map[string]string
 	forceRefresh  bool
-	identity      subscriptionRequestIdentity
+	subUser       *repo.SubUser
 
-	aggInfo                map[string]int64
-	hasAggInfo             bool
-	isolateMemberUserInfo  bool
-	sawSelfHostedSource    bool
-	skippedAuthSelfHosted  int
-	usedPreviewPlaceholder bool
-	unlimitedUserSnapshot  *protocol.UserSpec
-	mergeStrategy          string
-	countedAgentUsers      map[string]struct{}
+	aggInfo                 map[string]int64
+	hasAggInfo              bool
+	sawSelfHostedUsers      int
+	inactiveSelfHostedUsers int
+	unlimitedSelfHosted     []agent.SelfHostedResolveResult
+	mergeStrategy           string
+	countedAgentUsers       map[string]struct{}
 
 	allResources []map[string]any
 	resourceMap  map[string]map[string]any
@@ -194,7 +130,7 @@ func newSubscriptionPipelineBuilder(
 	settingsMain map[string]any,
 	searchParams map[string]string,
 	forceRefresh bool,
-	identity subscriptionRequestIdentity,
+	subUser *repo.SubUser,
 ) *subscriptionPipelineBuilder {
 	return &subscriptionPipelineBuilder{
 		svc:               svc,
@@ -204,7 +140,7 @@ func newSubscriptionPipelineBuilder(
 		settingsMain:      settingsMain,
 		searchParams:      searchParams,
 		forceRefresh:      forceRefresh,
-		identity:          identity,
+		subUser:           subUser,
 		aggInfo:           make(map[string]int64),
 		mergeStrategy:     strings.ToLower(trimmedStr(settingsMain, "mergeExpireStrategy")),
 		countedAgentUsers: make(map[string]struct{}),
@@ -215,20 +151,22 @@ func newSubscriptionPipelineBuilder(
 	}
 }
 
-func (b *subscriptionPipelineBuilder) mergeAgentUserInfo(u protocol.UserSpec) {
-	if u.ID == "" {
+func (b *subscriptionPipelineBuilder) mergeSelfHostedUserInfo(res agent.SelfHostedResolveResult) {
+	if res.UserID == "" {
 		return
 	}
-	if _, seen := b.countedAgentUsers[u.ID]; seen {
+	if _, seen := b.countedAgentUsers[res.UserID]; seen {
 		return
 	}
-	b.countedAgentUsers[u.ID] = struct{}{}
+	b.countedAgentUsers[res.UserID] = struct{}{}
 	b.hasAggInfo = true
-	b.aggInfo["upload"] += u.Up
-	b.aggInfo["download"] += u.Down
-	b.aggInfo["total"] += u.TotalGB
-	if u.ExpiryTime > 0 {
-		expSec := u.ExpiryTime / 1000
+	b.aggInfo["upload"] += res.Upload
+	b.aggInfo["download"] += res.Download
+	if res.Total > 0 {
+		b.aggInfo["total"] += res.Total
+	}
+	if res.ExpiryTimeMs > 0 {
+		expSec := res.ExpiryTimeMs / 1000
 		if b.aggInfo["expire"] == 0 {
 			b.aggInfo["expire"] = expSec
 		} else if b.mergeStrategy == "min" {
@@ -239,67 +177,6 @@ func (b *subscriptionPipelineBuilder) mergeAgentUserInfo(u protocol.UserSpec) {
 			b.aggInfo["expire"] = expSec
 		}
 	}
-}
-
-func (b *subscriptionPipelineBuilder) checkInactiveOrExpired(nowMs int64) (builtSubscriptionPipeline, bool) {
-	// Enforce user UserInfo isolation & full-subscription block when a concrete user is inactive.
-	if b.identity.IsConcreteUser && b.svc.deps.master != nil {
-		u, uFound := b.svc.deps.master.GetUserSnapshot(b.identity.UserID)
-		if uFound {
-			if u.TotalGB > 0 || u.ExpiryTime > 0 {
-				b.isolateMemberUserInfo = true
-				b.hasAggInfo = true
-				b.countedAgentUsers[u.ID] = struct{}{}
-				b.aggInfo["upload"] = u.Up
-				b.aggInfo["download"] = u.Down
-				if u.TotalGB > 0 {
-					b.aggInfo["total"] = u.TotalGB
-				}
-				if u.ExpiryTime > 0 {
-					b.aggInfo["expire"] = u.ExpiryTime / 1000
-				}
-			} else {
-				uCopy := u
-				b.unlimitedUserSnapshot = &uCopy
-			}
-		}
-		inactive := !uFound
-		if uFound {
-			inactive, _ = isBoundAgentUserInactive(u, nowMs)
-		}
-		if inactive {
-			if !b.hasAggInfo && uFound {
-				b.mergeAgentUserInfo(u)
-			}
-			var inactiveInfo map[string]int64
-			if b.hasAggInfo {
-				inactiveInfo = b.aggInfo
-			}
-			return builtSubscriptionPipeline{
-				IsExpired:          true,
-				Nodes:              []string{expiredProfileNodeURL},
-				NodeIRs:            core.ExtractNodeIRs(expiredProfileNodeURL),
-				RealNodeCount:      0,
-				AggregatedUserInfo: inactiveInfo,
-			}, true
-		}
-	}
-
-	if isProfileExpired(b.profile) {
-		var expiredInfo map[string]int64
-		if b.hasAggInfo {
-			expiredInfo = b.aggInfo
-		}
-		return builtSubscriptionPipeline{
-			IsExpired:          true,
-			Nodes:              []string{expiredProfileNodeURL},
-			NodeIRs:            core.ExtractNodeIRs(expiredProfileNodeURL),
-			RealNodeCount:      0,
-			AggregatedUserInfo: expiredInfo,
-		}, true
-	}
-
-	return builtSubscriptionPipeline{}, false
 }
 
 func (b *subscriptionPipelineBuilder) loadCatalogAndCollectRemoteSubs() {
@@ -413,7 +290,7 @@ func (b *subscriptionPipelineBuilder) loadCatalogAndCollectRemoteSubs() {
 
 func (b *subscriptionPipelineBuilder) fetchUpstreamSubs() {
 	cacheTTL := subscription.ShortCacheTTL
-	if mins := resolveFetchMinIntervalMinutes(b.identity.UserSub, b.settingsMain); mins > 0 {
+	if mins := resolveFetchMinIntervalMinutes(b.subUser, b.settingsMain); mins > 0 {
 		if d := time.Duration(mins) * time.Minute; d > cacheTTL {
 			cacheTTL = d
 		}
@@ -557,7 +434,7 @@ func (b *subscriptionPipelineBuilder) processSubNodes(sub map[string]any, ownerP
 		}
 	}
 
-	if !b.isolateMemberUserInfo && len(res.UserInfo) > 0 {
+	if len(res.UserInfo) > 0 {
 		if !toBoolFlag(sub["excludeTraffic"]) {
 			b.hasAggInfo = true
 			b.aggInfo["upload"] += res.UserInfo["upload"]
@@ -619,39 +496,56 @@ func (b *subscriptionPipelineBuilder) assemblePlanNodes(rootPlan map[string]any)
 		}
 		var scopeNodes []*core.NodeIR
 
-		// Source 1: dynamic self-hosted source evaluated with request identity (admin preview uses placeholder credentials; anonymous/public emits clientless only).
-		shSrc, hasSelfHosted := profileUsesSelfHostedSource(p)
-		if hasSelfHosted && b.svc.deps.master != nil {
-			b.sawSelfHostedSource = true
-			var (
-				shRes agent.SelfHostedResolveResult
-				shErr error
-			)
-			if b.identity.UserID == "" && b.identity.PreviewPlaceholderSelfHosted {
-				shRes, shErr = b.svc.deps.master.ResolveProfileNodesForPreview(b.ctx, shSrc)
-				if shErr == nil && len(shRes.Nodes) > 0 {
-					b.usedPreviewPlaceholder = true
+		// Source 1: Mode 2 self-hosted users selected directly on the plan (finished node sources).
+		shUserIDs := dedupStringSlice(toStringSlice(p["selfHostedUsers"]), true)
+		if len(shUserIDs) > 0 && b.svc.deps.master != nil {
+			for _, uid := range shUserIDs {
+				b.sawSelfHostedUsers++
+				shRes, shErr := b.svc.deps.master.ResolveAgentUserNodes(b.ctx, uid)
+				if shErr != nil || !shRes.UserFound {
+					b.inactiveSelfHostedUsers++
+					continue
 				}
-			} else {
-				shRes, shErr = b.svc.deps.master.ResolveProfileNodesForMember(b.ctx, shSrc, b.identity.UserID)
-			}
-			if shErr == nil {
-				b.skippedAuthSelfHosted += shRes.SkippedAuthRequired
-				if !shRes.MemberInactive {
-					for _, shNode := range shRes.Nodes {
-						if _, dup := emittedNode[shNode.Key]; dup {
-							continue
-						}
-						emittedNode[shNode.Key] = struct{}{}
-						synthNode := map[string]any{
-							"name":    shNode.Name,
-							"url":     shNode.URL,
-							"enabled": true,
-						}
-						if ir, ok := b.buildManualNodeIR(synthNode); ok {
-							scopeNodes = append(scopeNodes, ir)
-						}
+				if shRes.Total > 0 || shRes.ExpiryTimeMs > 0 {
+					b.mergeSelfHostedUserInfo(shRes)
+				} else {
+					b.unlimitedSelfHosted = append(b.unlimitedSelfHosted, shRes)
+				}
+				if !shRes.Active {
+					b.inactiveSelfHostedUsers++
+					continue
+				}
+				firstUserTag := ""
+				if len(shRes.Tags) > 0 {
+					firstUserTag = strings.TrimSpace(shRes.Tags[0])
+				}
+				for _, shNode := range shRes.Nodes {
+					if _, dup := emittedNode[shNode.Key]; dup {
+						continue
 					}
+					emittedNode[shNode.Key] = struct{}{}
+					rawURL := strings.TrimSpace(shNode.URL)
+					if rawURL == "" {
+						continue
+					}
+					if b.plusAsSpace {
+						rawURL = applyPlusAsSpaceToManualURL(rawURL)
+					}
+					if shNode.Name != "" {
+						rawURL = core.SetNodeName(rawURL, shNode.Name)
+					}
+					ir := core.ParseURLToNodeIR(rawURL, core.ParseNodeIROptions{ExtractMetadata: true, Validate: core.BoolPtr(false)})
+					if ir == nil {
+						continue
+					}
+					if shNode.Name != "" {
+						ir = core.SetNodeIRName(ir, shNode.Name)
+					}
+					ir.SourceURL = rawURL
+					if b.prefixCfg.PrependTagName && firstUserTag != "" {
+						ir = core.PrependNodeIRName(ir, firstUserTag)
+					}
+					scopeNodes = append(scopeNodes, ir)
 				}
 			}
 		}
@@ -786,16 +680,50 @@ func (b *subscriptionPipelineBuilder) finalizeNodes(combinedIRs []*core.NodeIR) 
 		}
 	}
 
-	// For unlimited/non-expiring users on pure self-hosted profiles (no airport UserInfo aggregated),
-	// emit the user's own traffic counters cleanly.
-	if !b.isolateMemberUserInfo && !b.hasAggInfo && b.sawSelfHostedSource && b.unlimitedUserSnapshot != nil {
-		b.mergeAgentUserInfo(*b.unlimitedUserSnapshot)
+	// For unlimited/non-expiring self-hosted users when no capped source contributed UserInfo,
+	// emit their accumulated traffic counters cleanly.
+	if !b.hasAggInfo && len(b.unlimitedSelfHosted) > 0 {
+		for _, shRes := range b.unlimitedSelfHosted {
+			b.mergeSelfHostedUserInfo(shRes)
+		}
 	}
 
 	var finalInfo map[string]int64
 	if b.hasAggInfo {
 		finalInfo = b.aggInfo
 	}
+	if b.subUser != nil && !b.subUser.HideTrafficInfo {
+		var effExpSec int64
+		if b.subUser.ExpiresAt != nil && *b.subUser.ExpiresAt > 0 {
+			effExpSec = *b.subUser.ExpiresAt / 1000
+		} else if b.subUser.ExpireMode == "after_first_use" && b.subUser.FirstUsedAt == nil && b.subUser.ExpireDurationSec > 0 {
+			effExpSec = (time.Now().UnixMilli() + b.subUser.ExpireDurationSec*1000) / 1000
+		}
+		if effExpSec > 0 {
+			if finalInfo == nil {
+				finalInfo = make(map[string]int64)
+			}
+			if curExp := finalInfo["expire"]; curExp <= 0 || effExpSec < curExp {
+				finalInfo["expire"] = effExpSec
+			}
+		}
+	}
+
+	// Pure self-hosted plan whose referenced self-hosted users are all disabled/expired/exhausted -> emit expired notice.
+	if len(combinedIRs) == 0 && len(b.clashProvider) == 0 && len(b.remoteSubs) == 0 &&
+		b.sawSelfHostedUsers > 0 && b.inactiveSelfHostedUsers == b.sawSelfHostedUsers {
+		return builtSubscriptionPipeline{
+			IsExpired:          true,
+			Nodes:              []string{expiredProfileNodeURL},
+			NodeIRs:            core.ExtractNodeIRs(expiredProfileNodeURL),
+			RealNodeCount:      0,
+			AggregatedUserInfo: finalInfo,
+			SourceResults:      b.fetchResults,
+			ServedCache:        b.servedCache,
+			ServedStale:        b.servedStale,
+		}
+	}
+
 	if toBoolFlag(b.settingsMain["enableTrafficNode"]) && len(finalInfo) > 0 {
 		if infoNodes := buildTrafficInfoNodes(finalInfo); len(infoNodes) > 0 {
 			infoIRs := make([]*core.NodeIR, 0, len(infoNodes))
@@ -810,16 +738,14 @@ func (b *subscriptionPipelineBuilder) finalizeNodes(combinedIRs []*core.NodeIR) 
 	}
 
 	return builtSubscriptionPipeline{
-		Nodes:                  subscription.NodeIRsToURIs(combinedIRs),
-		NodeIRs:                combinedIRs,
-		ClashProxyProviders:    b.clashProvider,
-		RealNodeCount:          realCount,
-		SkippedAuthSelfHosted:  b.skippedAuthSelfHosted,
-		UsedPreviewPlaceholder: b.usedPreviewPlaceholder,
-		AggregatedUserInfo:     finalInfo,
-		SourceResults:          b.fetchResults,
-		ServedCache:            b.servedCache,
-		ServedStale:            b.servedStale,
+		Nodes:               subscription.NodeIRsToURIs(combinedIRs),
+		NodeIRs:             combinedIRs,
+		ClashProxyProviders: b.clashProvider,
+		RealNodeCount:       realCount,
+		AggregatedUserInfo:  finalInfo,
+		SourceResults:       b.fetchResults,
+		ServedCache:         b.servedCache,
+		ServedStale:         b.servedStale,
 	}
 }
 
@@ -860,16 +786,16 @@ func applyIncludeExcludeIR(nodes []*core.NodeIR, excludeStr, includeStr string) 
 	return nodes
 }
 
-func (rt *Router) collectAndBuildSubscriptionWithIdentity(
+func (rt *Router) collectAndBuildSubscriptionForSubUser(
 	ctx context.Context,
 	profile map[string]any,
 	settingsMain map[string]any,
 	searchParams map[string]string,
 	forceRefresh bool,
-	identity subscriptionRequestIdentity,
+	subUser *repo.SubUser,
 ) builtSubscriptionPipeline {
 	if profile == nil {
-		return rt.subSvc.collectAndBuildForPlan(ctx, nil, true, settingsMain, searchParams, forceRefresh, identity)
+		return rt.subSvc.collectAndBuildForPlan(ctx, nil, true, settingsMain, searchParams, forceRefresh, subUser)
 	}
-	return rt.subSvc.collectAndBuildForPlan(ctx, profile, false, settingsMain, searchParams, forceRefresh, identity)
+	return rt.subSvc.collectAndBuildForPlan(ctx, profile, false, settingsMain, searchParams, forceRefresh, subUser)
 }

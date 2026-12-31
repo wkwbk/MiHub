@@ -66,16 +66,16 @@ func TestOpenMigrateIdempotentAndConcurrentReadWrite(t *testing.T) {
 	}
 
 	// Verify core schema tables and columns exist.
-	for _, tbl := range []string{"user_subscriptions", "user_sub_ips", "user_short_links", "agent_member_traffic_history"} {
+	for _, tbl := range []string{"sub_users", "sub_user_ips", "sub_user_short_links", "agent_member_traffic_history"} {
 		var name string
 		if err := database.Reader.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&name); err != nil || name != tbl {
 			t.Fatalf("expected table %q after migration, got name=%q err=%v", tbl, name, err)
 		}
 	}
-	for _, col := range []string{"kind"} {
+	{
 		var found int
-		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('agent_users') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
-			t.Fatalf("expected column agent_users.%s after migration, got found=%d err=%v", col, found, err)
+		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('agent_users') WHERE name = 'kind'`).Scan(&found); err != nil || found != 0 {
+			t.Fatalf("expected agent_users.kind absent after migration, got found=%d err=%v", found, err)
 		}
 	}
 
@@ -196,17 +196,17 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		t.Fatalf("expected 1 baseline migration, got %d", migCount)
 	}
 
-	// Verify core single-outlet tables and columns exist.
-	for _, tbl := range []string{"user_subscriptions", "agent_member_traffic_history"} {
+	// Verify core decoupled tables and columns exist.
+	for _, tbl := range []string{"sub_users", "sub_user_ips", "sub_user_short_links", "agent_member_traffic_history"} {
 		var name string
 		if err := database.Reader.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&name); err != nil || name != tbl {
 			t.Fatalf("expected table %q after migration, got name=%q err=%v", tbl, name, err)
 		}
 	}
-	for _, col := range []string{"kind"} {
+	for _, col := range []string{"id", "name", "kind", "enabled", "plan_id", "token"} {
 		var found int
-		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('agent_users') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
-			t.Fatalf("expected column agent_users.%s after migration, got found=%d err=%v", col, found, err)
+		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('sub_users') WHERE name = ?`, col).Scan(&found); err != nil || found != 1 {
+			t.Fatalf("expected column sub_users.%s after migration, got found=%d err=%v", col, found, err)
 		}
 	}
 	for _, col := range []string{"user_id", "user_name", "source_count", "success_count", "fail_count"} {
@@ -294,9 +294,9 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		"agent_traffic_history",
 		"agent_netdiag_history",
 		"audit_logs",
-		"user_short_links",
-		"user_subscriptions",
-		"user_sub_ips",
+		"sub_user_short_links",
+		"sub_users",
+		"sub_user_ips",
 		"agent_member_traffic_history",
 		"sub_access_events",
 		"public_icons",
@@ -353,7 +353,7 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		}
 	}
 
-	for _, deadTbl := range []string{"access_logs", "profile_shares", "profile_members", "profile_share_ips", "profile_short_links", "user_plans"} {
+	for _, deadTbl := range []string{"access_logs", "profile_shares", "profile_members", "profile_share_ips", "profile_short_links", "user_plans", "user_subscriptions", "user_sub_ips", "user_short_links"} {
 		var cnt int
 		if err := database.Reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, deadTbl).Scan(&cnt); err != nil {
 			t.Fatalf("check absent table %s: %v", deadTbl, err)
@@ -403,11 +403,11 @@ func assertBaselineSchemaAndIndexes(t *testing.T, ctx context.Context, database 
 		"idx_audit_logs_action",
 		"idx_audit_logs_status",
 		"idx_agent_users_email",
-		"idx_agent_users_kind",
-		"idx_user_short_links_user_id",
-		"idx_user_subscriptions_token_nocase",
-		"idx_user_subscriptions_plan_id",
-		"idx_user_sub_ips_last_seen",
+		"idx_sub_user_short_links_user_id",
+		"idx_sub_users_token_nocase",
+		"idx_sub_users_plan_id",
+		"idx_sub_users_kind",
+		"idx_sub_user_ips_last_seen",
 		"idx_member_traffic_hour",
 		"idx_member_traffic_worker_hour",
 		"idx_sub_access_events_ts",
@@ -491,11 +491,11 @@ func TestFreshBaselineSchemaIdempotentAndExplainQueryPlan(t *testing.T) {
 			mustNotHave: []string{"SCAN audit_logs", "USE TEMP B-TREE FOR ORDER BY"},
 		},
 		{
-			name:        "UserSubscriptionsTokenNoCase",
-			query:       `SELECT user_id, token FROM user_subscriptions WHERE token = ? COLLATE NOCASE`,
+			name:        "SubUsersTokenNoCase",
+			query:       `SELECT id, token FROM sub_users WHERE token = ? COLLATE NOCASE`,
 			args:        []any{"u_test123"},
-			mustContain: []string{"idx_user_subscriptions_token_nocase"},
-			mustNotHave: []string{"SCAN user_subscriptions"},
+			mustContain: []string{"idx_sub_users_token_nocase"},
+			mustNotHave: []string{"SCAN sub_users"},
 		},
 		{
 			name:        "SubAccessEventsKindTsDesc",

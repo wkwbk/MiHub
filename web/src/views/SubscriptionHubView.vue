@@ -12,7 +12,7 @@ const MySubscriptionsView = defineAsyncPanel(loadMySubscriptionsView, {
 <script lang="ts" setup>
 import type { Component } from 'vue';
 import { computed, markRaw, onMounted, onUnmounted } from 'vue';
-import { CloudDownload, Users } from '@lucide/vue';
+import { CloudDownload, Link2 } from '@lucide/vue';
 import WorkspaceTabsTopBar from '@/components/layout/WorkspaceTabsTopBar.vue';
 import { useWorkspaceTabs } from '@/composables/useWorkspaceTabs.js';
 import { SUBSCRIPTION_HUB_TABS, type SubscriptionHubTab } from '@/constants/navigation.js';
@@ -22,7 +22,7 @@ import { scheduleIdlePrefetch, type PrefetchLoader } from '@/utils/prefetch.js';
 import { SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY } from '@/utils/workspace-tab-memory.js';
 
 const TAB_ICONS: Record<SubscriptionHubTab, Component> = {
-  users: markRaw(Users),
+  users: markRaw(Link2),
   profiles: markRaw(CloudDownload),
 };
 

@@ -195,8 +195,8 @@ func TestOperatorsPreviewAPIAndPrecedenceInExporters(t *testing.T) {
 	}); code != http.StatusOK {
 		t.Fatalf("update profile failed: %d %+v", code, res)
 	}
-	if code, uRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "OpUser",
+	if code, uRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "OpUser",
 		"kind":   "standard",
 		"token":  "op-profile",
 		"planId": profileID,

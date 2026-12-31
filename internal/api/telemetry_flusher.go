@@ -97,10 +97,10 @@ func (f *telemetryFlusher) Stop(ctx context.Context) {
 	_ = f.data.FlushTelemetry(flushCtx)
 }
 
-func (rt *Router) recordUnlimitedUserSubUseAsync(in repo.ConsumeUserSubInput) {
+func (rt *Router) recordUnlimitedSubUserUseAsync(in repo.ConsumeSubUserInput) {
 	if rt == nil || rt.data == nil || in.UserID == "" {
 		return
 	}
-	rt.data.RecordUnlimitedUserSubUsePending(in)
+	rt.data.RecordUnlimitedSubUserUsePending(in)
 	rt.telemetry.Ensure()
 }

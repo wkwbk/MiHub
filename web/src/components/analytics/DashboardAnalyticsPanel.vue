@@ -928,18 +928,17 @@ function formatLocationLabel(ev: { countryCode?: string; country?: string; city?
                 </div>
               </div>
             </div>
-          </div>
 
-          <PanelPagination
-            v-if="eventsTotal > eventsPageSize"
-            :current-page="eventsPage"
-            :total-items="eventsTotal"
-            :total-pages="eventsTotalPages"
-            class="mt-1 border-0 bg-transparent p-0 shadow-none"
-            show-total-items
-            variant="panel"
-            @change-page="handleEventsPageChange"
-          />
+            <PanelPagination
+              v-if="eventsTotal > eventsPageSize"
+              :current-page="eventsPage"
+              :total-items="eventsTotal"
+              :total-pages="eventsTotalPages"
+              show-total-items
+              variant="divider"
+              @change-page="handleEventsPageChange"
+            />
+          </div>
         </section>
       </div>
     </template>

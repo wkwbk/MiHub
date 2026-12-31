@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	CurrentVersion          = 3
+	CurrentVersion          = 4
 	RestoreSnapshotCacheKey = "mihub_restore_snapshot_latest"
 	RestoreSnapshotCacheTTL = 24 * time.Hour
 )
@@ -192,7 +192,7 @@ func normalizeExportScope(raw string) string {
 	}
 }
 
-// Export produces a full unfiltered v3 BackupPayload (zero secret stripping).
+// Export produces a full unfiltered v4 BackupPayload (zero secret stripping).
 func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayload, error) {
 	scope := normalizeExportScope(opts.Scope)
 	trigger := opts.Trigger
@@ -211,15 +211,15 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	if err != nil {
 		return nil, err
 	}
-	userSubscriptions, err := s.data.ListAllUserSubscriptions(ctx, time.Now().UnixMilli())
+	subUsers, err := s.data.ListAllSubUsers(ctx, time.Now().UnixMilli())
 	if err != nil {
 		return nil, err
 	}
-	userSubIPs, err := s.data.ListAllUserSubIPs(ctx)
+	subUserIPs, err := s.data.ListAllSubUserIPs(ctx)
 	if err != nil {
 		return nil, err
 	}
-	userShortLinks, err := s.data.ListAllUserShortLinks(ctx)
+	subUserShortLinks, err := s.data.ListAllSubUserShortLinks(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -240,9 +240,9 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	dataBlock := BackupDataBlock{
 		Subscriptions:        stripEntityVersions(subs),
 		Profiles:             stripEntityVersions(profiles),
-		UserSubscriptions:    userSubscriptions,
-		UserSubIPs:           userSubIPs,
-		UserShortLinks:       userShortLinks,
+		SubUsers:             subUsers,
+		SubUserIPs:           subUserIPs,
+		SubUserShortLinks:    subUserShortLinks,
 		MemberTrafficHistory: memberTrafficHistory,
 		RuleTemplates:        ruleTemplates,
 		Settings:             nil,
@@ -329,7 +329,7 @@ func (s *Service) Export(ctx context.Context, opts ExportOptions) (*BackupPayloa
 	}, nil
 }
 
-// NormalizePayload validates and normalizes a v3 mihub-backup payload.
+// NormalizePayload validates and normalizes a v4 mihub-backup payload, automatically upgrading v3 backups to v4.
 func NormalizePayload(raw any) (*BackupPayload, error) {
 	m, ok := raw.(map[string]any)
 	if !ok || m == nil {
@@ -345,7 +345,15 @@ func NormalizePayload(raw any) (*BackupPayload, error) {
 	if !hasVer {
 		return nil, fmt.Errorf("无效的备份文件格式")
 	}
-	if verNum != CurrentVersion {
+	switch verNum {
+	case CurrentVersion:
+	case 3:
+		upgraded, err := upgradeV3PayloadMap(m)
+		if err != nil {
+			return nil, err
+		}
+		m = upgraded
+	default:
 		return nil, fmt.Errorf("不支持的备份版本: %d", verNum)
 	}
 
@@ -475,12 +483,12 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			"message": "预检完成（未写入任何数据）",
 			"scope":   scope,
 			"restored": map[string]any{
-				"subscriptions":     len(payload.Data.Subscriptions),
-				"profiles":          len(payload.Data.Profiles),
-				"userSubscriptions": len(payload.Data.UserSubscriptions),
-				"ruleTemplates":     len(payload.Data.RuleTemplates),
-				"settings":          willRestoreSettings,
-				"agentMasterState":  willRestoreAgent,
+				"subscriptions":    len(payload.Data.Subscriptions),
+				"profiles":         len(payload.Data.Profiles),
+				"subUsers":         len(payload.Data.SubUsers),
+				"ruleTemplates":    len(payload.Data.RuleTemplates),
+				"settings":         willRestoreSettings,
+				"agentMasterState": willRestoreAgent,
 			},
 			"diff": map[string]any{
 				"subscriptions": subDiff,
@@ -571,7 +579,7 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 		}
 	}
 
-	restoredUserSubsCount := 0
+	restoredSubUsersCount := 0
 	restoreCoreAndOutletsInTx := func(txCtx context.Context, tx *sql.Tx) error {
 		// 1. Delete removed subscriptions/nodes & upsert incoming rows explicitly per table.
 		if err := s.data.DeleteSubscriptionsByIDsInTx(txCtx, tx, deleteSubIDs, false); err != nil {
@@ -595,59 +603,46 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 			return err
 		}
 
-		// 3. Restore user-FK-bound outlet tables against committed/in-tx agent_users.
-		validUserIDs := make(map[string]struct{})
-		uRows, uErr := tx.QueryContext(txCtx, `SELECT id FROM agent_users`)
-		if uErr != nil {
-			return uErr
-		}
-		for uRows.Next() {
-			var uid string
-			if sErr := uRows.Scan(&uid); sErr == nil && strings.TrimSpace(uid) != "" {
-				validUserIDs[uid] = struct{}{}
+		// 3. Restore decoupled subscription users & dependent IP/short-link tables (zero dependency on agent_users).
+		validSubUserIDs := make(map[string]struct{}, len(payload.Data.SubUsers))
+		validSubs := make([]repo.SubUser, 0, len(payload.Data.SubUsers))
+		for _, sub := range payload.Data.SubUsers {
+			uid := strings.TrimSpace(sub.ID)
+			if uid == "" || strings.TrimSpace(sub.Token) == "" {
+				continue
 			}
-		}
-		if rErr := uRows.Err(); rErr != nil {
-			uRows.Close()
-			return rErr
-		}
-		uRows.Close()
-
-		validSubs := make([]repo.UserSubscription, 0, len(payload.Data.UserSubscriptions))
-		for _, sub := range payload.Data.UserSubscriptions {
-			uid := strings.TrimSpace(sub.UserID)
-			if _, ok := validUserIDs[uid]; ok && strings.TrimSpace(sub.Token) != "" {
-				sub.PlanID = strings.TrimSpace(sub.PlanID)
-				if sub.PlanID != "" {
-					if _, okP := incomingProfIDs[sub.PlanID]; !okP {
-						sub.PlanID = ""
-					}
+			sub.ID = uid
+			sub.PlanID = strings.TrimSpace(sub.PlanID)
+			if sub.PlanID != "" {
+				if _, okP := incomingProfIDs[sub.PlanID]; !okP {
+					sub.PlanID = ""
 				}
-				validSubs = append(validSubs, sub)
 			}
+			validSubUserIDs[uid] = struct{}{}
+			validSubs = append(validSubs, sub)
 		}
-		if err := s.data.ReplaceAllUserSubscriptionsInTx(txCtx, tx, validSubs); err != nil {
+		if err := s.data.ReplaceAllSubUsersInTx(txCtx, tx, validSubs); err != nil {
 			return err
 		}
-		restoredUserSubsCount = len(validSubs)
+		restoredSubUsersCount = len(validSubs)
 
-		validIPs := make([]repo.UserSubIPRecord, 0, len(payload.Data.UserSubIPs))
-		for _, ipRec := range payload.Data.UserSubIPs {
-			if _, ok := validUserIDs[strings.TrimSpace(ipRec.UserID)]; ok {
+		validIPs := make([]repo.SubUserIPRecord, 0, len(payload.Data.SubUserIPs))
+		for _, ipRec := range payload.Data.SubUserIPs {
+			if _, ok := validSubUserIDs[strings.TrimSpace(ipRec.UserID)]; ok {
 				validIPs = append(validIPs, ipRec)
 			}
 		}
-		if err := s.data.ReplaceAllUserSubIPsInTx(txCtx, tx, validIPs); err != nil {
+		if err := s.data.ReplaceAllSubUserIPsInTx(txCtx, tx, validIPs); err != nil {
 			return err
 		}
 
-		validLinks := make([]repo.UserShortLinkRecord, 0, len(payload.Data.UserShortLinks))
-		for _, ln := range payload.Data.UserShortLinks {
-			if _, ok := validUserIDs[strings.TrimSpace(ln.UserID)]; ok && strings.TrimSpace(ln.Slug) != "" {
+		validLinks := make([]repo.SubUserShortLinkRecord, 0, len(payload.Data.SubUserShortLinks))
+		for _, ln := range payload.Data.SubUserShortLinks {
+			if _, ok := validSubUserIDs[strings.TrimSpace(ln.UserID)]; ok && strings.TrimSpace(ln.Slug) != "" {
 				validLinks = append(validLinks, ln)
 			}
 		}
-		if err := s.data.ReplaceAllUserShortLinksInTx(txCtx, tx, validLinks); err != nil {
+		if err := s.data.ReplaceAllSubUserShortLinksInTx(txCtx, tx, validLinks); err != nil {
 			return err
 		}
 
@@ -771,12 +766,12 @@ func (s *Service) Restore(ctx context.Context, raw any, opts RestoreOptions) (ma
 	}
 
 	restoredMap := map[string]any{
-		"subscriptions":     len(incomingSubs) + len(incomingNodes),
-		"profiles":          len(incomingProfs),
-		"userSubscriptions": restoredUserSubsCount,
-		"ruleTemplates":     len(payload.Data.RuleTemplates),
-		"settings":          willRestoreSettings,
-		"agentMasterState":  agentRestored,
+		"subscriptions":    len(incomingSubs) + len(incomingNodes),
+		"profiles":         len(incomingProfs),
+		"subUsers":         restoredSubUsersCount,
+		"ruleTemplates":    len(payload.Data.RuleTemplates),
+		"settings":         willRestoreSettings,
+		"agentMasterState": agentRestored,
 	}
 
 	return map[string]any{

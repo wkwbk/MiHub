@@ -6,6 +6,7 @@ import type {
   HostOverrideSpec,
   InboundSpec,
   RoutingProfileSpec,
+  UserSpec,
   WorkerInfo,
 } from '@/core/agent-types.js';
 
@@ -47,6 +48,12 @@ export function useAgentHubModals(options: UseAgentHubModalsOptions) {
   const deleteTargetWorker = ref<WorkerInfo | null>(null);
   const quickBindModalOpen = ref(false);
   const quickBindTargetWorkerId = ref('');
+  const agentUserModalOpen = ref(false);
+  const editingAgentUser = ref<UserSpec | null>(null);
+  const agentUserLinksModalOpen = ref(false);
+  const linksTargetAgentUser = ref<UserSpec | null>(null);
+  const agentUserTrafficModalOpen = ref(false);
+  const trafficTargetAgentUser = ref<UserSpec | null>(null);
 
   const lazyModals = useLazyModals({
     inbound: inboundModalOpen,
@@ -61,6 +68,9 @@ export function useAgentHubModals(options: UseAgentHubModalsOptions) {
     quickBind: quickBindModalOpen,
     configPreview: configPreviewModalOpen,
     qr: qrModalOpen,
+    agentUser: agentUserModalOpen,
+    agentUserLinks: agentUserLinksModalOpen,
+    agentUserTraffic: agentUserTrafficModalOpen,
   });
 
   const anyModalOpen = computed(
@@ -78,7 +88,10 @@ export function useAgentHubModals(options: UseAgentHubModalsOptions) {
       logsModalOpen.value ||
       qrModalOpen.value ||
       deleteWorkerModalOpen.value ||
-      quickBindModalOpen.value,
+      quickBindModalOpen.value ||
+      agentUserModalOpen.value ||
+      agentUserLinksModalOpen.value ||
+      agentUserTrafficModalOpen.value,
   );
 
   function handleHostQuickBindDns(wk: WorkerInfo | null) {
@@ -178,6 +191,26 @@ export function useAgentHubModals(options: UseAgentHubModalsOptions) {
     deleteWorkerModalOpen.value = true;
   }
 
+  function openCreateAgentUser() {
+    editingAgentUser.value = null;
+    agentUserModalOpen.value = true;
+  }
+
+  function openEditAgentUser(user: UserSpec) {
+    editingAgentUser.value = user;
+    agentUserModalOpen.value = true;
+  }
+
+  function openAgentUserLinks(user: UserSpec) {
+    linksTargetAgentUser.value = user;
+    agentUserLinksModalOpen.value = true;
+  }
+
+  function openAgentUserTraffic(user: UserSpec) {
+    trafficTargetAgentUser.value = user;
+    agentUserTrafficModalOpen.value = true;
+  }
+
   return {
     masterPopoverOpen,
     onboardModalOpen,
@@ -210,6 +243,12 @@ export function useAgentHubModals(options: UseAgentHubModalsOptions) {
     deleteTargetWorker,
     quickBindModalOpen,
     quickBindTargetWorkerId,
+    agentUserModalOpen,
+    editingAgentUser,
+    agentUserLinksModalOpen,
+    linksTargetAgentUser,
+    agentUserTrafficModalOpen,
+    trafficTargetAgentUser,
     lazyModals,
     anyModalOpen,
     handleHostQuickBindDns,
@@ -230,5 +269,9 @@ export function useAgentHubModals(options: UseAgentHubModalsOptions) {
     openNewOnboardModal,
     openEditDialWorker,
     openDeleteWorkerModal,
+    openCreateAgentUser,
+    openEditAgentUser,
+    openAgentUserLinks,
+    openAgentUserTraffic,
   };
 }

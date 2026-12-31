@@ -1,55 +1,48 @@
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, nextTick, reactive, ref, watch } from 'vue';
 import { routeLocationKey, routerKey } from 'vue-router';
 import {
-  Activity,
   ArrowRight,
-  BarChart3,
   ChevronDown,
   Copy,
   Download,
   FileText,
   FlaskConical,
   Globe,
+  KeyRound,
   Link2,
   Loader2,
   Pencil,
   Plus,
   QrCode,
   RefreshCw,
-  RotateCcw,
   Share2,
   Shield,
   Trash2,
-  UserPlus,
-  Users,
-  WifiOff,
   X,
 } from '@lucide/vue';
 import PanelHeaderCard from '@/components/shared/PanelHeaderCard.vue';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
-import type { ProfileConfig, UserSubClientPolicy, UserSubExpireMode, UserSubFailAction } from '@/core/types.js';
-import type { UserKind } from '@/core/agent-types.js';
-import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
+import type {
+  ProfileConfig,
+  SubUserKind,
+  UserSubClientPolicy,
+  UserSubExpireMode,
+  UserSubFailAction,
+} from '@/core/types.js';
 import {
-  createMember,
-  deleteMember,
-  fetchMemberTrafficHistory,
-  kickMember,
-  resetMemberTraffic,
-  updateMember,
-  type GlobalMemberItem,
-  type MemberTrafficHistoryResponse,
-  type UpsertMemberPayload,
+  createSubUser,
+  deleteSubUser,
+  updateSubUser,
+  type SubUserOutletItem,
+  type UpsertSubUserPayload,
 } from '@/lib/api/members.js';
-import { formatBytes } from '@/core/utils/format-utils.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
-import { useAgentStore } from '@/stores/useAgentStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useMembersSnapshotQuery } from '@/queries/useMembersQueries.js';
 import { useListPagination } from '@/composables/useListPagination.js';
@@ -59,7 +52,6 @@ import { scrollToPaginationStart } from '@/utils/scroll.js';
 import { Button } from '@/components/ui/button/index.js';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import PanelPagination from '@/components/shared/PanelPagination.vue';
-import TrafficPair from '@/components/shared/TrafficPair.vue';
 import { Input } from '@/components/ui/input/index.js';
 import { Label } from '@/components/ui/label/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
@@ -76,7 +68,6 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
-  DialogSection,
   DialogSubheader,
   DialogTitle,
 } from '@/components/ui/dialog/index.js';
@@ -99,12 +90,9 @@ const ResourceExportModal = defineAsyncComponent(() => import('@/components/moda
 
 const exportModalOpen = ref(false);
 
-const BYTES_PER_GB = 1024 ** 3;
-
 const { t, locale } = useI18n();
 const dataStore = useDataStore();
 const settingsStore = useSettingsStore();
-const agentStore = useAgentStore();
 const { showToast } = useToastStore();
 const router = inject(routerKey, null);
 const route = inject(routeLocationKey, null);
@@ -120,9 +108,7 @@ const membersQuery = useMembersSnapshotQuery({ queryClient });
 const hasLoaded = computed(() => membersQuery.data.value !== undefined || membersQuery.isFetched.value);
 const loading = computed(() => membersQuery.isFetching.value);
 const busyId = ref('');
-const items = computed<GlobalMemberItem[]>(() => membersQuery.data.value?.items ?? []);
-const workers = computed<WorkerInfo[]>(() => membersQuery.data.value?.workers ?? []);
-const inbounds = computed<InboundSpec[]>(() => membersQuery.data.value?.inbounds ?? []);
+const items = computed<SubUserOutletItem[]>(() => membersQuery.data.value?.items ?? []);
 
 watch(
   () => membersQuery.error.value,
@@ -134,7 +120,7 @@ watch(
 );
 
 const searchQuery = ref('');
-const kindFilter = ref<'all' | UserKind>('all');
+const kindFilter = ref<'all' | SubUserKind>('all');
 
 const planFilterId = computed(() => {
   const raw = route?.query?.planId;
@@ -148,13 +134,6 @@ function clearPlanFilter() {
   void router.replace({ query: nextQuery });
 }
 
-// Traffic history dialog state
-const historyDialogOpen = ref(false);
-const historyTargetMember = ref<GlobalMemberItem | null>(null);
-const historyWindowHours = ref<number>(24);
-const historyLoading = ref(false);
-const historyCache = ref<Record<string, MemberTrafficHistoryResponse>>({});
-
 // QR code modal state
 const qrModalOpen = ref(false);
 const qrTitle = ref('');
@@ -163,14 +142,14 @@ const qrUrl = ref('');
 // User subscription link & token security modal states
 const linkModalOpen = ref(false);
 const linkModalMemberId = ref('');
-const linkModalItem = computed<GlobalMemberItem | null>(
-  () => items.value.find((x) => x.member.id === linkModalMemberId.value) || null,
+const linkModalItem = computed<SubUserOutletItem | null>(
+  () => items.value.find((x) => x.user.id === linkModalMemberId.value) || null,
 );
 
 const securityModalOpen = ref(false);
 const securityModalMemberId = ref('');
-const securityModalItem = computed<GlobalMemberItem | null>(
-  () => items.value.find((x) => x.member.id === securityModalMemberId.value) || null,
+const securityModalItem = computed<SubUserOutletItem | null>(
+  () => items.value.find((x) => x.user.id === securityModalMemberId.value) || null,
 );
 
 // Per-user access log modal state
@@ -178,35 +157,35 @@ const logModalOpen = ref(false);
 const logModalUserId = ref('');
 const logModalUserName = ref('');
 
-function openUserLogs(item: GlobalMemberItem) {
-  logModalUserId.value = item.member.id;
-  logModalUserName.value = item.subscription?.displayName || item.member.email || item.member.id;
+function openUserLogs(item: SubUserOutletItem) {
+  logModalUserId.value = item.user.id;
+  logModalUserName.value = item.user.name || item.user.id;
   logModalOpen.value = true;
 }
 
 // Per-user client simulation modal state
 const simulateModalOpen = ref(false);
 const simulateModalMemberId = ref('');
-const simulateModalMember = computed<GlobalMemberItem | null>(
-  () => items.value.find((x) => x.member.id === simulateModalMemberId.value) || null,
+const simulateModalMember = computed<SubUserOutletItem | null>(
+  () => items.value.find((x) => x.user.id === simulateModalMemberId.value) || null,
 );
 
-function openSimulateModal(item: GlobalMemberItem) {
-  simulateModalMemberId.value = item.member.id;
+function openSimulateModal(item: SubUserOutletItem) {
+  simulateModalMemberId.value = item.user.id;
   simulateModalOpen.value = true;
 }
 
-function openLinkModal(item: GlobalMemberItem) {
-  linkModalMemberId.value = item.member.id;
+function openLinkModal(item: SubUserOutletItem) {
+  linkModalMemberId.value = item.user.id;
   linkModalOpen.value = true;
 }
 
-function openSecurityModal(item: GlobalMemberItem) {
-  securityModalMemberId.value = item.member.id;
+function openSecurityModal(item: SubUserOutletItem) {
+  securityModalMemberId.value = item.user.id;
   securityModalOpen.value = true;
 }
 
-// Create / Edit user dialog
+// Create / Edit subscription user dialog
 const UNBOUND_PLAN_VALUE = '__unbound__';
 const memberDialogOpen = ref(false);
 const memberDialogTab = ref<'basic' | 'policies'>('basic');
@@ -225,18 +204,12 @@ const CLIENT_FAMILY_OPTIONS = [
 ] as const;
 
 const memberForm = reactive({
-  kind: 'standard' as UserKind,
+  kind: 'standard' as SubUserKind,
   planId: '',
-  email: '',
-  note: '',
+  name: '',
   description: '',
-  totalGBInput: 0,
-  resetDay: 0,
-  expiryDate: '',
-  maxOnlineIps: 0,
-  enable: true,
+  enabled: true,
   token: '',
-  displayName: '',
   tags: [] as string[],
   burnAfterRead: false,
   maxUses: 0,
@@ -262,11 +235,6 @@ const memberForm = reactive({
 
 const hasPolicyOverrides = computed(() => {
   return Boolean(
-    (memberForm.kind !== 'public' &&
-      (memberForm.totalGBInput > 0 ||
-        memberForm.resetDay > 0 ||
-        memberForm.expiryDate ||
-        memberForm.maxOnlineIps > 0)) ||
     !memberForm.notifyOnAccess ||
     memberForm.hideTrafficInfo ||
     memberForm.burnAfterRead ||
@@ -305,23 +273,12 @@ const originBase = computed(() =>
   typeof window !== 'undefined' && window.location?.origin ? window.location.origin : 'https://your-domain',
 );
 
-const workerNameMap = computed(() => {
-  const map = new Map<string, string>();
-  for (const w of workers.value) map.set(w.id, w.name || w.id);
-  return map;
-});
-const inboundNameMap = computed(() => {
-  const map = new Map<string, string>();
-  for (const ib of inbounds.value) map.set(ib.id, ib.remark || ib.tag || ib.id);
-  return map;
-});
-
-function itemKind(item: GlobalMemberItem): UserKind {
-  return (item.member.kind as UserKind) || 'standard';
+function itemKind(item: SubUserOutletItem): SubUserKind {
+  return (item.user.kind as SubUserKind) || 'standard';
 }
 
 const kindCounts = computed(() => {
-  const counts: Record<'all' | UserKind, number> = { all: items.value.length, standard: 0, temporary: 0, public: 0 };
+  const counts: Record<'all' | SubUserKind, number> = { all: items.value.length, standard: 0, temporary: 0, public: 0 };
   for (const item of items.value) {
     counts[itemKind(item)] += 1;
   }
@@ -347,14 +304,12 @@ const filteredItems = computed(() => {
   const planId = planFilterId.value;
   return items.value.filter((item) => {
     if (kindFilter.value !== 'all' && itemKind(item) !== kindFilter.value) return false;
-    const itemPlanId = item.plan?.planId || item.subscription?.planId || '';
+    const itemPlanId = item.plan?.planId || item.user.planId || '';
     if (planId && itemPlanId !== planId) return false;
     if (q) {
       const planName = item.plan?.planName || itemPlanId;
-      const subToken = item.subscription?.token || '';
-      const subName = item.subscription?.displayName || '';
       const hay =
-        `${item.member.email} ${item.member.note || ''} ${item.member.id} ${itemKind(item)} ${subToken} ${subName} ${planName}`.toLowerCase();
+        `${item.user.name} ${item.user.description || ''} ${item.user.id} ${itemKind(item)} ${item.user.token || ''} ${(item.user.tags || []).join(' ')} ${planName}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -380,27 +335,7 @@ const handleChangePage = (page: number | string) => {
   });
 };
 
-function usedBytes(item: GlobalMemberItem): number {
-  return (item.member.up || 0) + (item.member.down || 0);
-}
-
-function quotaPercent(item: GlobalMemberItem): number {
-  const total = item.member.totalGB || 0;
-  if (total <= 0) return 0;
-  return Math.min(100, Math.round((usedBytes(item) / total) * 100));
-}
-
-function uploadSharePercent(item: GlobalMemberItem): number {
-  const total = usedBytes(item);
-  if (total <= 0) return 0;
-  return Math.round(((item.member.up || 0) / total) * 100);
-}
-
-function memberSubtitle(item: GlobalMemberItem): string {
-  return [item.subscription?.displayName ? item.member.email : '', item.member.note || ''].filter(Boolean).join(' · ');
-}
-
-function formatExpiry(tsMs?: number): string {
+function formatExpiry(tsMs?: number | null): string {
   if (!tsMs || tsMs <= 0) return t('members.expiryNever');
   try {
     return new Date(tsMs).toLocaleDateString(locale.value);
@@ -425,23 +360,28 @@ function parseDateEndOfDayMs(dateStr: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function buildUserSubUrl(item: GlobalMemberItem): string {
-  const token = item.subscription?.token || '';
+function buildUserSubUrl(item: SubUserOutletItem): string {
+  const token = item.user.token || '';
   if (!token) return '';
   const base = `${originBase.value}/${subPath.value}/${token}`;
-  const passcode = item.subscription?.passcode?.trim();
+  const passcode = item.user.passcode?.trim();
   return passcode ? `${base}?key=${encodeURIComponent(passcode)}` : base;
 }
 
-function subscriptionStatusBadge(item: GlobalMemberItem): { label: string; variant: 'danger' | 'warning' } | null {
-  const st = item.subscription?.status;
+function subscriptionStatusBadge(item: SubUserOutletItem): { label: string; variant: 'danger' | 'warning' } | null {
+  const st = item.user.status;
   if (st === 'burned') return { label: t('members.statusBurned'), variant: 'danger' };
   if (st === 'exhausted') return { label: t('members.statusExhausted'), variant: 'danger' };
   if (st === 'expired') return { label: t('members.statusExpired'), variant: 'warning' };
-  if (item.subscription?.expireMode === 'after_first_use' && !item.subscription?.firstUsedAt) {
+  if (item.user.expireMode === 'after_first_use' && !item.user.firstUsedAt) {
     return { label: t('members.pendingFirstPull'), variant: 'warning' };
   }
   return null;
+}
+
+function usageProgressPercent(item: SubUserOutletItem): number {
+  if (!item.user.maxUses || item.user.maxUses <= 0) return 0;
+  return Math.min(100, Math.round(((item.user.usedCount || 0) / item.user.maxUses) * 100));
 }
 
 async function loadAll(silent = false) {
@@ -480,33 +420,27 @@ function applyTemporaryPreset(preset: 'burn' | 'temp3' | 'week2ip') {
   }
 }
 
-function kindShortLabel(kind: UserKind): string {
+function kindShortLabel(kind: SubUserKind): string {
   if (kind === 'temporary') return t('members.kindTemporary');
   if (kind === 'public') return t('members.kindPublic');
   return t('members.kindStandard');
 }
 
-function openCreateDialog(kind: UserKind = 'standard') {
+function openCreateDialog(kind: SubUserKind = 'standard') {
   editingMemberId.value = null;
   memberDialogTab.value = 'basic';
-  showAdvancedPolicies.value = kind === 'temporary';
+  showAdvancedPolicies.value = false;
   memberForm.kind = kind;
   memberForm.planId = planFilterId.value || '';
-  memberForm.email =
+  memberForm.name =
     kind === 'temporary'
-      ? `temp-${Math.random().toString(36).slice(2, 6)}@share.local`
+      ? `temp-${Math.random().toString(36).slice(2, 6)}`
       : kind === 'public'
         ? `public-${Math.random().toString(36).slice(2, 6)}`
         : '';
-  memberForm.note = '';
   memberForm.description = '';
-  memberForm.totalGBInput = 0;
-  memberForm.resetDay = 0;
-  memberForm.expiryDate = '';
-  memberForm.maxOnlineIps = 0;
-  memberForm.enable = true;
+  memberForm.enabled = true;
   memberForm.token = '';
-  memberForm.displayName = '';
   memberForm.tags = [];
   memberForm.passcode = '';
   memberForm.lockedTarget = 'auto';
@@ -544,72 +478,53 @@ function openCreateDialog(kind: UserKind = 'standard') {
   memberDialogOpen.value = true;
 }
 
-function openEditDialog(item: GlobalMemberItem, tab: 'basic' | 'policies' = 'basic') {
-  editingMemberId.value = item.member.id;
+function openEditDialog(item: SubUserOutletItem, tab: 'basic' | 'policies' = 'basic') {
+  editingMemberId.value = item.user.id;
   memberDialogTab.value = tab;
   const kind = itemKind(item);
-  const sub = item.subscription;
+  const sub = item.user;
   memberForm.kind = kind;
-  memberForm.planId = item.plan?.planId || sub?.planId || '';
-  memberForm.email = item.member.email || '';
-  memberForm.note = item.member.note || '';
-  memberForm.description = sub?.description || '';
-  memberForm.totalGBInput = item.member.totalGB ? Number((item.member.totalGB / BYTES_PER_GB).toFixed(2)) : 0;
-  memberForm.resetDay = item.member.resetDay || 0;
-  memberForm.expiryDate = formatDateInput(item.member.expiryTime);
-  memberForm.maxOnlineIps = item.member.maxOnlineIps || 0;
-  memberForm.enable = item.member.enable !== false;
-
-  memberForm.token = sub?.token || '';
-  memberForm.displayName = sub?.displayName || '';
-  memberForm.tags = Array.isArray(sub?.tags) ? [...sub.tags] : [];
-  memberForm.burnAfterRead = Boolean(sub?.burnAfterRead);
-  memberForm.maxUses = sub?.maxUses || 0;
-  memberForm.graceSeconds = sub?.graceSeconds || 0;
-  memberForm.expireMode = sub?.expireMode || 'never';
-  memberForm.expireDurationHours = sub?.expireDurationSec ? Math.max(1, Math.round(sub.expireDurationSec / 3600)) : 24;
-  memberForm.subExpiryDate = formatDateInput(sub?.expiresAt ?? null);
-  memberForm.maxUniqueIps = sub?.maxUniqueIps || 0;
-  memberForm.ipWindowHours = sub?.ipWindowHours || 24;
-  memberForm.passcode = sub?.passcode || '';
-  memberForm.lockedTarget = sub?.lockedTarget || 'auto';
-  memberForm.clientPolicy = sub?.clientPolicy === 'proxy_only' ? 'proxy_only' : 'inherit';
-  memberForm.allowedClients = Array.isArray(sub?.allowedClients) ? [...sub.allowedClients] : [];
-  memberForm.failAction = sub?.failAction || (kind === 'standard' ? 'notice_node' : 'disguise');
-  memberForm.hideTrafficInfo = Boolean(sub?.hideTrafficInfo);
-  memberForm.notifyOnAccess = sub ? sub.notifyOnAccess !== false : true;
+  memberForm.planId = item.plan?.planId || sub.planId || '';
+  memberForm.name = sub.name || '';
+  memberForm.description = sub.description || '';
+  memberForm.enabled = sub.enabled !== false;
+  memberForm.token = sub.token || '';
+  memberForm.tags = Array.isArray(sub.tags) ? [...sub.tags] : [];
+  memberForm.burnAfterRead = Boolean(sub.burnAfterRead);
+  memberForm.maxUses = sub.maxUses || 0;
+  memberForm.graceSeconds = sub.graceSeconds || 0;
+  memberForm.expireMode = sub.expireMode || 'never';
+  memberForm.expireDurationHours = sub.expireDurationSec ? Math.max(1, Math.round(sub.expireDurationSec / 3600)) : 24;
+  memberForm.subExpiryDate = formatDateInput(sub.expiresAt ?? null);
+  memberForm.maxUniqueIps = sub.maxUniqueIps || 0;
+  memberForm.ipWindowHours = sub.ipWindowHours || 24;
+  memberForm.passcode = sub.passcode || '';
+  memberForm.lockedTarget = sub.lockedTarget || 'auto';
+  memberForm.clientPolicy = sub.clientPolicy === 'proxy_only' ? 'proxy_only' : 'inherit';
+  memberForm.allowedClients = Array.isArray(sub.allowedClients) ? [...sub.allowedClients] : [];
+  memberForm.failAction = sub.failAction || (kind === 'standard' ? 'notice_node' : 'disguise');
+  memberForm.hideTrafficInfo = Boolean(sub.hideTrafficInfo);
+  memberForm.notifyOnAccess = sub.notifyOnAccess !== false;
   memberForm.fetchMinIntervalInput =
-    sub && typeof sub.fetchMinInterval === 'number' && sub.fetchMinInterval >= 0 ? sub.fetchMinInterval : '';
-  memberForm.fetchLimitMode = sub?.fetchLimitMode === 'strict' ? 'strict' : 'cache';
-  memberForm.portalMode = sub?.portalMode || 'inherit';
-  memberForm.portalRedirectUrl = sub?.portalRedirectUrl || '';
-  memberForm.portalNotice = sub?.portalNotice || '';
-  showAdvancedPolicies.value =
-    kind === 'temporary' ||
-    Boolean(
-      sub?.burnAfterRead ||
-      (sub?.maxUses && sub.maxUses > 0) ||
-      (sub?.graceSeconds && sub.graceSeconds > 0 && sub.graceSeconds !== 60) ||
-      (sub?.expireMode && sub.expireMode !== 'never') ||
-      (sub?.maxUniqueIps && sub.maxUniqueIps > 0) ||
-      sub?.passcode ||
-      sub?.lockedTarget ||
-      (sub?.clientPolicy && sub.clientPolicy !== 'inherit') ||
-      (sub?.allowedClients && sub.allowedClients.length > 0) ||
-      (sub?.failAction && sub.failAction !== (kind === 'standard' ? 'notice_node' : 'disguise')) ||
-      (typeof sub?.fetchMinInterval === 'number' && sub.fetchMinInterval >= 0) ||
-      (sub?.portalMode && sub.portalMode !== 'inherit') ||
-      sub?.portalRedirectUrl ||
-      sub?.portalNotice,
-    );
+    typeof sub.fetchMinInterval === 'number' && sub.fetchMinInterval >= 0 ? sub.fetchMinInterval : '';
+  memberForm.fetchLimitMode = sub.fetchLimitMode === 'strict' ? 'strict' : 'cache';
+  memberForm.portalMode = sub.portalMode || 'inherit';
+  memberForm.portalRedirectUrl = sub.portalRedirectUrl || '';
+  memberForm.portalNotice = sub.portalNotice || '';
+  showAdvancedPolicies.value = Boolean(
+    (typeof sub.fetchMinInterval === 'number' && sub.fetchMinInterval >= 0) ||
+    (sub.portalMode && sub.portalMode !== 'inherit') ||
+    sub.portalRedirectUrl ||
+    sub.portalNotice,
+  );
 
   memberDialogOpen.value = true;
 }
 
 async function submitMemberDialog() {
   if (savingMember.value) return;
-  if (!memberForm.email.trim()) {
-    showToast(t('members.toastEmailRequired'), 'warning');
+  if (!memberForm.name.trim()) {
+    showToast(t('members.toastNameRequired'), 'warning');
     return;
   }
   const redirectUrlTrimmed = memberForm.portalRedirectUrl.trim();
@@ -632,22 +547,13 @@ async function submitMemberDialog() {
 
   savingMember.value = true;
   try {
-    const payload: UpsertMemberPayload = {
+    const payload: UpsertSubUserPayload = {
       kind: memberForm.kind,
-      email: memberForm.email.trim(),
-      note: memberForm.note.trim(),
-      totalGB:
-        memberForm.kind !== 'public' && memberForm.totalGBInput > 0
-          ? Math.round(memberForm.totalGBInput * BYTES_PER_GB)
-          : 0,
-      resetDay: memberForm.kind !== 'public' ? Math.max(0, Math.min(28, Number(memberForm.resetDay) || 0)) : 0,
-      expiryTime: memberForm.kind !== 'public' ? parseDateEndOfDayMs(memberForm.expiryDate) : 0,
-      maxOnlineIps: memberForm.kind !== 'public' ? Math.max(0, Number(memberForm.maxOnlineIps) || 0) : 0,
-      enable: memberForm.enable,
+      name: memberForm.name.trim(),
+      description: memberForm.description.trim(),
+      enabled: memberForm.enabled,
       planId: memberForm.planId,
       token: memberForm.token.trim() || undefined,
-      displayName: memberForm.displayName.trim(),
-      description: memberForm.description.trim(),
       tags: [...memberForm.tags],
       burnAfterRead: memberForm.burnAfterRead,
       maxUses: Math.max(0, Number(memberForm.maxUses) || 0),
@@ -675,10 +581,10 @@ async function submitMemberDialog() {
     };
 
     if (editingMemberId.value) {
-      await updateMember(editingMemberId.value, payload);
+      await updateSubUser(editingMemberId.value, payload);
       showToast(t('members.toastUpdated'), 'success');
     } else {
-      await createMember(payload);
+      await createSubUser(payload);
       showToast(payload.planId ? t('members.toastCreatedWithProfiles') : t('members.toastCreatedUnbound'), 'success');
     }
     memberDialogOpen.value = false;
@@ -707,12 +613,12 @@ function handleLinkModalOpenQR(payload: { title: string; url: string }) {
   qrModalOpen.value = true;
 }
 
-async function handleToggleEnable(item: GlobalMemberItem) {
+async function handleToggleEnable(item: SubUserOutletItem) {
   if (busyId.value) return;
-  busyId.value = item.member.id;
+  busyId.value = item.user.id;
   try {
-    const next = !item.member.enable;
-    await updateMember(item.member.id, { enable: next });
+    const next = !item.user.enabled;
+    await updateSubUser(item.user.id, { enabled: next });
     showToast(next ? t('members.toastEnabled') : t('members.toastDisabled'), 'success');
     await loadAll(true);
   } catch (err) {
@@ -722,61 +628,7 @@ async function handleToggleEnable(item: GlobalMemberItem) {
   }
 }
 
-async function handleResetTraffic(item: GlobalMemberItem) {
-  if (busyId.value) return;
-  busyId.value = item.member.id;
-  try {
-    await resetMemberTraffic(item.member.id);
-    showToast(t('members.toastResetSuccess', { email: item.member.email }), 'success');
-    await loadAll(true);
-  } catch (err) {
-    showToast(err instanceof Error ? err.message : t('members.toastResetFailed'), 'error');
-  } finally {
-    busyId.value = '';
-  }
-}
-
-async function handleKick(item: GlobalMemberItem) {
-  if (busyId.value) return;
-  busyId.value = item.member.id;
-  try {
-    const res = await kickMember(item.member.id, { disable: false });
-    showToast(t('members.toastKickSuccess', { count: res.kickedWorkers ?? 0 }), 'success');
-    await loadAll(true);
-  } catch (err) {
-    showToast(err instanceof Error ? err.message : t('members.toastKickFailed'), 'error');
-  } finally {
-    busyId.value = '';
-  }
-}
-
-async function confirmResetTraffic(item: GlobalMemberItem) {
-  if (busyId.value) return;
-  const confirmed = await confirmAction({
-    title: t('members.resetTrafficConfirmTitle'),
-    message: t('members.resetTrafficConfirmMessage', { email: item.member.email }),
-    confirmText: t('members.resetTrafficConfirmBtn'),
-    cancelText: t('members.cancel'),
-    variant: 'warning',
-  });
-  if (!confirmed) return;
-  await handleResetTraffic(item);
-}
-
-async function confirmKick(item: GlobalMemberItem) {
-  if (busyId.value) return;
-  const confirmed = await confirmAction({
-    title: t('members.kickConfirmTitle'),
-    message: t('members.kickConfirmMessage', { email: item.member.email }),
-    confirmText: t('members.kickConfirmBtn'),
-    cancelText: t('members.cancel'),
-    variant: 'warning',
-  });
-  if (!confirmed) return;
-  await handleKick(item);
-}
-
-async function confirmDeleteMember(item: GlobalMemberItem) {
+async function confirmDeleteMember(item: SubUserOutletItem) {
   if (busyId.value) return;
   const confirmed = await confirmAction({
     title: t('members.deleteConfirmTitle'),
@@ -789,12 +641,12 @@ async function confirmDeleteMember(item: GlobalMemberItem) {
   await handleDelete(item);
 }
 
-async function handleDelete(item: GlobalMemberItem) {
+async function handleDelete(item: SubUserOutletItem) {
   if (busyId.value) return;
-  busyId.value = item.member.id;
+  busyId.value = item.user.id;
   try {
-    await deleteMember(item.member.id);
-    showToast(t('members.toastDeleteSuccess', { email: item.member.email }), 'success');
+    await deleteSubUser(item.user.id);
+    showToast(t('members.toastDeleteSuccess', { email: item.user.name || item.user.id }), 'success');
     dataStore.markDataStale();
     await loadAll(true);
   } catch (err) {
@@ -804,35 +656,11 @@ async function handleDelete(item: GlobalMemberItem) {
   }
 }
 
-async function loadTrafficHistory(memberId: string, hours = historyWindowHours.value) {
-  historyLoading.value = true;
-  try {
-    const res = await fetchMemberTrafficHistory(memberId, hours);
-    historyCache.value = { ...historyCache.value, [`${memberId}:${hours}`]: res };
-  } catch (err) {
-    showToast(err instanceof Error ? err.message : t('members.toastHistoryLoadFailed'), 'error');
-  } finally {
-    historyLoading.value = false;
-  }
-}
-
-async function openTrafficHistoryDialog(item: GlobalMemberItem) {
-  historyTargetMember.value = item;
-  historyDialogOpen.value = true;
-  await loadTrafficHistory(item.member.id, historyWindowHours.value);
-}
-
-async function changeHistoryWindow(memberId: string, hours: number) {
-  historyWindowHours.value = hours;
-  await loadTrafficHistory(memberId, hours);
-}
-
-function handleMemberCardContextMenu(event: MouseEvent, item: GlobalMemberItem): void {
-  const isBusy = busyId.value === item.member.id;
-  const isPublic = itemKind(item) === 'public';
+function handleMemberCardContextMenu(event: MouseEvent, item: SubUserOutletItem): void {
+  const isBusy = busyId.value === item.user.id;
   const menuItems: ContextMenuItem[] = [];
 
-  if (item.subscription?.token) {
+  if (item.user.token) {
     menuItems.push(
       {
         label: t('members.copySubscription'),
@@ -842,7 +670,7 @@ function handleMemberCardContextMenu(event: MouseEvent, item: GlobalMemberItem):
       {
         label: t('members.qrTitle'),
         icon: QrCode,
-        action: () => handleOpenUserQR(item.member.email, buildUserSubUrl(item)),
+        action: () => handleOpenUserQR(item.user.name || item.user.id, buildUserSubUrl(item)),
       },
       {
         label: t('members.openLinksModal'),
@@ -864,41 +692,11 @@ function handleMemberCardContextMenu(event: MouseEvent, item: GlobalMemberItem):
       icon: FileText,
       action: () => openUserLogs(item),
     },
-  );
-
-  if (!isPublic) {
-    menuItems.push({
-      label: t('members.trafficHistoryAria'),
-      icon: BarChart3,
-      action: () => openTrafficHistoryDialog(item),
-    });
-  }
-
-  menuItems.push({
-    label: t('members.editUserAria'),
-    icon: Pencil,
-    action: () => openEditDialog(item),
-  });
-
-  if (!isPublic) {
-    menuItems.push(
-      { type: 'separator' },
-      {
-        label: t('members.resetTraffic'),
-        icon: RotateCcw,
-        disabled: isBusy,
-        action: () => confirmResetTraffic(item),
-      },
-      {
-        label: t('members.kickOffline'),
-        icon: WifiOff,
-        disabled: isBusy,
-        action: () => confirmKick(item),
-      },
-    );
-  }
-
-  menuItems.push(
+    {
+      label: t('members.editUserAria'),
+      icon: Pencil,
+      action: () => openEditDialog(item),
+    },
     { type: 'separator' },
     {
       label: t('members.deleteUser'),
@@ -911,23 +709,6 @@ function handleMemberCardContextMenu(event: MouseEvent, item: GlobalMemberItem):
 
   openContextMenu(event, menuItems);
 }
-
-let unregisterStream: (() => void) | null = null;
-
-onMounted(() => {
-  unregisterStream = agentStore.registerStreamListener({
-    onResourcesChanged: () => {
-      void loadAll(true);
-    },
-    onReconnected: () => {
-      void loadAll(true);
-    },
-  });
-});
-
-onUnmounted(() => {
-  unregisterStream?.();
-});
 </script>
 
 <template>
@@ -1040,7 +821,7 @@ onUnmounted(() => {
             :title="items.length === 0 ? t('members.emptyTitle') : t('members.emptyNoMatchTitle')"
           >
             <template #icon>
-              <Users aria-hidden="true" class="h-5 w-5" stroke-width="1.5" />
+              <Link2 aria-hidden="true" class="h-5 w-5" stroke-width="1.5" />
             </template>
             <Button
               v-if="items.length > 0"
@@ -1064,7 +845,7 @@ onUnmounted(() => {
                 variant="default"
                 @click="openCreateDialog('standard')"
               >
-                <UserPlus aria-hidden="true" class="h-3.5 w-3.5" stroke-width="2" />
+                <Plus aria-hidden="true" class="h-3.5 w-3.5" stroke-width="2" />
                 <span>{{ t('members.createUser') }}</span>
               </Button>
               <Button
@@ -1087,36 +868,26 @@ onUnmounted(() => {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div
             v-for="item in paginatedMembers"
-            :key="item.member.id"
-            :class="item.member.enable ? '' : 'opacity-70'"
+            :key="item.user.id"
+            :class="item.user.enabled ? '' : 'opacity-70'"
             class="bezel-card bezel-card-interactive flex h-full flex-col"
             data-testid="global-member-card"
             @contextmenu="handleMemberCardContextMenu($event, item)"
           >
             <div class="bezel-card-inner bezel-sections flex flex-1 flex-col overflow-hidden">
               <div class="flex flex-1 flex-col gap-3">
-                <!-- Row Header (Fixed Single-Line) -->
+                <!-- Row Header -->
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex min-w-0 flex-1 items-center gap-2">
                     <span
-                      :class="
-                        item.member.online
-                          ? 'bg-emerald-500 animate-pulse'
-                          : item.member.enable
-                            ? 'bg-fg-subtle'
-                            : 'bg-red-500'
-                      "
+                      :class="item.user.enabled ? 'bg-emerald-500' : 'bg-red-500'"
                       class="h-2 w-2 rounded-full shrink-0"
                     />
                     <span
-                      :title="
-                        [item.subscription?.displayName || item.member.email, memberSubtitle(item)]
-                          .filter(Boolean)
-                          .join(' · ')
-                      "
+                      :title="[item.user.name, item.user.description].filter(Boolean).join(' · ')"
                       class="font-semibold text-sm text-fg truncate"
                     >
-                      {{ item.subscription?.displayName || item.member.email }}
+                      {{ item.user.name || item.user.id }}
                     </span>
                     <Badge
                       v-if="itemKind(item) !== 'standard'"
@@ -1125,14 +896,6 @@ onUnmounted(() => {
                       size="xs"
                     >
                       {{ kindShortLabel(itemKind(item)) }}
-                    </Badge>
-                    <Badge v-if="item.member.online" class="px-2 shrink-0" size="xs" variant="success">
-                      <Activity class="h-3 w-3" />
-                      {{
-                        item.member.onlineIps?.length
-                          ? t('members.onlineBadgeWithIps', { count: item.member.onlineIps.length })
-                          : t('members.onlineBadge')
-                      }}
                     </Badge>
                     <Badge
                       v-if="subscriptionStatusBadge(item)"
@@ -1145,17 +908,6 @@ onUnmounted(() => {
                   </div>
 
                   <div class="flex items-center gap-0.5 shrink-0">
-                    <button
-                      v-if="itemKind(item) !== 'public'"
-                      :aria-label="t('members.trafficHistoryAria')"
-                      :title="t('members.trafficHistoryAria')"
-                      class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
-                      data-testid="member-traffic-history-btn"
-                      type="button"
-                      @click="openTrafficHistoryDialog(item)"
-                    >
-                      <BarChart3 class="h-3.5 w-3.5" />
-                    </button>
                     <button
                       :aria-label="t('members.editUserAria')"
                       :title="t('members.editUserAria')"
@@ -1184,23 +936,9 @@ onUnmounted(() => {
                           <FileText />
                           <span>{{ t('actions.viewLogs') }}</span>
                         </DropdownMenuItem>
-                        <template v-if="itemKind(item) !== 'public'">
-                          <DropdownMenuItem @select="openTrafficHistoryDialog(item)">
-                            <BarChart3 />
-                            <span>{{ t('members.trafficHistoryAria') }}</span>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem :disabled="busyId === item.member.id" @select="confirmResetTraffic(item)">
-                            <RotateCcw />
-                            <span>{{ t('members.resetTraffic') }}</span>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem :disabled="busyId === item.member.id" @select="confirmKick(item)">
-                            <WifiOff />
-                            <span>{{ t('members.kickOffline') }}</span>
-                          </DropdownMenuItem>
-                        </template>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
-                          :disabled="busyId === item.member.id"
+                          :disabled="busyId === item.user.id"
                           variant="destructive"
                           @select="confirmDeleteMember(item)"
                         >
@@ -1212,115 +950,91 @@ onUnmounted(() => {
                   </div>
                 </div>
 
-                <!-- Traffic & Quota Summary (Full Width, Vertically Centered for Equal-Height Cards) -->
-                <div v-if="itemKind(item) !== 'public'" class="my-auto space-y-2 text-[11px] text-fg-muted">
-                  <div class="flex items-center justify-between gap-2 font-mono text-xs tabular-nums">
-                    <span class="min-w-0 truncate">
-                      <span class="font-medium text-fg">{{ formatBytes(usedBytes(item)) }}</span>
-                      <template v-if="item.member.totalGB > 0"> / {{ formatBytes(item.member.totalGB) }}</template>
-                      <template v-else> / {{ t('members.unlimited') }}</template>
-                      <TrafficPair
-                        :down="formatBytes(item.member.down || 0)"
-                        :up="formatBytes(item.member.up || 0)"
-                        class="ml-2 text-[11px] text-fg-subtle"
-                        density="compact"
-                        icon-class="text-fg-subtle"
-                      />
-                    </span>
-                    <span
-                      v-if="item.member.totalGB > 0"
-                      :class="
-                        quotaPercent(item) >= 95
-                          ? 'text-status-danger'
-                          : quotaPercent(item) >= 80
-                            ? 'text-status-warning'
-                            : 'text-fg'
-                      "
-                      class="shrink-0 font-semibold"
-                    >
-                      {{ quotaPercent(item) }}%
-                    </span>
-                  </div>
-                  <div
-                    v-if="item.member.totalGB > 0"
-                    :aria-valuenow="quotaPercent(item)"
-                    aria-valuemax="100"
-                    aria-valuemin="0"
-                    class="h-1.5 w-full rounded-full bg-line overflow-hidden"
-                    role="progressbar"
-                  >
+                <!-- Subscription Delivery Telemetry & Guardrails -->
+                <div class="my-auto space-y-2 text-[11px] text-fg-muted">
+                  <div v-if="item.user.maxUses > 0" class="space-y-1">
+                    <div class="flex items-center justify-between gap-2 font-mono text-xs tabular-nums">
+                      <span class="text-fg">
+                        {{ t('members.usageSummary', { used: item.user.usedCount || 0, max: item.user.maxUses }) }}
+                      </span>
+                      <span
+                        :class="
+                          usageProgressPercent(item) >= 95
+                            ? 'text-status-danger'
+                            : usageProgressPercent(item) >= 80
+                              ? 'text-status-warning'
+                              : 'text-fg-muted'
+                        "
+                        class="font-semibold"
+                      >
+                        {{ usageProgressPercent(item) }}%
+                      </span>
+                    </div>
                     <div
-                      :class="
-                        quotaPercent(item) >= 95
-                          ? 'bg-red-500'
-                          : quotaPercent(item) >= 80
-                            ? 'bg-amber-500'
-                            : 'bg-emerald-500'
-                      "
-                      :style="{ width: `${quotaPercent(item)}%` }"
-                      class="h-full rounded-full transition-all duration-300"
-                    />
-                  </div>
-                  <div
-                    v-else
-                    :title="
-                      t('members.unlimitedTrafficTitle', {
-                        up: formatBytes(item.member.up || 0),
-                        down: formatBytes(item.member.down || 0),
-                      })
-                    "
-                    class="flex h-1.5 w-full overflow-hidden rounded-full bg-line/45"
-                  >
-                    <template v-if="usedBytes(item) > 0">
+                      :aria-valuenow="usageProgressPercent(item)"
+                      aria-valuemax="100"
+                      aria-valuemin="0"
+                      class="h-1.5 w-full rounded-full bg-line overflow-hidden"
+                      role="progressbar"
+                    >
                       <div
-                        :style="{ width: `${uploadSharePercent(item)}%` }"
-                        class="h-full bg-sky-500/80 transition-all duration-300"
+                        :class="
+                          usageProgressPercent(item) >= 95
+                            ? 'bg-red-500'
+                            : usageProgressPercent(item) >= 80
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-500'
+                        "
+                        :style="{ width: `${usageProgressPercent(item)}%` }"
+                        class="h-full rounded-full transition-all duration-300"
                       />
-                      <div
-                        :style="{ width: `${100 - uploadSharePercent(item)}%` }"
-                        class="h-full bg-emerald-500/80 transition-all duration-300"
-                      />
-                    </template>
+                    </div>
                   </div>
+
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-fg-subtle">
-                    <span>{{ t('members.expiryLabel', { date: formatExpiry(item.member.expiryTime) }) }}</span>
-                    <span v-if="item.member.resetDay">{{
-                      t('members.resetDayLabel', { day: item.member.resetDay })
-                    }}</span>
-                    <span v-if="item.member.maxOnlineIps">{{
-                      t('members.maxIpsLabel', { count: item.member.maxOnlineIps })
-                    }}</span>
-                    <span v-if="item.subscription?.burnAfterRead" class="text-amber-600 dark:text-amber-400">
-                      {{ t('members.burnAfterReadLabel') }}
+                    <span v-if="!item.user.maxUses">
+                      {{ t('members.pullsCountLabel', { count: item.user.usedCount || 0 }) }}
                     </span>
-                    <span v-if="item.subscription && item.subscription.maxUses > 0">
+                    <span>{{ t('members.expiryLabel', { date: formatExpiry(item.user.expiresAt) }) }}</span>
+                    <span v-if="item.user.maxUniqueIps > 0">
                       {{
-                        t('members.usageSummary', { used: item.subscription.usedCount, max: item.subscription.maxUses })
+                        t('members.uniqueIpsSummary', {
+                          active: item.user.activeIpCount || 0,
+                          max: item.user.maxUniqueIps,
+                        })
                       }}
                     </span>
+                    <span v-else-if="item.user.activeIpCount > 0">
+                      {{ t('members.activeIpsOnly', { count: item.user.activeIpCount }) }}
+                    </span>
+                    <span v-if="item.user.burnAfterRead" class="text-amber-600 dark:text-amber-400">
+                      {{ t('members.burnAfterReadLabel') }}
+                    </span>
+                    <span v-if="item.user.passcode" class="inline-flex items-center gap-1 text-fg-muted">
+                      <KeyRound class="h-3 w-3" />
+                      {{ t('members.passcodeEnabled') }}
+                    </span>
                   </div>
-                </div>
 
-                <!-- Compact summary for public showcase kind -->
-                <div v-else class="my-auto flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
-                  <span class="text-[11px] text-fg-subtle">{{ t('members.publicShortLabel') }}</span>
-                  <span
-                    v-for="tag in (item.subscription?.tags || []).slice(0, 4)"
-                    :key="tag"
-                    class="inline-flex h-5 items-center rounded-sm border border-line bg-transparent px-2 text-[11px] text-fg-muted"
-                  >
-                    {{ tag }}
-                  </span>
+                  <div v-if="(item.user.tags || []).length > 0" class="flex flex-wrap items-center gap-1.5">
+                    <span
+                      v-for="tag in (item.user.tags || []).slice(0, 4)"
+                      :key="tag"
+                      class="inline-flex h-5 items-center rounded-sm border border-line bg-transparent px-2 text-[11px] text-fg-muted"
+                    >
+                      {{ tag }}
+                    </span>
+                  </div>
                 </div>
               </div>
 
-              <!-- Fixed-Height Single Inline Meta Row (Full-Bleed Divider Band): Bound Plan (Left) + Subtitle/Note (Right) -->
+              <!-- Single Inline Meta Row: Bound Plan (Left) + Description (Right) -->
               <div class="flex items-center justify-between gap-3 text-xs">
                 <div class="flex min-w-0 max-w-52 items-center gap-1.5 shrink-0">
                   <span class="text-[11px] text-fg-subtle shrink-0">{{ t('members.boundPlanLabel') }}</span>
 
                   <button
-                    v-if="profiles.length === 0 && !(item.plan?.planId || item.subscription?.planId)"
+                    v-if="profiles.length === 0 && !(item.plan?.planId || item.user.planId)"
                     class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-line bg-card-inner px-2 text-[11px] text-fg-muted hover:bg-hover hover:text-fg transition-colors cursor-pointer"
                     data-testid="member-card-goto-profiles-btn"
                     type="button"
@@ -1338,7 +1052,7 @@ onUnmounted(() => {
                     @click="openEditDialog(item, 'basic')"
                   >
                     <span
-                      v-if="!(item.plan?.planId || item.subscription?.planId)"
+                      v-if="!(item.plan?.planId || item.user.planId)"
                       class="inline-flex h-6 shrink-0 items-center rounded-md border border-dashed border-line-strong bg-card-inner px-2 text-[11px] text-fg-subtle group-hover/plans:text-fg transition-colors"
                       data-testid="member-unbound-badge"
                     >
@@ -1350,19 +1064,17 @@ onUnmounted(() => {
                       data-testid="member-bound-plan-pill"
                     >
                       <Link2 class="h-3 w-3 shrink-0 text-fg-muted" />
-                      <span class="truncate">{{
-                        item.plan?.planName || item.plan?.planId || item.subscription?.planId
-                      }}</span>
+                      <span class="truncate">{{ item.plan?.planName || item.plan?.planId || item.user.planId }}</span>
                     </span>
                   </button>
                 </div>
 
                 <span
-                  v-if="memberSubtitle(item)"
-                  :title="memberSubtitle(item)"
+                  v-if="item.user.description"
+                  :title="item.user.description"
                   class="min-w-0 flex-1 truncate text-right text-[11px] text-fg-subtle"
                 >
-                  {{ memberSubtitle(item) }}
+                  {{ item.user.description }}
                 </span>
               </div>
             </div>
@@ -1371,24 +1083,24 @@ onUnmounted(() => {
             <div class="bezel-card-tray flex-wrap">
               <label class="inline-flex items-center gap-2 cursor-pointer select-none">
                 <Switch
-                  :aria-label="t('members.toggleAria', { email: item.member.email })"
-                  :disabled="busyId === item.member.id"
-                  :model-value="item.member.enable"
+                  :aria-label="t('members.toggleAria', { email: item.user.name || item.user.id })"
+                  :disabled="busyId === item.user.id"
+                  :model-value="item.user.enabled"
                   @update:model-value="handleToggleEnable(item)"
                 />
                 <span class="text-xs font-medium text-fg-muted whitespace-nowrap shrink-0">
-                  {{ item.member.enable ? t('members.statusEnabled') : t('members.statusDisabled') }}
+                  {{ item.user.enabled ? t('members.statusEnabled') : t('members.statusDisabled') }}
                 </span>
               </label>
 
-              <div v-if="item.subscription?.token" class="flex items-center gap-1.5">
+              <div v-if="item.user.token" class="flex items-center gap-1.5">
                 <button
                   :aria-label="t('members.qrTitle')"
                   :title="t('members.qrTitle')"
                   class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line bg-card-inner text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
                   data-testid="member-qr-primary-link"
                   type="button"
-                  @click="handleOpenUserQR(item.member.email, buildUserSubUrl(item))"
+                  @click="handleOpenUserQR(item.user.name || item.user.id, buildUserSubUrl(item))"
                 >
                   <QrCode class="h-3.5 w-3.5" />
                 </button>
@@ -1422,13 +1134,13 @@ onUnmounted(() => {
       </div>
     </template>
 
-    <!-- Create / Edit User & Subscription Dialog (2 Sections) -->
+    <!-- Create / Edit Subscription User Dialog (2 Sections) -->
     <Dialog :open="memberDialogOpen" @update:open="memberDialogOpen = $event">
       <DialogContent :aria-describedby="undefined" size="xl">
         <DialogHeader>
           <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
-              <Users class="h-5 w-5 text-fg-muted shrink-0" />
+              <Link2 class="h-5 w-5 text-fg-muted shrink-0" />
               <div class="min-w-0">
                 <DialogTitle class="truncate">
                   {{ editingMemberId ? t('members.editUser') : t('members.createUser') }}
@@ -1459,7 +1171,7 @@ onUnmounted(() => {
           </Tabs>
         </DialogSubheader>
         <DialogBody flush>
-          <!-- Section 1: Basic Info, Kind & Single Plan Binding -->
+          <!-- Section 1: Basic Info, Kind & Plan Binding -->
           <div v-if="memberDialogTab === 'basic'" class="bezel-sections text-xs">
             <div v-if="memberForm.kind === 'temporary'" class="flex flex-col gap-1.5">
               <span class="text-fg-muted">{{ t('members.presetLabel') }}</span>
@@ -1480,7 +1192,10 @@ onUnmounted(() => {
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div class="flex flex-col gap-1.5">
                   <span class="text-fg-muted">{{ t('members.kindLabel') }}</span>
-                  <Select :model-value="memberForm.kind" @update:model-value="(v) => (memberForm.kind = v as UserKind)">
+                  <Select
+                    :model-value="memberForm.kind"
+                    @update:model-value="(v) => (memberForm.kind = v as SubUserKind)"
+                  >
                     <SelectTrigger data-testid="member-dialog-kind-select" size="sm">
                       <SelectValue />
                     </SelectTrigger>
@@ -1506,23 +1221,19 @@ onUnmounted(() => {
                   </Select>
                 </div>
                 <label class="flex flex-col gap-1.5">
-                  <span class="text-fg-muted">{{ t('members.dialogEmailLabel') }}</span>
+                  <span class="text-fg-muted">{{ t('members.dialogNameLabel') }}</span>
                   <Input
-                    v-model="memberForm.email"
-                    :placeholder="t('members.dialogEmailPlaceholder')"
-                    data-testid="member-dialog-email-input"
+                    v-model="memberForm.name"
+                    :placeholder="t('members.dialogNamePlaceholder')"
+                    data-testid="member-dialog-name-input"
                   />
                 </label>
                 <label class="flex flex-col gap-1.5">
-                  <span class="text-fg-muted">{{ t('members.displayNameLabel') }}</span>
-                  <Input v-model="memberForm.displayName" :placeholder="t('members.displayNamePlaceholder')" />
-                </label>
-                <label class="flex flex-col gap-1.5 sm:col-span-2">
                   <span class="text-fg-muted">{{ t('members.tokenLabel') }}</span>
                   <Input v-model="memberForm.token" :placeholder="t('members.tokenPlaceholder')" class="font-mono" />
                 </label>
 
-                <div v-if="memberForm.kind === 'public'" class="sm:col-span-2 space-y-1.5">
+                <div class="sm:col-span-2 space-y-1.5">
                   <Label class="text-fg-muted">{{ t('members.tagsLabel') }}</Label>
                   <TagInput
                     v-model="memberForm.tags"
@@ -1531,24 +1242,13 @@ onUnmounted(() => {
                   />
                 </div>
 
-                <label v-if="memberForm.kind === 'public'" class="flex flex-col gap-1.5 sm:col-span-2">
-                  <span class="text-fg-muted">{{ t('members.publicDescLabel') }}</span>
+                <label class="flex flex-col gap-1.5 sm:col-span-2">
+                  <span class="text-fg-muted">{{ t('members.dialogDescLabel') }}</span>
                   <Textarea
                     v-model="memberForm.description"
-                    :placeholder="t('members.publicDescPlaceholder')"
+                    :placeholder="t('members.dialogDescPlaceholder')"
                     class="px-3 py-2 text-xs text-fg placeholder:text-fg-subtle"
                     data-testid="member-dialog-description-input"
-                    rows="2"
-                  />
-                </label>
-
-                <label class="flex flex-col gap-1.5 sm:col-span-2">
-                  <span class="text-fg-muted">{{ t('members.dialogNoteLabel') }}</span>
-                  <Textarea
-                    v-model="memberForm.note"
-                    :placeholder="t('members.dialogNotePlaceholder')"
-                    class="px-3 py-2 text-xs text-fg placeholder:text-fg-subtle"
-                    data-testid="member-dialog-note-input"
                     rows="2"
                   />
                 </label>
@@ -1584,27 +1284,8 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Section 2: Quota & Subscription Guardrails (core visible + collapsible advanced policies) -->
+          <!-- Section 2: Subscription Delivery Guardrails -->
           <div v-else class="bezel-sections text-xs">
-            <div v-if="memberForm.kind !== 'public'" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('members.dialogQuotaLabel') }}</span>
-                <Input v-model.number="memberForm.totalGBInput" min="0" step="1" type="number" />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('members.dialogResetDayLabel') }}</span>
-                <Input v-model.number="memberForm.resetDay" max="28" min="0" type="number" />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('members.dialogExpiryLabel') }}</span>
-                <Input v-model="memberForm.expiryDate" type="date" />
-              </label>
-              <label class="flex flex-col gap-1.5">
-                <span class="text-fg-muted">{{ t('members.dialogMaxIpsLabel') }}</span>
-                <Input v-model.number="memberForm.maxOnlineIps" min="0" type="number" />
-              </label>
-            </div>
-
             <div class="flex flex-wrap items-center gap-4">
               <label class="inline-flex items-center gap-2 cursor-pointer">
                 <Switch
@@ -1621,9 +1302,142 @@ onUnmounted(() => {
                 />
                 <span class="text-fg">{{ t('members.hideTrafficLabel') }}</span>
               </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <Switch
+                  :model-value="memberForm.burnAfterRead"
+                  @update:model-value="(v) => (memberForm.burnAfterRead = Boolean(v))"
+                />
+                <span class="text-fg">{{ t('members.burnAfterReadLabel') }}</span>
+              </label>
             </div>
 
-            <!-- Collapsible Advanced Access / Rate-Limit / Portal Policies -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.maxUsesLabel') }}</span>
+                <Input v-model.number="memberForm.maxUses" min="0" type="number" />
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.graceSecondsLabel') }}</span>
+                <Input v-model.number="memberForm.graceSeconds" max="86400" min="0" type="number" />
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.expireModeLabel') }}</span>
+                <Select
+                  :model-value="memberForm.expireMode"
+                  @update:model-value="(v) => (memberForm.expireMode = v as UserSubExpireMode)"
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="never">{{ t('members.expireModeNever') }}</SelectItem>
+                    <SelectItem value="duration">{{ t('members.expireModeDuration') }}</SelectItem>
+                    <SelectItem value="after_first_use">{{ t('members.expireModeAfterFirstUse') }}</SelectItem>
+                    <SelectItem value="fixed">{{ t('members.expireModeFixed') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <label
+                v-if="memberForm.expireMode === 'after_first_use' || memberForm.expireMode === 'duration'"
+                class="flex flex-col gap-1.5"
+              >
+                <span class="text-fg-muted">{{ t('members.expireDurationHoursLabel') }}</span>
+                <Input v-model.number="memberForm.expireDurationHours" min="1" type="number" />
+              </label>
+              <label v-else-if="memberForm.expireMode === 'fixed'" class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.dialogExpiryLabel') }}</span>
+                <Input v-model="memberForm.subExpiryDate" type="date" />
+              </label>
+
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.maxUniqueIpsLabel') }}</span>
+                <Input v-model.number="memberForm.maxUniqueIps" min="0" type="number" />
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.ipWindowHoursLabel') }}</span>
+                <Input v-model.number="memberForm.ipWindowHours" min="1" type="number" />
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.passcodeLabel') }}</span>
+                <Input v-model="memberForm.passcode" :placeholder="t('members.passcodePlaceholder')" />
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.lockedTargetLabel') }}</span>
+                <Select
+                  :model-value="memberForm.lockedTarget"
+                  @update:model-value="(v) => (memberForm.lockedTarget = String(v || 'auto'))"
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">{{ t('members.targetAuto') }}</SelectItem>
+                    <SelectItem value="nodes">Raw Nodes</SelectItem>
+                    <SelectItem value="base64">Base64</SelectItem>
+                    <SelectItem value="clash">Clash</SelectItem>
+                    <SelectItem value="singbox">Sing-Box</SelectItem>
+                    <SelectItem value="surge">Surge</SelectItem>
+                    <SelectItem value="loon">Loon</SelectItem>
+                    <SelectItem value="quanx">Quantumult X</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.clientPolicyLabel') }}</span>
+                <Select
+                  :model-value="memberForm.clientPolicy"
+                  @update:model-value="(v) => (memberForm.clientPolicy = v as UserSubClientPolicy)"
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="inherit">{{ t('members.clientPolicyInherit') }}</SelectItem>
+                    <SelectItem value="proxy_only">{{ t('members.clientPolicyProxyOnly') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.failActionLabel') }}</span>
+                <Select
+                  :model-value="memberForm.failAction"
+                  @update:model-value="(v) => (memberForm.failAction = v as UserSubFailAction)"
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="notice_node">{{ t('members.failActionNoticeNode') }}</SelectItem>
+                    <SelectItem value="disguise">{{ t('members.failActionDisguise') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <div class="sm:col-span-2 space-y-1.5">
+                <div class="flex items-center gap-1.5">
+                  <Label class="text-fg-muted">{{ t('members.allowedClientsLabel') }}</Label>
+                  <SettingHelpTip :content="t('members.allowedClientsHint')" />
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button
+                    v-for="clientOpt in CLIENT_FAMILY_OPTIONS"
+                    :key="clientOpt.id"
+                    :class="
+                      memberForm.allowedClients.includes(clientOpt.id)
+                        ? 'border-accent bg-accent text-accent-fg'
+                        : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
+                    "
+                    :data-testid="`member-dialog-client-allow-${clientOpt.id}`"
+                    class="h-7 inline-flex items-center justify-center rounded-md border px-2 text-xs font-medium transition-colors cursor-pointer"
+                    type="button"
+                    @click="toggleAllowedClient(clientOpt.id)"
+                  >
+                    {{ clientOpt.label }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Collapsible Rate-Limit & Portal Overrides -->
             <div>
               <button
                 :aria-expanded="showAdvancedPolicies"
@@ -1639,209 +1453,71 @@ onUnmounted(() => {
                 />
               </button>
 
-              <div v-if="showAdvancedPolicies" class="mt-3 space-y-4">
-                <div class="flex flex-wrap items-center gap-4">
-                  <label class="inline-flex items-center gap-2 cursor-pointer">
-                    <Switch
-                      :model-value="memberForm.burnAfterRead"
-                      @update:model-value="(v) => (memberForm.burnAfterRead = Boolean(v))"
-                    />
-                    <span class="text-fg">{{ t('members.burnAfterReadLabel') }}</span>
-                  </label>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.maxUsesLabel') }}</span>
-                    <Input v-model.number="memberForm.maxUses" min="0" type="number" />
-                  </label>
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.graceSecondsLabel') }}</span>
-                    <Input v-model.number="memberForm.graceSeconds" max="86400" min="0" type="number" />
-                  </label>
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.expireModeLabel') }}</span>
-                    <Select
-                      :model-value="memberForm.expireMode"
-                      @update:model-value="(v) => (memberForm.expireMode = v as UserSubExpireMode)"
-                    >
-                      <SelectTrigger size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="never">{{ t('members.expireModeNever') }}</SelectItem>
-                        <SelectItem value="duration">{{ t('members.expireModeDuration') }}</SelectItem>
-                        <SelectItem value="after_first_use">{{ t('members.expireModeAfterFirstUse') }}</SelectItem>
-                        <SelectItem value="fixed">{{ t('members.expireModeFixed') }}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <label
-                    v-if="memberForm.expireMode === 'after_first_use' || memberForm.expireMode === 'duration'"
-                    class="flex flex-col gap-1.5"
+              <div v-if="showAdvancedPolicies" class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('members.fetchMinIntervalLabel') }}</span>
+                  <Input
+                    v-model="memberForm.fetchMinIntervalInput"
+                    :placeholder="t('members.fetchMinIntervalPlaceholder')"
+                    data-testid="member-dialog-fetch-min-interval-input"
+                    max="1440"
+                    min="0"
+                    type="number"
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('members.fetchLimitModeLabel') }}</span>
+                  <Select
+                    :model-value="memberForm.fetchLimitMode"
+                    @update:model-value="(v) => (memberForm.fetchLimitMode = v === 'strict' ? 'strict' : 'cache')"
                   >
-                    <span class="text-fg-muted">{{ t('members.expireDurationHoursLabel') }}</span>
-                    <Input v-model.number="memberForm.expireDurationHours" min="1" type="number" />
-                  </label>
-                  <label v-else-if="memberForm.expireMode === 'fixed'" class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.dialogExpiryLabel') }}</span>
-                    <Input v-model="memberForm.subExpiryDate" type="date" />
-                  </label>
-
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.maxUniqueIpsLabel') }}</span>
-                    <Input v-model.number="memberForm.maxUniqueIps" min="0" type="number" />
-                  </label>
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.ipWindowHoursLabel') }}</span>
-                    <Input v-model.number="memberForm.ipWindowHours" min="1" type="number" />
-                  </label>
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.passcodeLabel') }}</span>
-                    <Input v-model="memberForm.passcode" :placeholder="t('members.passcodePlaceholder')" />
-                  </label>
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.lockedTargetLabel') }}</span>
-                    <Select
-                      :model-value="memberForm.lockedTarget"
-                      @update:model-value="(v) => (memberForm.lockedTarget = String(v || 'auto'))"
-                    >
-                      <SelectTrigger size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="auto">{{ t('members.targetAuto') }}</SelectItem>
-                        <SelectItem value="nodes">Raw Nodes</SelectItem>
-                        <SelectItem value="base64">Base64</SelectItem>
-                        <SelectItem value="clash">Clash</SelectItem>
-                        <SelectItem value="singbox">Sing-Box</SelectItem>
-                        <SelectItem value="surge">Surge</SelectItem>
-                        <SelectItem value="loon">Loon</SelectItem>
-                        <SelectItem value="quanx">Quantumult X</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.clientPolicyLabel') }}</span>
-                    <Select
-                      :model-value="memberForm.clientPolicy"
-                      @update:model-value="(v) => (memberForm.clientPolicy = v as UserSubClientPolicy)"
-                    >
-                      <SelectTrigger size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="inherit">{{ t('members.clientPolicyInherit') }}</SelectItem>
-                        <SelectItem value="proxy_only">{{ t('members.clientPolicyProxyOnly') }}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.failActionLabel') }}</span>
-                    <Select
-                      :model-value="memberForm.failAction"
-                      @update:model-value="(v) => (memberForm.failAction = v as UserSubFailAction)"
-                    >
-                      <SelectTrigger size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="notice_node">{{ t('members.failActionNoticeNode') }}</SelectItem>
-                        <SelectItem value="disguise">{{ t('members.failActionDisguise') }}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <div class="sm:col-span-2 space-y-1.5">
-                    <div class="flex items-center gap-1.5">
-                      <Label class="text-fg-muted">{{ t('members.allowedClientsLabel') }}</Label>
-                      <SettingHelpTip :content="t('members.allowedClientsHint')" />
-                    </div>
-                    <div class="flex flex-wrap gap-1.5">
-                      <button
-                        v-for="clientOpt in CLIENT_FAMILY_OPTIONS"
-                        :key="clientOpt.id"
-                        :class="
-                          memberForm.allowedClients.includes(clientOpt.id)
-                            ? 'border-accent bg-accent text-accent-fg'
-                            : 'border-line bg-transparent text-fg-muted hover:border-line-strong hover:text-fg'
-                        "
-                        :data-testid="`member-dialog-client-allow-${clientOpt.id}`"
-                        class="h-7 inline-flex items-center justify-center rounded-md border px-2 text-xs font-medium transition-colors cursor-pointer"
-                        type="button"
-                        @click="toggleAllowedClient(clientOpt.id)"
-                      >
-                        {{ clientOpt.label }}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-line-subtle pt-3">
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.fetchMinIntervalLabel') }}</span>
-                    <Input
-                      v-model="memberForm.fetchMinIntervalInput"
-                      :placeholder="t('members.fetchMinIntervalPlaceholder')"
-                      data-testid="member-dialog-fetch-min-interval-input"
-                      max="1440"
-                      min="0"
-                      type="number"
-                    />
-                  </label>
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.fetchLimitModeLabel') }}</span>
-                    <Select
-                      :model-value="memberForm.fetchLimitMode"
-                      @update:model-value="(v) => (memberForm.fetchLimitMode = v === 'strict' ? 'strict' : 'cache')"
-                    >
-                      <SelectTrigger data-testid="member-dialog-fetch-limit-mode-select" size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="cache">{{ t('members.fetchLimitCache') }}</SelectItem>
-                        <SelectItem value="strict">{{ t('members.fetchLimitStrict') }}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <label class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.portalModeLabel') }}</span>
-                    <Select
-                      :model-value="memberForm.portalMode"
-                      @update:model-value="
-                        (v) => (memberForm.portalMode = v as 'inherit' | 'portal' | 'redirect' | 'raw')
-                      "
-                    >
-                      <SelectTrigger data-testid="member-dialog-portal-mode-select" size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="inherit">{{ t('members.portalModeInherit') }}</SelectItem>
-                        <SelectItem value="portal">{{ t('members.portalModePortal') }}</SelectItem>
-                        <SelectItem value="redirect">{{ t('members.portalModeRedirect') }}</SelectItem>
-                        <SelectItem value="raw">{{ t('members.portalModeRaw') }}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </label>
-                  <label v-if="memberForm.portalMode === 'redirect'" class="flex flex-col gap-1.5">
-                    <span class="text-fg-muted">{{ t('members.portalRedirectUrlLabel') }}</span>
-                    <Input
-                      v-model="memberForm.portalRedirectUrl"
-                      data-testid="member-dialog-portal-redirect-input"
-                      placeholder="https://example.com"
-                      type="url"
-                    />
-                  </label>
-                  <label class="flex flex-col gap-1.5 sm:col-span-2">
-                    <span class="text-fg-muted">{{ t('members.portalNoticeLabel') }}</span>
-                    <Textarea
-                      v-model="memberForm.portalNotice"
-                      :placeholder="t('members.portalNoticePlaceholder')"
-                      class="px-3 py-2 text-xs text-fg placeholder:text-fg-subtle"
-                      data-testid="member-dialog-portal-notice-input"
-                      rows="2"
-                    />
-                  </label>
-                </div>
+                    <SelectTrigger data-testid="member-dialog-fetch-limit-mode-select" size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="cache">{{ t('members.fetchLimitCache') }}</SelectItem>
+                      <SelectItem value="strict">{{ t('members.fetchLimitStrict') }}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('members.portalModeLabel') }}</span>
+                  <Select
+                    :model-value="memberForm.portalMode"
+                    @update:model-value="
+                      (v) => (memberForm.portalMode = v as 'inherit' | 'portal' | 'redirect' | 'raw')
+                    "
+                  >
+                    <SelectTrigger data-testid="member-dialog-portal-mode-select" size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="inherit">{{ t('members.portalModeInherit') }}</SelectItem>
+                      <SelectItem value="portal">{{ t('members.portalModePortal') }}</SelectItem>
+                      <SelectItem value="redirect">{{ t('members.portalModeRedirect') }}</SelectItem>
+                      <SelectItem value="raw">{{ t('members.portalModeRaw') }}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </label>
+                <label v-if="memberForm.portalMode === 'redirect'" class="flex flex-col gap-1.5">
+                  <span class="text-fg-muted">{{ t('members.portalRedirectUrlLabel') }}</span>
+                  <Input
+                    v-model="memberForm.portalRedirectUrl"
+                    data-testid="member-dialog-portal-redirect-input"
+                    placeholder="https://example.com"
+                    type="url"
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5 sm:col-span-2">
+                  <span class="text-fg-muted">{{ t('members.portalNoticeLabel') }}</span>
+                  <Textarea
+                    v-model="memberForm.portalNotice"
+                    :placeholder="t('members.portalNoticePlaceholder')"
+                    class="px-3 py-2 text-xs text-fg placeholder:text-fg-subtle"
+                    data-testid="member-dialog-portal-notice-input"
+                    rows="2"
+                  />
+                </label>
               </div>
             </div>
           </div>
@@ -1859,98 +1535,6 @@ onUnmounted(() => {
             <span>{{ editingMemberId ? t('members.saveChanges') : t('members.confirmCreate') }}</span>
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <!-- Traffic History Dialog -->
-    <Dialog :open="historyDialogOpen" @update:open="historyDialogOpen = $event">
-      <DialogContent :aria-describedby="undefined" data-testid="member-traffic-history-dialog" size="2xl">
-        <DialogHeader>
-          <div class="flex items-center justify-between gap-3">
-            <DialogTitle class="truncate">
-              {{ t('members.historyDialogTitle')
-              }}{{ historyTargetMember ? ` · ${historyTargetMember.member.email}` : '' }}
-            </DialogTitle>
-            <DialogCloseButton :aria-label="t('members.historyCloseAria')" @click="historyDialogOpen = false" />
-          </div>
-        </DialogHeader>
-        <DialogSubheader v-if="historyTargetMember" class="flex flex-wrap items-center gap-1.5 px-1">
-          <FilterChip
-            v-for="win in [
-              { hours: 24, label: t('members.historyWindow24h') },
-              { hours: 168, label: t('members.historyWindow7d') },
-              { hours: 720, label: t('members.historyWindow30d') },
-            ]"
-            :key="win.hours"
-            :active="historyWindowHours === win.hours"
-            size="sm"
-            @click="changeHistoryWindow(historyTargetMember.member.id, win.hours)"
-          >
-            {{ win.label }}
-          </FilterChip>
-        </DialogSubheader>
-        <DialogBody flush>
-          <div v-if="historyLoading" class="flex items-center justify-center gap-2 py-10 text-xs text-fg-muted">
-            <Loader2 class="h-3.5 w-3.5 animate-spin" />
-            <span>{{ t('members.historyLoading') }}</span>
-          </div>
-
-          <div
-            v-else-if="historyTargetMember && historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`]"
-            class="grid grid-cols-1 sm:grid-cols-2 text-xs"
-            data-testid="member-traffic-history-panel"
-          >
-            <!-- By Worker -->
-            <DialogSection :title="t('members.historyByWorkerTitle')" body-class="space-y-2" class="min-w-0">
-              <div
-                v-if="historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`].byWorker.length === 0"
-                class="py-4 text-[11px] text-fg-subtle"
-              >
-                {{ t('members.historyByWorkerEmpty') }}
-              </div>
-              <div
-                v-for="wkRow in historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`].byWorker"
-                :key="wkRow.id"
-                class="flex items-center justify-between gap-2 text-[11px] font-mono"
-              >
-                <span class="truncate text-fg">{{ workerNameMap.get(wkRow.id) || wkRow.id }}</span>
-                <TrafficPair
-                  :down="formatBytes(wkRow.down)"
-                  :up="formatBytes(wkRow.up)"
-                  class="shrink-0 text-[11px] text-fg-muted"
-                  density="compact"
-                />
-              </div>
-            </DialogSection>
-
-            <!-- By Inbound -->
-            <DialogSection
-              :title="t('members.historyByInboundTitle')"
-              body-class="space-y-2"
-              class="min-w-0 border-t border-line-subtle sm:border-t-0 sm:border-l"
-            >
-              <div
-                v-if="historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`].byInbound.length === 0"
-                class="py-4 text-[11px] text-fg-subtle"
-              >
-                {{ t('members.historyByInboundEmpty') }}
-              </div>
-              <div
-                v-for="ibRow in historyCache[`${historyTargetMember.member.id}:${historyWindowHours}`].byInbound"
-                :key="ibRow.id"
-                class="flex items-center justify-between gap-2 text-[11px] font-mono"
-              >
-                <span class="truncate text-fg">{{ inboundNameMap.get(ibRow.id) || ibRow.id }}</span>
-                <TrafficPair
-                  :down="formatBytes(ibRow.down)"
-                  :up="formatBytes(ibRow.up)"
-                  class="shrink-0 text-[11px] text-fg-muted"
-                  density="compact"
-                />
-              </div>
-            </DialogSection>
-          </div>
-        </DialogBody>
       </DialogContent>
     </Dialog>
 

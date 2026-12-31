@@ -378,6 +378,12 @@ func (s *MasterServer) runAtomicRestoreBytes(
 	}
 
 	s.state = imported
+	for _, u := range s.state.Users {
+		if u != nil {
+			u.Scope = protocol.NormalizeInboundScope(u.Scope)
+			u.Tags = protocol.NormalizeTags(u.Tags)
+		}
+	}
 	s.pendingCertSyncDomains = nextPendingCerts
 	s.ensureDefaultDNSProviderLocked()
 	for _, ib := range s.state.Inbounds {

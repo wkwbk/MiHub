@@ -68,20 +68,20 @@ func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
 	}
 	_ = json.Unmarshal(createRec.Body.Bytes(), &createResp)
 
-	// Create decoupled user and authorize via profile binding
+	// Create decoupled user and authorize via its own InboundScope
 	usr, err := srv1.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email: "alice@example.com",
 	})
 	if err != nil {
 		t.Fatalf("create user failed: %v", err)
 	}
-	testBindUsersToSource(t, srv1, "prof-1", protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv1, protocol.InboundScope{
 		Enabled:    true,
-		Mode:       protocol.SelfHostedModeManual,
+		Mode:       protocol.ScopeModeManual,
 		InboundIDs: []string{createResp.Inbound.ID},
 	}, usr.ID)
 
-	// Reload from disk in a fresh MasterServer instance
+	// Reload from disk in a fresh MasterServer instance — scope persists with user!
 	srv2, err := NewMasterServer("tok", "", dir)
 	if err != nil {
 		t.Fatalf("NewMasterServer 2 failed: %v", err)
@@ -90,11 +90,6 @@ func TestLoadStatePersistsAndRestoresInbounds(t *testing.T) {
 	if len(srv2.state.Inbounds) != 1 || len(srv2.state.Users) != 1 {
 		t.Fatalf("expected 1 persisted inbound & 1 user, got inbounds=%d users=%d", len(srv2.state.Inbounds), len(srv2.state.Users))
 	}
-	testBindUsersToSource(t, srv2, "prof-1", protocol.ProfileSelfHostedSource{
-		Enabled:    true,
-		Mode:       protocol.SelfHostedModeManual,
-		InboundIDs: []string{createResp.Inbound.ID},
-	}, usr.ID)
 	inbGetRec := httptest.NewRecorder()
 	srv2.handleInbounds(inbGetRec, httptest.NewRequest(http.MethodGet, "/api/v1/inbounds", nil))
 	var inbList struct {
@@ -438,9 +433,9 @@ func TestDualCoreConfigAndSingboxLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create user failed: %v", err)
 	}
-	testBindUsersToSource(t, srv, "prof-dual", protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv, protocol.InboundScope{
 		Enabled:    true,
-		Mode:       protocol.SelfHostedModeManual,
+		Mode:       protocol.ScopeModeManual,
 		InboundIDs: []string{hy2Resp.Inbound.ID, vlessResp.Inbound.ID},
 	}, dualUsr.ID)
 	getDualRec := httptest.NewRecorder()
@@ -506,9 +501,9 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create bk-user failed: %v", err)
 	}
-	testBindUsersToSource(t, srv, "prof-bk", protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv, protocol.InboundScope{
 		Enabled:    true,
-		Mode:       protocol.SelfHostedModeManual,
+		Mode:       protocol.ScopeModeManual,
 		InboundIDs: []string{createPayload.Inbound.ID},
 	}, bkUsr.ID)
 	_, hashBeforeToggle, _, err := srv.resolveWorkerDesiredConfig("bk-1", time.Now())
@@ -586,11 +581,6 @@ func TestToggleConfigPreviewAndStateBackupRestore(t *testing.T) {
 	if srv2.desiredGen["bk-1"] == 0 {
 		t.Fatalf("expected imported worker desiredGen invalidated, got 0")
 	}
-	testBindUsersToSource(t, srv2, "prof-bk", protocol.ProfileSelfHostedSource{
-		Enabled:    true,
-		Mode:       protocol.SelfHostedModeManual,
-		InboundIDs: []string{createPayload.Inbound.ID},
-	}, bkUsr.ID)
 	_, importedHash, _, impErr := srv2.resolveWorkerDesiredConfig("bk-1", time.Now())
 	if impErr != nil || importedHash != prevResp.ConfigHash {
 		t.Fatalf("expected imported worker desired configHash %q, got %q (err=%v)", prevResp.ConfigHash, importedHash, impErr)
@@ -842,9 +832,9 @@ func TestShareHostPortAndRelaySafetyGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create relay-user failed: %v", err)
 	}
-	testBindUsersToSource(t, srv, "prof-relay", protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv, protocol.InboundScope{
 		Enabled:    true,
-		Mode:       protocol.SelfHostedModeManual,
+		Mode:       protocol.ScopeModeManual,
 		InboundIDs: []string{abResp.Inbound.ID},
 	}, abUsr.ID)
 	getABRec := httptest.NewRecorder()
@@ -1021,9 +1011,9 @@ func TestPortConflictMonthlyResetBatchOpsOnlineUsersAndIPStrategy(t *testing.T) 
 	if err != nil {
 		t.Fatalf("create user failed: %v", err)
 	}
-	testBindUsersToSource(t, srv, "prof-ops", protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv, protocol.InboundScope{
 		Enabled:    true,
-		Mode:       protocol.SelfHostedModeManual,
+		Mode:       protocol.ScopeModeManual,
 		InboundIDs: []string{tcpCreated.Inbound.ID, hy2Created.Inbound.ID},
 	}, opsUsr.ID)
 	testWorkerHeartbeatSnapshot(t, srv, protocol.WorkerHeartbeatRequest{
@@ -1452,7 +1442,7 @@ func TestGlobalOutboundsRoutingProfilesTemplatesAndAutoGrant(t *testing.T) {
 		testRegisterWorker(t, srv, wk)
 	}
 
-	// 1. Create users bound via ProfileAuthBinding: all-inbounds profile + hysteria2-only profile
+	// 1. Create users with InboundScope: all-inbounds user + hysteria2-only user
 	allUsr, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email:   "vip-all",
 		TotalGB: 5000,
@@ -1469,9 +1459,9 @@ func TestGlobalOutboundsRoutingProfilesTemplatesAndAutoGrant(t *testing.T) {
 	}
 
 	testBindUsersToAllInbounds(t, srv, allUsr.ID)
-	testBindUsersToSource(t, srv, "prof-hy2", protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv, protocol.InboundScope{
 		Enabled:   true,
-		Mode:      protocol.SelfHostedModeSelector,
+		Mode:      protocol.ScopeModeSelector,
 		Protocols: []string{"hysteria2"},
 	}, hy2Usr.ID)
 
@@ -1711,9 +1701,9 @@ func TestWorkerActiveSignatureParityWithMaterialization(t *testing.T) {
 	}
 	srv.mu.Unlock()
 	testBindUsersToAllInbounds(t, srv, "u-active", "u-disabled", "u-expired")
-	testBindUsersToSource(t, srv, "prof-scoped", protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv, protocol.InboundScope{
 		Enabled:    true,
-		Mode:       protocol.SelfHostedModeManual,
+		Mode:       protocol.ScopeModeManual,
 		InboundIDs: []string{"ib-vless"},
 	}, "u-scoped")
 	srv.mu.Lock()

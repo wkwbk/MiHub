@@ -430,71 +430,7 @@ export interface ProfilePrefixSettings {
   prependTagName?: boolean | null;
 }
 
-export type ProfileSelfHostedSourceMode = 'all' | 'selector' | 'manual';
-export type ProfileSelfHostedTagMatchMode = 'any' | 'all';
-export type ProfileSelfHostedHostOverrideMode = 'both' | 'override_only' | 'direct_only';
-
-export interface ProfileSelfHostedSource {
-  enabled: boolean;
-  mode: ProfileSelfHostedSourceMode;
-  regions?: string[];
-  workerTags?: string[];
-  workerIds?: string[];
-  protocols?: string[];
-  cores?: string[];
-  inboundTags?: string[];
-  inboundIds?: string[];
-  excludeInboundIds?: string[];
-  tagMatchMode?: ProfileSelfHostedTagMatchMode;
-  skipOfflineWorkers?: boolean;
-  hostOverrideMode?: ProfileSelfHostedHostOverrideMode;
-  includeClientless?: boolean;
-  nameTemplate?: string;
-}
-
-export interface PreviewMatchedWorker {
-  id: string;
-  name: string;
-  region?: string;
-  tags?: string[];
-  online: boolean;
-  inboundCount: number;
-  skippedByOffline?: boolean;
-}
-
-export interface PreviewMatchedInbound {
-  id: string;
-  workerId: string;
-  workerName: string;
-  workerOnline: boolean;
-  remark: string;
-  protocol: string;
-  core: string;
-  port: number;
-  tags?: string[];
-  clientless?: boolean;
-  hostOverrideCount: number;
-  variantCount: number;
-  estimatedNodeCount: number;
-  skippedByOffline?: boolean;
-}
-
-export interface SelfHostedPreviewSummary {
-  totalWorkers: number;
-  onlineWorkers: number;
-  offlineWorkers: number;
-  totalInbounds: number;
-  activeInbounds: number;
-  skippedOfflineInbounds: number;
-  totalVariants: number;
-  estimatedNodeCount: number;
-}
-
-export interface SelfHostedSourcePreviewResult {
-  matchedWorkers: PreviewMatchedWorker[];
-  matchedInbounds: PreviewMatchedInbound[];
-  summary: SelfHostedPreviewSummary;
-}
+export type SubUserKind = 'standard' | 'temporary' | 'public';
 
 export interface ProfileConfig {
   id: string;
@@ -504,7 +440,7 @@ export interface ProfileConfig {
   subscriptions: ProfileSubscriptionRef[];
   manualNodes: string[];
   subProfiles: string[];
-  selfHostedSource?: ProfileSelfHostedSource;
+  selfHostedUsers?: string[];
   userCount?: number;
   selfHostedNodeCount?: number;
   tags?: string[];

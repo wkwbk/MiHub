@@ -215,14 +215,14 @@ func TestTelegramInteractiveMenuAndCallbacks(t *testing.T) {
 	}
 
 	// Create a user bound to p2UUID so /sub <name> renders the user subscription link cleanly.
-	code, tgUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "tg-user@example.com",
+	code, tgUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "tg-user@example.com",
 		"planId": p2UUID,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create user failed: %d %+v", code, tgUserRes)
 	}
-	tgTok := tgUserRes["data"].(map[string]any)["subscription"].(map[string]any)["token"].(string)
+	tgTok := tgUserRes["data"].(map[string]any)["user"].(map[string]any)["token"].(string)
 
 	// /sub <name> resolves route plan by name and shows bound user's direct subscription link.
 	sendMsg("/sub 自动短链组")

@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
-import { createUserShortLink, type GlobalMemberItem } from '@/lib/api/members.js';
+import { createUserShortLink, type SubUserOutletItem } from '@/lib/api/members.js';
 import { useMembersSnapshotQuery } from '@/queries/useMembersQueries.js';
 import { isReservedSubPath, normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
@@ -31,7 +31,7 @@ const { showToast } = useToastStore();
 const { t } = useI18n();
 
 const membersQuery = useMembersSnapshotQuery();
-const memberItems = computed<GlobalMemberItem[]>(() => membersQuery.data.value?.items ?? []);
+const memberItems = computed<SubUserOutletItem[]>(() => membersQuery.data.value?.items ?? []);
 
 const copied = ref(false);
 const shortCopied = ref(false);
@@ -62,7 +62,7 @@ const subPathReady = computed(
   () => isStableToken(effectiveSubPath.value) && !isReservedSubPath(effectiveSubPath.value),
 );
 
-const selectableUsers = computed(() => memberItems.value.filter((item) => Boolean(item.subscription?.token)));
+const selectableUsers = computed(() => memberItems.value.filter((item) => Boolean(item.user.token)));
 
 watch(
   selectableUsers,
@@ -71,22 +71,22 @@ watch(
       selectedUserId.value = '';
       return;
     }
-    if (!users.some((u) => u.member.id === selectedUserId.value)) {
-      selectedUserId.value = users[0].member.id;
+    if (!users.some((u) => u.user.id === selectedUserId.value)) {
+      selectedUserId.value = users[0].user.id;
     }
   },
   { immediate: true },
 );
 
-const selectedUserItem = computed<GlobalMemberItem | null>(() => {
+const selectedUserItem = computed<SubUserOutletItem | null>(() => {
   if (!selectedUserId.value) return selectableUsers.value[0] || null;
   return (
-    selectableUsers.value.find((item) => item.member.id === selectedUserId.value) || selectableUsers.value[0] || null
+    selectableUsers.value.find((item) => item.user.id === selectedUserId.value) || selectableUsers.value[0] || null
   );
 });
 
 const activeUserToken = computed(() => {
-  const userTok = selectedUserItem.value?.subscription?.token;
+  const userTok = selectedUserItem.value?.user.token;
   return isStableToken(userTok) ? userTok : '';
 });
 const activeTokenReady = computed(() => isStableToken(activeUserToken.value));
@@ -186,10 +186,10 @@ const shortLinkEnabled = computed(() =>
 );
 
 watch(
-  [selectedUserId, selectedFormat, () => selectedUserItem.value?.subscription?.shortLink],
+  [selectedUserId, selectedFormat, () => selectedUserItem.value?.user.shortLink],
   () => {
-    if (selectedUserItem.value?.subscription?.shortLink && selectedFormat.value === 'universal') {
-      generatedShortLink.value = selectedUserItem.value.subscription.shortLink;
+    if (selectedUserItem.value?.user.shortLink && selectedFormat.value === 'universal') {
+      generatedShortLink.value = selectedUserItem.value.user.shortLink;
     } else {
       generatedShortLink.value = '';
     }
@@ -203,11 +203,11 @@ const handleGenerateShortLink = async () => {
   isGeneratingShortLink.value = true;
   try {
     const targetUser = selectedUserItem.value;
-    const shouldSaveToUser = Boolean(targetUser?.member.id && selectedFormat.value === 'universal');
+    const shouldSaveToUser = Boolean(targetUser?.user.id && selectedFormat.value === 'universal');
     const result = await createUserShortLink({
       url: subLink.value,
       slug: customSlug.value.trim(),
-      userId: targetUser?.member.id || '',
+      userId: targetUser?.user.id || '',
       saveToUser: shouldSaveToUser,
     });
 
@@ -219,7 +219,7 @@ const handleGenerateShortLink = async () => {
     generatedShortLink.value = result.shortUrl;
     customSlug.value = '';
 
-    if (targetUser?.member.id) {
+    if (targetUser?.user.id) {
       void membersQuery.refetch();
     }
     if (result.savedToUser) {
@@ -302,8 +302,8 @@ onUnmounted(() => {
                 <SelectValue :placeholder="t('dashboard.linkCard.missingUserTitle')" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem v-for="u in selectableUsers" :key="u.member.id" :value="u.member.id">
-                  {{ u.member.email }}{{ u.plan?.planName ? ` · ${u.plan.planName}` : '' }}
+                <SelectItem v-for="u in selectableUsers" :key="u.user.id" :value="u.user.id">
+                  {{ u.user.name || u.user.id }}{{ u.plan?.planName ? ` · ${u.plan.planName}` : '' }}
                 </SelectItem>
               </SelectContent>
             </Select>

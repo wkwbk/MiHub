@@ -7,13 +7,16 @@ import { useI18n } from '@/i18n/index.js';
 
 const props = withDefaults(
   defineProps<{
-    variant?: string;
+    variant?: 'simple' | 'panel' | 'divider';
     currentPage?: number;
     totalPages?: number;
     totalItems?: number;
     itemsPerPage?: number;
+    defaultPageSize?: number;
+    pageSizeOptions?: readonly number[];
     showItemsPerPage?: boolean;
     showTotalItems?: boolean;
+    showRangeSummary?: boolean;
   }>(),
   {
     variant: 'simple',
@@ -21,8 +24,11 @@ const props = withDefaults(
     totalPages: 1,
     totalItems: 0,
     itemsPerPage: DEFAULT_LIST_PAGE_SIZE,
+    defaultPageSize: DEFAULT_LIST_PAGE_SIZE,
+    pageSizeOptions: undefined,
     showItemsPerPage: false,
     showTotalItems: false,
+    showRangeSummary: false,
   },
 );
 
@@ -33,24 +39,41 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-const isPanelVariant = computed(() => props.variant === 'panel');
+const isRichVariant = computed(() => props.variant === 'panel' || props.variant === 'divider');
+const isDividerVariant = computed(() => props.variant === 'divider');
+
+const effectivePageSizeOptions = computed(() =>
+  props.pageSizeOptions && props.pageSizeOptions.length > 0 ? props.pageSizeOptions : LIST_PAGE_SIZE_OPTIONS,
+);
 
 const minPositivePageSize = computed(() => {
-  const positive = LIST_PAGE_SIZE_OPTIONS.filter((option) => Number.isFinite(option) && option > 0);
-  return positive.length > 0 ? Math.min(...positive) : DEFAULT_LIST_PAGE_SIZE;
+  const positive = effectivePageSizeOptions.value.filter((option) => Number.isFinite(option) && option > 0);
+  return positive.length > 0 ? Math.min(...positive) : props.defaultPageSize;
 });
 
 const shouldShow = computed(() => {
-  if (isPanelVariant.value) {
+  if (isRichVariant.value) {
     return (
       props.totalPages > 1 ||
       (props.showItemsPerPage &&
-        (props.itemsPerPage !== DEFAULT_LIST_PAGE_SIZE || props.totalItems > minPositivePageSize.value))
+        (props.itemsPerPage !== props.defaultPageSize || props.totalItems > minPositivePageSize.value))
     );
   }
 
   return props.totalPages > 1;
 });
+
+const safePage = computed(() => Math.min(Math.max(props.currentPage, 1), Math.max(props.totalPages, 1)));
+const rangeStart = computed(() =>
+  props.totalItems <= 0 ? 0 : props.itemsPerPage === -1 ? 1 : (safePage.value - 1) * props.itemsPerPage + 1,
+);
+const rangeEnd = computed(() =>
+  props.totalItems <= 0
+    ? 0
+    : props.itemsPerPage === -1
+      ? props.totalItems
+      : Math.min(safePage.value * props.itemsPerPage, props.totalItems),
+);
 
 const pageInput = ref<string | number>('');
 
@@ -85,14 +108,34 @@ function handleItemsPerPageChange(value: string | number) {
 </script>
 
 <template>
-  <div v-if="shouldShow && isPanelVariant" class="panel-pagination-shell bezel-card mt-3 sm:mt-4">
+  <div
+    v-if="shouldShow && isRichVariant"
+    :class="
+      isDividerVariant
+        ? 'border-t border-line px-3 py-2 sm:px-3.5 sm:py-2 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 transition-colors'
+        : 'panel-pagination-shell bezel-card mt-3 sm:mt-4'
+    "
+    data-testid="panel-pagination"
+  >
     <div
-      class="bezel-card-inner px-3 py-1.5 sm:px-3.5 sm:py-2 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 transition-colors"
+      :class="
+        isDividerVariant
+          ? 'contents'
+          : 'bezel-card-inner px-3 py-1.5 sm:px-3.5 sm:py-2 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 transition-colors'
+      "
     >
       <div
-        class="w-full sm:w-auto flex min-h-7 sm:min-h-8 shrink-0 items-center justify-between sm:justify-start gap-2.5 sm:gap-4 text-xs font-mono text-fg-muted whitespace-nowrap"
+        class="w-full sm:w-auto flex min-h-7 sm:min-h-8 shrink-0 items-center justify-between sm:justify-start gap-2.5 sm:gap-3 text-xs font-mono text-fg-muted whitespace-nowrap"
       >
-        <span v-if="showTotalItems">{{ t('pagination.totalItems', { total: totalItems }) }}</span>
+        <span v-if="showRangeSummary && totalItems > 0" data-testid="pagination-range-summary">
+          {{ t('pagination.showingRange', { start: rangeStart, end: rangeEnd, total: totalItems }) }}
+        </span>
+        <span v-else-if="showTotalItems">{{ t('pagination.totalItems', { total: totalItems }) }}</span>
+        <span
+          v-if="((showRangeSummary && totalItems > 0) || showTotalItems) && showItemsPerPage"
+          aria-hidden="true"
+          class="hidden sm:inline-block h-3.5 w-px bg-line"
+        />
         <div v-if="showItemsPerPage" class="flex items-center gap-1.5 sm:gap-2">
           <span>{{ t('common.perPage') }}</span>
           <div class="w-18 sm:w-20">
@@ -100,11 +143,11 @@ function handleItemsPerPageChange(value: string | number) {
               :model-value="String(itemsPerPage)"
               @update:model-value="handleItemsPerPageChange(String($event ?? ''))"
             >
-              <SelectTrigger class="font-mono text-xs py-1" size="sm">
+              <SelectTrigger class="font-mono text-xs py-1" data-testid="pagination-page-size-select" size="sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent :style="{ minWidth: 'max(var(--reka-select-trigger-width), 96px)' }">
-                <SelectItem v-for="option in LIST_PAGE_SIZE_OPTIONS" :key="option" :value="String(option)">
+                <SelectItem v-for="option in effectivePageSizeOptions" :key="option" :value="String(option)">
                   {{ option === -1 ? t('common.all') : String(option) }}
                 </SelectItem>
               </SelectContent>

@@ -148,7 +148,7 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 		t.Fatalf("expected 400 on reserved profileToken, got %d %+v", code, badSet)
 	}
 
-	// Removed /api/settings/rotate-token endpoint must return 404 (token rotation is per-user via /api/members/{id}/rotate-token)
+	// Removed /api/settings/rotate-token endpoint must return 404 (token rotation is per-user via /api/sub-users/{id}/rotate-token)
 	code, rotTok := doAdminJSON(t, base, http.MethodPost, "/api/settings/rotate-token", nil)
 	if code != http.StatusNotFound {
 		t.Fatalf("expected 404 on removed settings rotate-token, got %d %+v", code, rotTok)
@@ -179,8 +179,8 @@ func TestBatch1CRUD_OCC_Settings_Collections_Guestbook_Logs(t *testing.T) {
 	pubGBResp.Body.Close()
 
 	// 6b. Public user showcase via /api/public/profiles
-	code, pubUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "PublicShowcase",
+	code, pubUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "PublicShowcase",
 		"kind":   "public",
 		"planId": profID,
 	})
@@ -274,13 +274,17 @@ func TestBatch1AgentSingleTransactionNodeSync(t *testing.T) {
 	}
 	ibID := ibRes["inbound"].(map[string]any)["id"].(string)
 
-	// 3. Create an enabled User via /api/members
-	code, usrRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
+	// 3. Create an enabled Self-Hosted User via /api/agent/users
+	code, usrRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
 		"email":  "alice",
 		"enable": true,
+		"scope": map[string]any{
+			"enabled": true,
+			"mode":    "all",
+		},
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create member user failed: %d %+v", code, usrRes)
+		t.Fatalf("create agent user failed: %d %+v", code, usrRes)
 	}
 
 	// Phase 3 cutover: agent inbounds/users must NOT pollute manual nodes in /api/data resources.

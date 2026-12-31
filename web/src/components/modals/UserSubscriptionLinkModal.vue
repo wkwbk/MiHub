@@ -28,11 +28,7 @@ import {
 import { Badge } from '@/components/ui/badge/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
-import {
-  createUserShortLink,
-  deleteUserShortLink,
-  type GlobalMemberItem,
-} from '@/lib/api/members.js';
+import { createUserShortLink, deleteUserShortLink, type SubUserOutletItem } from '@/lib/api/members.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
@@ -46,7 +42,7 @@ const { showToast } = useToastStore();
 const props = withDefaults(
   defineProps<{
     show?: boolean;
-    item?: GlobalMemberItem | null;
+    item?: SubUserOutletItem | null;
   }>(),
   {
     show: false,
@@ -56,7 +52,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:show': [value: boolean];
-  updated: [item?: GlobalMemberItem];
+  updated: [item?: SubUserOutletItem];
   'open-qrcode': [payload: { title: string; url: string }];
 }>();
 
@@ -83,7 +79,7 @@ const shortLinkEnabled = computed(() =>
   Boolean(settingsStore.config?.shortLink?.enabled && String(settingsStore.config?.shortLink?.apiUrl || '').trim()),
 );
 
-const activeToken = computed(() => props.item?.subscription?.token || '');
+const activeToken = computed(() => props.item?.user.token || '');
 
 function buildSubscriptionUrl(target = 'auto'): string {
   if (!activeToken.value) return '';
@@ -92,7 +88,7 @@ function buildSubscriptionUrl(target = 'auto'): string {
   if (target && target !== 'auto') {
     params.push(target);
   }
-  const passcode = props.item?.subscription?.passcode?.trim();
+  const passcode = props.item?.user.passcode?.trim();
   if (passcode) {
     params.push(`key=${encodeURIComponent(passcode)}`);
   }
@@ -123,7 +119,7 @@ const clientTargets: ClientOption[] = [
 
 const displayTitle = computed(() => {
   if (!props.item) return t('members.copySubscription');
-  return props.item.member.email;
+  return props.item.user.name || props.item.user.id;
 });
 
 const boundPlanName = computed(() => props.item?.plan?.planName || props.item?.plan?.planId || '');
@@ -169,7 +165,7 @@ interface DisplayShortLink {
 }
 
 const trackedShortLinks = computed<DisplayShortLink[]>(() => {
-  const primaryUrl = String(props.item?.subscription?.shortLink || '').trim();
+  const primaryUrl = String(props.item?.user.shortLink || '').trim();
   const deleted = localDeletedSlugs.value;
   const bySlug = new Map<string, DisplayShortLink>();
 
@@ -204,7 +200,7 @@ const trackedShortLinks = computed<DisplayShortLink[]>(() => {
 });
 
 watch(
-  () => [props.show, props.item?.member.id, props.item?.shortLinks, props.item?.subscription?.shortLink],
+  () => [props.show, props.item?.user.id, props.item?.shortLinks, props.item?.user.shortLink],
   () => {
     copiedTarget.value = '';
     customSlug.value = '';
@@ -245,13 +241,13 @@ function openQr(url: string, suffix?: string) {
 }
 
 async function handleCreateShortLink() {
-  if (!props.item?.member.id || !mainUrl.value || creatingShort.value) return;
+  if (!props.item?.user.id || !mainUrl.value || creatingShort.value) return;
   creatingShort.value = true;
   try {
     const res = await createUserShortLink({
       url: mainUrl.value,
       slug: customSlug.value.trim(),
-      userId: props.item.member.id,
+      userId: props.item.user.id,
       saveToUser: true,
     });
     if (!res?.success || !res.shortUrl) {
@@ -283,12 +279,12 @@ async function handleCreateShortLink() {
 }
 
 async function handleDeleteShortLink(entry: DisplayShortLink) {
-  if (!props.item?.member.id || !entry.slug || deletingSlug.value) return;
+  if (!props.item?.user.id || !entry.slug || deletingSlug.value) return;
   deletingSlug.value = entry.slug;
   try {
     const res = await deleteUserShortLink({
       slug: entry.slug,
-      userId: props.item.member.id,
+      userId: props.item.user.id,
       apiUrl: entry.apiUrl || undefined,
     });
     if (!res?.success) {
@@ -331,9 +327,9 @@ async function handleDeleteShortLink(entry: DisplayShortLink) {
         <div v-if="item" class="bezel-sections text-xs">
           <!-- One-Click Client Format Links -->
           <DialogSection :title="t('members.clientLinksLabel')" body-class="space-y-2">
-            <div v-if="item.subscription?.passcode" class="flex items-center gap-1.5 text-[11px] text-fg-muted">
+            <div v-if="item.user.passcode" class="flex items-center gap-1.5 text-[11px] text-fg-muted">
               <KeyRound class="h-3.5 w-3.5 shrink-0" />
-              <span class="font-mono">{{ item.subscription.passcode }}</span>
+              <span class="font-mono">{{ item.user.passcode }}</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div

@@ -85,8 +85,8 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 	}
 	mainProfID := pRes["data"].(map[string]any)["id"].(string)
 
-	code, mainUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":           "MainProfPublic",
+	code, mainUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":            "MainProfPublic",
 		"kind":            "public",
 		"token":           "mainprof",
 		"hideTrafficInfo": false,
@@ -210,8 +210,8 @@ func TestPhase2SubscriptionPipelineAndPortalParity(t *testing.T) {
 		t.Fatalf("create remote tpl profile failed: %d %+v", code, tplProfRes)
 	}
 	tplProfID := tplProfRes["data"].(map[string]any)["id"].(string)
-	code, rtplUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "RemoteTplPublic",
+	code, rtplUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "RemoteTplPublic",
 		"kind":   "public",
 		"token":  "rtpl",
 		"planId": tplProfID,
@@ -269,8 +269,8 @@ func TestPhase2DefaultMultiSocksSettings(t *testing.T) {
 		t.Fatalf("save default multi-socks settings failed: %d %+v", code, saveRes)
 	}
 
-	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "ms-user@example.com",
+	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "ms-user@example.com",
 		"token":  "ms-main",
 		"planId": profID,
 	})

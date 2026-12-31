@@ -1,31 +1,26 @@
 package api_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func TestPlanB_EndToEnd_SingleOutletInvariants(t *testing.T) {
-	ctx := context.Background()
+func TestMode2_EndToEnd_SingleOutletInvariants(t *testing.T) {
 	inst := startTestMaster(t)
 	base := inst.BaseURL()
 
-	// 1. No built-in default user is auto-created on fresh start, and standard users can be freely created/deleted.
-	code, listRes := doAdminJSON(t, base, http.MethodGet, "/api/members", nil)
+	// 1. No built-in default user is auto-created on fresh start.
+	code, listRes := doAdminJSON(t, base, http.MethodGet, "/api/sub-users", nil)
 	if code != http.StatusOK {
-		t.Fatalf("GET /api/members: %d %+v", code, listRes)
+		t.Fatalf("GET /api/sub-users: %d %+v", code, listRes)
 	}
 	if arr, ok := listRes["data"].([]any); !ok || len(arr) != 0 {
-		t.Fatalf("expected 0 built-in users on fresh boot, got %+v", listRes["data"])
+		t.Fatalf("expected 0 built-in sub-users on fresh boot, got %+v", listRes["data"])
 	}
 
-	// Register a live Worker + VLESS inbound so self-hosted auth & public isolation can be verified end-to-end.
+	// Register a live Worker + VLESS inbound + self-hosted agent user with explicit Scope.
 	closeWK := registerLiveTestWorker(t, base, "wk-pb-1", "Tokyo-PB", "JP", "jp-pb.example.com")
 	defer closeWK()
 
@@ -38,7 +33,23 @@ func TestPlanB_EndToEnd_SingleOutletInvariants(t *testing.T) {
 		t.Fatalf("create inbound: %d %+v", code, ibRes)
 	}
 
-	// Create 2 manual nodes and 2 pure route plans (each owning 1 manual node; plan1 also has selfHostedSource).
+	userUUID := "aaaaaaaa-1111-2222-3333-444444444444"
+	code, agentUserRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
+		"email":  "SelfHostedOwner",
+		"uuid":   userUUID,
+		"enable": true,
+		"scope": map[string]any{
+			"enabled":            true,
+			"mode":               "all",
+			"skipOfflineWorkers": true,
+		},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create agent user: %d %+v", code, agentUserRes)
+	}
+	agentUserID := agentUserRes["user"].(map[string]any)["id"].(string)
+
+	// Create 2 manual nodes and 2 pure route plans (plan1 includes selfHostedUsers + n1, plan2 includes n2).
 	code, n1Res := doAdminJSON(t, base, http.MethodPost, "/api/nodes", map[string]any{
 		"name": "PlanNode-A",
 		"url":  "vless://11111111-1111-1111-1111-111111111111@node-a.example.com:443#PlanNode-A",
@@ -58,9 +69,9 @@ func TestPlanB_EndToEnd_SingleOutletInvariants(t *testing.T) {
 	n2ID := n2Res["data"].(map[string]any)["id"].(string)
 
 	code, p1Res := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
-		"name":             "PlanAlpha",
-		"manualNodes":      []string{n1ID},
-		"selfHostedSource": map[string]any{"enabled": true, "mode": "all", "skipOfflineWorkers": true},
+		"name":            "PlanAlpha",
+		"manualNodes":     []string{n1ID},
+		"selfHostedUsers": []string{agentUserID},
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create p1: %d", code)
@@ -76,22 +87,19 @@ func TestPlanB_EndToEnd_SingleOutletInvariants(t *testing.T) {
 	}
 	p2ID := p2Res["data"].(map[string]any)["id"].(string)
 
-	// 2. Single-plan user (1:N): binds PlanAlpha, then switches to PlanBeta without needing ?plan= filter.
-	userUUID := "aaaaaaaa-1111-2222-3333-444444444444"
-	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "SinglePlanUser",
+	// 2. Single-plan SubUser: binds PlanAlpha, then switches to PlanBeta.
+	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "SinglePlanUser",
 		"kind":   "standard",
-		"uuid":   userUUID,
 		"token":  "single_user_tok",
 		"planId": p1ID,
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create single-plan user: %d %+v", code, userRes)
+		t.Fatalf("create single-plan sub-user: %d %+v", code, userRes)
 	}
-	userData := userRes["data"].(map[string]any)
-	multiID := userData["member"].(map[string]any)["id"].(string)
+	subUserID := userRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
-	// Output contains self-hosted node (userUUID) + PlanNode-A, and NOT PlanNode-B.
+	// Output contains finished self-hosted node (userUUID) + PlanNode-A, and NOT PlanNode-B.
 	p1Resp, p1Body := doShareHTTP(t, http.MethodGet, base+"/sub/single_user_tok?target=nodes", "198.51.100.1", "v2rayN/7.0", "", nil)
 	if p1Resp.StatusCode != http.StatusOK ||
 		!strings.Contains(p1Body, userUUID+"@jp-pb.example.com:24443") ||
@@ -100,8 +108,8 @@ func TestPlanB_EndToEnd_SingleOutletInvariants(t *testing.T) {
 		t.Fatalf("single-plan alpha mismatch status=%d body:\n%s", p1Resp.StatusCode, p1Body)
 	}
 
-	// Switch user to PlanBeta via PATCH /api/members/{id} -> output updates strictly to PlanBeta.
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+multiID, map[string]any{
+	// Switch SubUser to PlanBeta via PATCH /api/sub-users/{id} -> output updates strictly to PlanBeta.
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/sub-users/"+subUserID, map[string]any{
 		"planId": p2ID,
 	})
 	if code != http.StatusOK {
@@ -114,20 +122,11 @@ func TestPlanB_EndToEnd_SingleOutletInvariants(t *testing.T) {
 		!strings.Contains(betaBody, "node-b.example.com:443") {
 		t.Fatalf("switched plan PlanBeta mismatch status=%d body:\n%s", betaResp.StatusCode, betaBody)
 	}
-	// Restore binding back to PlanAlpha for remaining quota/access assertions.
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+multiID, map[string]any{
-		"planId": p1ID,
-	})
-	if code != http.StatusOK {
-		t.Fatalf("restore plan to PlanAlpha failed: %d", code)
-	}
 
-	// 3. Temporary user with self-hosted creds + after_first_use synced to MasterServer.
-	tempUUID := "bbbbbbbb-1111-2222-3333-444444444444"
-	code, tempRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":             "TempSelfHosted",
+	// 3. Temporary SubUser with after_first_use activates expiry cleanly without touching agent_users.
+	code, tempRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":              "TempSubUser",
 		"kind":              "temporary",
-		"uuid":              tempUUID,
 		"token":             "temp_pb_tok",
 		"expireMode":        "after_first_use",
 		"expireDurationSec": 7200,
@@ -135,46 +134,35 @@ func TestPlanB_EndToEnd_SingleOutletInvariants(t *testing.T) {
 		"planId":            p1ID,
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create temporary user: %d %+v", code, tempRes)
+		t.Fatalf("create temporary sub-user: %d %+v", code, tempRes)
 	}
-	tempID := tempRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
-
-	// Before first pull: member snapshot has expiryTime == 0.
-	if snapBefore, ok := inst.Master().GetUserSnapshot(tempID); !ok || snapBefore.ExpiryTime != 0 {
-		t.Fatalf("expected expiryTime=0 before first pull, got %+v ok=%v", snapBefore, ok)
-	}
+	tempID := tempRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
 	tResp, tBody := doShareHTTP(t, http.MethodGet, base+"/sub/temp_pb_tok?target=nodes", "198.51.100.2", "v2rayN/7.0", "", nil)
-	if tResp.StatusCode != http.StatusOK || !strings.Contains(tBody, tempUUID+"@jp-pb.example.com:24443") {
-		t.Fatalf("expected temporary user self-hosted node, got status=%d body:\n%s", tResp.StatusCode, tBody)
+	if tResp.StatusCode != http.StatusOK || !strings.Contains(tBody, userUUID+"@jp-pb.example.com:24443") {
+		t.Fatalf("expected temporary sub-user to render finished self-hosted node, got status=%d body:\n%s", tResp.StatusCode, tBody)
 	}
-	if snapAfter, ok := inst.Master().GetUserSnapshot(tempID); !ok || snapAfter.ExpiryTime <= time.Now().UnixMilli() {
-		t.Fatalf("expected after_first_use expiry synced into MasterServer, got %+v", snapAfter)
+	code, tempGet := doAdminJSON(t, base, http.MethodGet, "/api/sub-users/"+tempID, nil)
+	if code != http.StatusOK || tempGet["data"].(map[string]any)["user"].(map[string]any)["expiresAt"] == nil {
+		t.Fatalf("expected after_first_use expiresAt set on sub-user, got %d %+v", code, tempGet)
 	}
 
-	// 4. Public user: exposed in /api/public/profiles & /api/public/preview, never in Worker auth bindings, skips auth-requiring self-hosted nodes.
+	// 4. Public SubUser: exposed in /api/public/profiles & /api/public/preview, NEVER touches agent_users.
 	_, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{"enablePublicPage": true})
-	code, pubRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "Public Showcase Plan",
+	code, pubRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "Public Showcase Plan",
 		"kind":   "public",
 		"token":  "public_pb_tok",
-		"planId": p1ID,
+		"planId": p2ID,
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create public user: %d %+v", code, pubRes)
+		t.Fatalf("create public sub-user: %d %+v", code, pubRes)
 	}
-	pubID := pubRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	pubID := pubRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
-	// Public user MUST NOT appear in resolved profile auth bindings.
-	bindings, err := inst.Router().SyncMasterProfileBindings(ctx)
-	if err != nil {
-		t.Fatalf("SyncMasterProfileBindings: %v", err)
-	}
-	_ = bindings
-	for _, m := range inst.Master().ListHydratedMemberSnapshots() {
-		if m.ID == pubID && protocol.NormalizeUserKind(m.Kind) != protocol.UserKindPublic {
-			t.Fatalf("expected public kind preserved, got %+v", m)
-		}
+	// Public sub-user must NOT exist in MasterServer agent_users.
+	if _, foundInAgent := inst.Master().GetUserSnapshot(pubID); foundInAgent {
+		t.Fatalf("public sub-user %s must never exist in agent_users", pubID)
 	}
 
 	// /api/public/profiles & /api/public/preview list and preview public_pb_tok cleanly.
@@ -195,30 +183,20 @@ func TestPlanB_EndToEnd_SingleOutletInvariants(t *testing.T) {
 	}
 	pvResp.Body.Close()
 
-	// Fetching public_pb_tok subscription skips auth self-hosted VLESS while still delivering PlanNode-A.
-	pubSubResp, pubSubBody := doShareHTTP(t, http.MethodGet, base+"/sub/public_pb_tok?target=nodes", "198.51.100.3", "v2rayN/7.0", "", nil)
-	if pubSubResp.StatusCode != http.StatusOK ||
-		!strings.Contains(pubSubBody, "node-a.example.com:443") ||
-		strings.Contains(pubSubBody, "jp-pb.example.com:24443") {
-		t.Fatalf("public user sub leaked auth self-hosted or missed manual node: status=%d body:\n%s", pubSubResp.StatusCode, pubSubBody)
-	}
-
-	// Admin plan node preview materializes auth self-hosted nodes using placeholder credentials.
+	// Admin plan node preview renders real finished nodes from selfHostedUsers + manualNodes without placeholders.
 	code, subNodesRes := doAdminJSON(t, base, http.MethodPost, "/api/subscription-nodes", map[string]any{
 		"profileId": p1ID,
 	})
-	if code != http.StatusOK || subNodesRes["success"] != true || subNodesRes["selfHostedPreviewPlaceholder"] != true {
+	if code != http.StatusOK || subNodesRes["success"] != true {
 		t.Fatalf("admin plan node preview failed: %d %+v", code, subNodesRes)
 	}
 	previewJSON, _ := json.Marshal(subNodesRes["nodes"])
-	if !strings.Contains(string(previewJSON), "00000000-0000-4000-8000-000000000000") || !strings.Contains(string(previewJSON), "node-a.example.com") {
-		t.Fatalf("expected placeholder self-hosted + manual nodes in admin preview, got: %s", string(previewJSON))
+	if !strings.Contains(string(previewJSON), userUUID) || !strings.Contains(string(previewJSON), "node-a.example.com") {
+		t.Fatalf("expected finished self-hosted + manual nodes in admin preview, got: %s", string(previewJSON))
 	}
-
-	_ = multiID
 }
 
-func TestPlanB_LegacyTokenAliasAndBackupMigration(t *testing.T) {
+func TestMode2_LegacyV3BackupMigrationAndRetiredRoutes(t *testing.T) {
 	inst := startBatch2App(t)
 	base := inst.BaseURL()
 
@@ -272,7 +250,7 @@ func TestPlanB_LegacyTokenAliasAndBackupMigration(t *testing.T) {
 		t.Fatalf("restore v3 failed: %d %+v", code, restRes)
 	}
 
-	// V3 backup restores into clean 1:N single-outlet users (first bound plan p-a) without creating runtime legacy aliases.
+	// V3 backup upgrades into decoupled sub_users serving bound plan p-a.
 	mainResp, mainBody := doShareHTTP(t, http.MethodGet, base+"/sub/alice_primary?target=nodes", "198.51.100.9", "v2rayN/7.0", "", nil)
 	if mainResp.StatusCode != http.StatusOK ||
 		!strings.Contains(mainBody, "legacy-a.example.com:443") ||
@@ -280,13 +258,13 @@ func TestPlanB_LegacyTokenAliasAndBackupMigration(t *testing.T) {
 		t.Fatalf("expected restored primary token to serve primary bound plan p-a only, got status=%d body:\n%s", mainResp.StatusCode, mainBody)
 	}
 
-	aliasResp, _ := doShareHTTP(t, http.MethodGet, base+"/sub/alice_secondary_alias?target=nodes", "198.51.100.9", "v2rayN/7.0", "", nil)
-	if aliasResp.StatusCode != http.StatusNotFound {
-		t.Fatalf("expected legacy alias token to be retired (404), got %d", aliasResp.StatusCode)
+	// Legacy /api/members and /api/profiles/preview-self-hosted-source must be completely retired (404).
+	code, _ = doAdminJSON(t, base, http.MethodGet, "/api/members", nil)
+	if code != http.StatusNotFound {
+		t.Fatalf("expected /api/members retired (404), got %d", code)
 	}
-
-	code, _ = doAdminJSON(t, base, http.MethodDelete, "/api/members/u-alice/legacy-aliases/alice_secondary_alias", nil)
+	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/profiles/preview-self-hosted-source", map[string]any{})
 	if code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
-		t.Fatalf("expected legacy-aliases endpoint to be removed (404/405), got %d", code)
+		t.Fatalf("expected /api/profiles/preview-self-hosted-source retired (404/405), got %d", code)
 	}
 }

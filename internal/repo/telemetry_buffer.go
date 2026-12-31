@@ -7,10 +7,10 @@ import (
 
 type telemetryBuffer struct {
 	mu              sync.Mutex
-	pendingUserUses map[string]PendingUserSubUsage
+	pendingUserUses map[string]PendingSubUserUsage
 }
 
-func (b *telemetryBuffer) RecordUserSubUse(in ConsumeUserSubInput) {
+func (b *telemetryBuffer) RecordSubUserUse(in ConsumeSubUserInput) {
 	userID := strings.TrimSpace(in.UserID)
 	if userID == "" {
 		return
@@ -24,7 +24,7 @@ func (b *telemetryBuffer) RecordUserSubUse(in ConsumeUserSubInput) {
 
 	b.mu.Lock()
 	if b.pendingUserUses == nil {
-		b.pendingUserUses = make(map[string]PendingUserSubUsage)
+		b.pendingUserUses = make(map[string]PendingSubUserUsage)
 	}
 	cur := b.pendingUserUses[userID]
 	cur.Delta++
@@ -41,25 +41,25 @@ func (b *telemetryBuffer) RecordUserSubUse(in ConsumeUserSubInput) {
 	b.mu.Unlock()
 }
 
-func (b *telemetryBuffer) Swap() map[string]PendingUserSubUsage {
+func (b *telemetryBuffer) Swap() map[string]PendingSubUserUsage {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if len(b.pendingUserUses) == 0 {
 		return nil
 	}
 	batch := b.pendingUserUses
-	b.pendingUserUses = make(map[string]PendingUserSubUsage)
+	b.pendingUserUses = make(map[string]PendingSubUserUsage)
 	return batch
 }
 
-func (b *telemetryBuffer) Requeue(batch map[string]PendingUserSubUsage) {
+func (b *telemetryBuffer) Requeue(batch map[string]PendingSubUserUsage) {
 	if len(batch) == 0 {
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.pendingUserUses == nil {
-		b.pendingUserUses = make(map[string]PendingUserSubUsage)
+		b.pendingUserUses = make(map[string]PendingSubUserUsage)
 	}
 	for id, u := range batch {
 		cur := b.pendingUserUses[id]
@@ -84,14 +84,14 @@ func (b *telemetryBuffer) Requeue(batch map[string]PendingUserSubUsage) {
 	}
 }
 
-func (b *telemetryBuffer) UserSubDelta(userID string) (PendingUserSubUsage, bool) {
+func (b *telemetryBuffer) SubUserDelta(userID string) (PendingSubUserUsage, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	u, ok := b.pendingUserUses[userID]
 	return u, ok
 }
 
-func (b *telemetryBuffer) ClearUserSubUses(userIDs ...string) {
+func (b *telemetryBuffer) ClearSubUserUses(userIDs ...string) {
 	if len(userIDs) == 0 {
 		return
 	}

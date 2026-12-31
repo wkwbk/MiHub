@@ -192,8 +192,5 @@ func (rt *Router) registerEventSubscribers() {
 				}
 			}
 		}
-		if rt.master != nil {
-			_, _ = rt.SyncMasterProfileBindings(ctx)
-		}
 	})
 }

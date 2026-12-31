@@ -15,7 +15,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/repo"
 )
 
-func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
+func TestAuthMatrixInboundScopeAndExpiry(t *testing.T) {
 	srv, err := NewMasterServer("test-token", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
@@ -41,55 +41,54 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 	}
 	srv.mu.Unlock()
 
+	// By default (no user created), newly created inbounds have 0 authorized clients.
+	srv.mu.RLock()
+	matJPZero := srv.materializeInboundLocked(srv.state.Inbounds["ib-jp"], time.Now())
+	srv.mu.RUnlock()
+	if len(matJPZero.Clients) != 0 {
+		t.Fatalf("expected 0 authorized clients before any scoped user exists, got %d", len(matJPZero.Clients))
+	}
+
 	nowMs := time.Now().UnixMilli()
+	// Create an unscoped user first: default scope must be disabled (0 clients).
+	unscoped, err := srv.CreateMemberUser(ctx, protocol.UpsertUserRequest{
+		Email:  "unscoped@example.com",
+		Enable: boolPtr(true),
+	})
+	if err != nil {
+		t.Fatalf("CreateMemberUser unscoped: %v", err)
+	}
+	if unscoped.Scope.Enabled || unscoped.NodeCount != 0 {
+		t.Fatalf("expected new user without explicit scope to be unscoped with 0 nodes, got %+v", unscoped)
+	}
+
+	// Create alice scoped to JP worker tag -> only wk-jp bumped and authorized.
+	srv.mu.RLock()
+	genJPBefore := srv.desiredGen["wk-jp"]
+	genUSBefore := srv.desiredGen["wk-us"]
+	srv.mu.RUnlock()
+
 	alice, err := srv.CreateMemberUser(ctx, protocol.UpsertUserRequest{
 		Email:      "alice@example.com",
 		Enable:     boolPtr(true),
 		ExpiryTime: nowMs + 10_000,
-	})
-	if err != nil {
-		t.Fatalf("CreateMemberUser: %v", err)
-	}
-	pubUser, err := srv.CreateMemberUser(ctx, protocol.UpsertUserRequest{
-		Kind:   protocol.UserKindPublic,
-		Email:  "public-ro",
-		Enable: boolPtr(true),
-	})
-	if err != nil {
-		t.Fatalf("CreateMemberUser public: %v", err)
-	}
-
-	// Parent A (member alice + public user) nests Child B (matches JP); also inject cycle B -> A to verify cycle safety.
-	changed, err := srv.SyncProfileBindings(ctx, []protocol.ProfileAuthBinding{
-		{
-			ProfileID:     "prof-parent",
-			Enabled:       true,
-			MemberIDs:     []string{alice.ID, pubUser.ID},
-			SubProfileIDs: []string{"prof-child"},
-		},
-		{
-			ProfileID: "prof-child",
-			Enabled:   true,
-			SelfHostedSource: protocol.ProfileSelfHostedSource{
-				Enabled:    true,
-				Mode:       protocol.SelfHostedModeSelector,
-				WorkerTags: []string{"JP"},
-			},
-			SubProfileIDs: []string{"prof-parent"}, // intentional cycle
+		Scope: &protocol.InboundScope{
+			Enabled:    true,
+			Mode:       protocol.ScopeModeSelector,
+			WorkerTags: []string{"JP"},
 		},
 	})
 	if err != nil {
-		t.Fatalf("SyncProfileBindings: %v", err)
-	}
-	// Only wk-jp should have changed; wk-us untouched.
-	if len(changed) != 1 || changed[0] != "wk-jp" {
-		t.Fatalf("expected only wk-jp bumped, got %+v", changed)
+		t.Fatalf("CreateMemberUser alice: %v", err)
 	}
 
-	// Verify Xray config contains alice's immutable TelemetryKey (not mutable Email) and excludes public user.
 	srv.mu.RLock()
+	if srv.desiredGen["wk-jp"] <= genJPBefore || srv.desiredGen["wk-us"] != genUSBefore {
+		t.Fatalf("expected only wk-jp bumped: jp %d->%d, us %d->%d", genJPBefore, srv.desiredGen["wk-jp"], genUSBefore, srv.desiredGen["wk-us"])
+	}
 	matJP := srv.materializeInboundLocked(srv.state.Inbounds["ib-jp"], time.Now())
 	srv.mu.RUnlock()
+
 	xrayJSON, err := xraycfg.RenderXrayConfigFull([]protocol.InboundSpec{matJP}, nil, nil, nil, nil, nowMs)
 	if err != nil {
 		t.Fatalf("RenderXrayConfig: %v", err)
@@ -97,8 +96,8 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 	if !strings.Contains(xrayJSON, alice.EffectiveTelemetryKey()) {
 		t.Fatalf("expected Xray config to use immutable TelemetryKey %q, got:\n%s", alice.EffectiveTelemetryKey(), xrayJSON)
 	}
-	if strings.Contains(xrayJSON, pubUser.EffectiveTelemetryKey()) {
-		t.Fatalf("expected public user %q to never be injected into Xray config", pubUser.EffectiveTelemetryKey())
+	if strings.Contains(xrayJSON, unscoped.EffectiveTelemetryKey()) {
+		t.Fatalf("expected unscoped user %q to never be injected into Xray config", unscoped.EffectiveTelemetryKey())
 	}
 
 	// Rename alice's email -> Xray config client email field must remain stable (immutable TelemetryKey).
@@ -117,28 +116,23 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 		t.Fatalf("expected identical Xray JSON after member email rename (zero rmu/adu churn)")
 	}
 
-	// Update Child B selector to include US -> wk-us MUST bump and Sing-box config must contain alice's TelemetryKey.
-	changed2, err := srv.SyncProfileBindings(ctx, []protocol.ProfileAuthBinding{
-		{
-			ProfileID:     "prof-parent",
-			Enabled:       true,
-			MemberIDs:     []string{alice.ID, pubUser.ID},
-			SubProfileIDs: []string{"prof-child"},
-		},
-		{
-			ProfileID: "prof-child",
-			Enabled:   true,
-			SelfHostedSource: protocol.ProfileSelfHostedSource{
-				Enabled:    true,
-				Mode:       protocol.SelfHostedModeSelector,
-				WorkerTags: []string{"JP", "US"},
-			},
+	// Expand alice's scope to include US -> wk-us MUST bump and Sing-box config must contain alice's TelemetryKey.
+	_, found, err = srv.UpdateMemberUser(ctx, alice.ID, protocol.UpsertUserRequest{
+		Email:      renamed.Email,
+		ExpiryTime: alice.ExpiryTime,
+		Scope: &protocol.InboundScope{
+			Enabled:    true,
+			Mode:       protocol.ScopeModeSelector,
+			WorkerTags: []string{"JP", "US"},
 		},
 	})
-	if err != nil || len(changed2) != 1 || changed2[0] != "wk-us" {
-		t.Fatalf("expected only wk-us bumped when child expanded to US, got %+v err=%v", changed2, err)
+	if err != nil || !found {
+		t.Fatalf("UpdateMemberUser expand scope failed: found=%v err=%v", found, err)
 	}
 	srv.mu.RLock()
+	if srv.desiredGen["wk-us"] <= genUSBefore {
+		t.Fatalf("expected wk-us bumped when scope expanded to US")
+	}
 	matUS := srv.materializeInboundLocked(srv.state.Inbounds["ib-us"], time.Now())
 	srv.mu.RUnlock()
 	sbJSON, err := singboxcfg.RenderSingboxConfigFullAt([]protocol.InboundSpec{matUS}, nil, nil, nil, nil, nowMs)
@@ -149,10 +143,10 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 		t.Fatalf("expected Sing-box config to contain immutable TelemetryKey %q, got:\n%s", alice.EffectiveTelemetryKey(), sbJSON)
 	}
 
-	// Advance clock past prof-parent's ExpiresAtMs -> lifecycle tick must detect signature change and bump both workers.
+	// Advance clock past alice's ExpiryTime -> lifecycle tick must detect signature change and bump both workers.
 	srv.mu.RLock()
-	genJPBefore := srv.desiredGen["wk-jp"]
-	genUSBefore := srv.desiredGen["wk-us"]
+	genJPPreExp := srv.desiredGen["wk-jp"]
+	genUSPreExp := srv.desiredGen["wk-us"]
 	srv.mu.RUnlock()
 
 	srv.mu.Lock()
@@ -160,8 +154,8 @@ func TestAuthMatrixRecursiveSubProfilesAndProfileExpiry(t *testing.T) {
 	genJPAfter := srv.desiredGen["wk-jp"]
 	genUSAfter := srv.desiredGen["wk-us"]
 	srv.mu.Unlock()
-	if genJPAfter <= genJPBefore || genUSAfter <= genUSBefore {
-		t.Fatalf("expected lifecycle tick to invalidate both workers on parent profile expiry: jp %d->%d us %d->%d", genJPBefore, genJPAfter, genUSBefore, genUSAfter)
+	if genJPAfter <= genJPPreExp || genUSAfter <= genUSPreExp {
+		t.Fatalf("expected lifecycle tick to invalidate both workers on user expiry: jp %d->%d us %d->%d", genJPPreExp, genJPAfter, genUSPreExp, genUSAfter)
 	}
 }
 
@@ -193,20 +187,13 @@ func TestTelemetryKeyRenameContinuityCrossTrafficAndGracefulShutdownFlush(t *tes
 	bob, err := srv.CreateMemberUser(ctx, protocol.UpsertUserRequest{
 		Email:  "bob@example.com",
 		Enable: boolPtr(true),
-	})
-	if err != nil {
-		t.Fatalf("CreateMemberUser: %v", err)
-	}
-	_, err = srv.SyncProfileBindings(ctx, []protocol.ProfileAuthBinding{
-		{
-			ProfileID:        "prof-1",
-			Enabled:          true,
-			MemberIDs:        []string{bob.ID},
-			SelfHostedSource: protocol.ProfileSelfHostedSource{Enabled: true, Mode: protocol.SelfHostedModeAll},
+		Scope: &protocol.InboundScope{
+			Enabled: true,
+			Mode:    protocol.ScopeModeAll,
 		},
 	})
 	if err != nil {
-		t.Fatalf("SyncProfileBindings: %v", err)
+		t.Fatalf("CreateMemberUser: %v", err)
 	}
 
 	// Rename bob's email before telemetry arrives.

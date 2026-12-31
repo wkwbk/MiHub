@@ -10,7 +10,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func TestMatchInboundBySourceMatrixAndAuthVsRender(t *testing.T) {
+func TestMatchInboundByScopeMatrixAndAuthVsRender(t *testing.T) {
 	nowMs := time.Now().UnixMilli()
 	wkJP := &protocol.WorkerInfo{
 		ID: "wk-jp", Name: "Tokyo", Region: "JP",
@@ -39,43 +39,52 @@ func TestMatchInboundBySourceMatrixAndAuthVsRender(t *testing.T) {
 		Tag: "relay-in-1", Remark: "Internal Relay", Port: 20001, Enabled: true,
 	}
 
-	// 1. Auth vs Render offline difference (Constraint #4).
-	srcSkipOffline := protocol.ProfileSelfHostedSource{
+	// 1. Auth vs Render offline difference.
+	scopeSkipOffline := protocol.InboundScope{
 		Enabled:            true,
-		Mode:               protocol.SelfHostedModeAll,
+		Mode:               protocol.ScopeModeAll,
 		SkipOfflineWorkers: true,
 	}
-	if !MatchInboundBySource(wkJP, ibVless, srcSkipOffline, InboundMatchAuth, false, nowMs) {
+	if !MatchInboundByScope(wkJP, ibVless, scopeSkipOffline, InboundMatchAuth, false, nowMs) {
 		t.Fatalf("Auth mode MUST match offline worker even when SkipOfflineWorkers=true")
 	}
-	if MatchInboundBySource(wkJP, ibVless, srcSkipOffline, InboundMatchRender, false, nowMs) {
+	if MatchInboundByScope(wkJP, ibVless, scopeSkipOffline, InboundMatchRender, false, nowMs) {
 		t.Fatalf("Render mode MUST skip offline worker when SkipOfflineWorkers=true")
 	}
-	if !MatchInboundBySource(wkJP, ibVless, srcSkipOffline, InboundMatchRender, true, nowMs) {
+	if !MatchInboundByScope(wkJP, ibVless, scopeSkipOffline, InboundMatchRender, true, nowMs) {
 		t.Fatalf("Render mode MUST match online worker")
 	}
-	if MatchInboundBySource(wkJP, ibRelay, srcSkipOffline, InboundMatchAuth, true, nowMs) {
+	if MatchInboundByScope(wkJP, ibRelay, scopeSkipOffline, InboundMatchAuth, true, nowMs) {
 		t.Fatalf("Internal relay inbound must never match")
 	}
 
-	// 2. tagMatchMode: "any" vs "all" on workerTags & inboundTags.
-	srcTagsAny := protocol.ProfileSelfHostedSource{
+	// 2. Empty selector safety guard: must NOT accidentally match everything.
+	emptySelector := protocol.InboundScope{
+		Enabled: true,
+		Mode:    protocol.ScopeModeSelector,
+	}
+	if MatchInboundByScope(wkJP, ibVless, emptySelector, InboundMatchAuth, true, nowMs) {
+		t.Fatalf("empty selector must NOT match anything without dimensions or explicit inboundIds")
+	}
+
+	// 3. tagMatchMode: "any" vs "all" on workerTags & inboundTags.
+	scopeTagsAny := protocol.InboundScope{
 		Enabled:      true,
-		Mode:         protocol.SelfHostedModeSelector,
+		Mode:         protocol.ScopeModeSelector,
 		WorkerTags:   []string{"jp", "NonExistent"},
 		TagMatchMode: protocol.TagMatchModeAny,
 	}
-	if !MatchInboundBySource(wkJP, ibVless, srcTagsAny, InboundMatchRender, true, nowMs) {
+	if !MatchInboundByScope(wkJP, ibVless, scopeTagsAny, InboundMatchRender, true, nowMs) {
 		t.Fatalf("tagMatchMode=any should match when at least one tag hits")
 	}
-	srcTagsAllMiss := srcTagsAny
-	srcTagsAllMiss.TagMatchMode = protocol.TagMatchModeAll
-	if MatchInboundBySource(wkJP, ibVless, srcTagsAllMiss, InboundMatchRender, true, nowMs) {
+	scopeTagsAllMiss := scopeTagsAny
+	scopeTagsAllMiss.TagMatchMode = protocol.TagMatchModeAll
+	if MatchInboundByScope(wkJP, ibVless, scopeTagsAllMiss, InboundMatchRender, true, nowMs) {
 		t.Fatalf("tagMatchMode=all should NOT match when one required workerTag is missing")
 	}
-	srcTagsAllHit := protocol.ProfileSelfHostedSource{
+	scopeTagsAllHit := protocol.InboundScope{
 		Enabled:      true,
-		Mode:         protocol.SelfHostedModeSelector,
+		Mode:         protocol.ScopeModeSelector,
 		WorkerTags:   []string{"jp", "home"},
 		InboundTags:  []string{"primary", "tls"},
 		TagMatchMode: protocol.TagMatchModeAll,
@@ -83,41 +92,41 @@ func TestMatchInboundBySourceMatrixAndAuthVsRender(t *testing.T) {
 		Cores:        []string{"xray"},
 		Regions:      []string{"jp"},
 	}
-	if !MatchInboundBySource(wkJP, ibVless, srcTagsAllHit, InboundMatchRender, true, nowMs) {
+	if !MatchInboundByScope(wkJP, ibVless, scopeTagsAllHit, InboundMatchRender, true, nowMs) {
 		t.Fatalf("tagMatchMode=all + multi-dimension AND should match ibVless")
 	}
-	if MatchInboundBySource(wkJP, ibHy2, srcTagsAllHit, InboundMatchRender, true, nowMs) {
+	if MatchInboundByScope(wkJP, ibHy2, scopeTagsAllHit, InboundMatchRender, true, nowMs) {
 		t.Fatalf("ibHy2 should not match vless/xray/primary+tls selector")
 	}
 
-	// 3. excludeInboundIds & includeClientless=false.
+	// 4. excludeInboundIds & includeClientless=false.
 	falseVal := false
-	srcNoWG := protocol.ProfileSelfHostedSource{
+	scopeNoWG := protocol.InboundScope{
 		Enabled:           true,
-		Mode:              protocol.SelfHostedModeAll,
+		Mode:              protocol.ScopeModeAll,
 		IncludeClientless: &falseVal,
 		ExcludeInboundIDs: []string{"ib-vless"},
 	}
-	if MatchInboundBySource(wkUS, ibWG, srcNoWG, InboundMatchRender, true, nowMs) {
+	if MatchInboundByScope(wkUS, ibWG, scopeNoWG, InboundMatchRender, true, nowMs) {
 		t.Fatalf("WireGuard should be excluded when includeClientless=false")
 	}
-	if MatchInboundBySource(wkJP, ibVless, srcNoWG, InboundMatchRender, true, nowMs) {
+	if MatchInboundByScope(wkJP, ibVless, scopeNoWG, InboundMatchRender, true, nowMs) {
 		t.Fatalf("ib-vless should be excluded via excludeInboundIds")
 	}
 
-	// 4. manual mode.
-	srcManual := protocol.ProfileSelfHostedSource{
+	// 5. manual mode.
+	scopeManual := protocol.InboundScope{
 		Enabled:    true,
-		Mode:       protocol.SelfHostedModeManual,
+		Mode:       protocol.ScopeModeManual,
 		InboundIDs: []string{"ib-hy2"},
 	}
-	if !MatchInboundBySource(wkJP, ibHy2, srcManual, InboundMatchRender, true, nowMs) ||
-		MatchInboundBySource(wkJP, ibVless, srcManual, InboundMatchRender, true, nowMs) {
+	if !MatchInboundByScope(wkJP, ibHy2, scopeManual, InboundMatchRender, true, nowMs) ||
+		MatchInboundByScope(wkJP, ibVless, scopeManual, InboundMatchRender, true, nowMs) {
 		t.Fatalf("manual mode should match only listed inboundIds")
 	}
 }
 
-func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
+func TestResolveAgentUserNodesHostOverrideModesAndPreview(t *testing.T) {
 	srv, err := NewMasterServer("test-token", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
@@ -151,23 +160,25 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 	}
 	srv.mu.Unlock()
 
-	// Create a bound ordinary user for self-hosted rendering.
+	// Create user with HostOverrideMode="both" + SkipOfflineWorkers=true.
 	u, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email:  "viewer@example.com",
+		Tags:   []string{"SelfHosted"},
 		Enable: boolPtr(true),
+		Scope: &protocol.InboundScope{
+			Enabled:            true,
+			Mode:               protocol.ScopeModeAll,
+			SkipOfflineWorkers: true,
+			HostOverrideMode:   protocol.HostOverrideModeBoth,
+		},
 	})
 	if err != nil {
 		t.Fatalf("CreateMemberUser: %v", err)
 	}
 
-	// 1. Ordinary user resolution + HostOverrideMode="both" + SkipOfflineWorkers=true.
-	resBoth, err := srv.ResolveProfileNodesForMember(context.Background(), protocol.ProfileSelfHostedSource{
-		Enabled:            true,
-		Mode:               protocol.SelfHostedModeAll,
-		SkipOfflineWorkers: true,
-		HostOverrideMode:   protocol.HostOverrideModeBoth,
-	}, u.ID)
-	if err != nil || !resBoth.MemberFound || resBoth.MemberInactive {
+	// 1. Both mode emits 1 direct + 2 host override nodes, skipping offline wk-offline.
+	resBoth, err := srv.ResolveAgentUserNodes(context.Background(), u.ID)
+	if err != nil || !resBoth.UserFound || !resBoth.Active {
 		t.Fatalf("user resolve failed: res=%+v err=%v", resBoth, err)
 	}
 	if resBoth.SkippedOffline != 1 || len(resBoth.Nodes) != 3 {
@@ -175,12 +186,13 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 	}
 
 	// 2. HostOverrideMode="override_only" omits direct origin link.
-	resOverrideOnly, _ := srv.ResolveProfileNodesForMember(context.Background(), protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv, protocol.InboundScope{
 		Enabled:            true,
-		Mode:               protocol.SelfHostedModeAll,
+		Mode:               protocol.ScopeModeAll,
 		SkipOfflineWorkers: true,
 		HostOverrideMode:   protocol.HostOverrideModeOverrideOnly,
 	}, u.ID)
+	resOverrideOnly, _ := srv.ResolveAgentUserNodes(context.Background(), u.ID)
 	if len(resOverrideOnly.Nodes) != 2 {
 		t.Fatalf("expected 2 override_only nodes, got %d", len(resOverrideOnly.Nodes))
 	}
@@ -191,25 +203,26 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 	}
 
 	// 3. HostOverrideMode="direct_only" emits only direct node.
-	resDirectOnly, _ := srv.ResolveProfileNodesForMember(context.Background(), protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv, protocol.InboundScope{
 		Enabled:            true,
-		Mode:               protocol.SelfHostedModeAll,
+		Mode:               protocol.ScopeModeAll,
 		SkipOfflineWorkers: true,
 		HostOverrideMode:   protocol.HostOverrideModeDirectOnly,
 	}, u.ID)
+	resDirectOnly, _ := srv.ResolveAgentUserNodes(context.Background(), u.ID)
 	if len(resDirectOnly.Nodes) != 1 || !strings.Contains(resDirectOnly.Nodes[0].URL, "jp1.example.com") {
 		t.Fatalf("expected 1 direct_only node, got %+v", resDirectOnly.Nodes)
 	}
 
-	// 4. PreviewSelfHostedSource reports both online and offline workers + variant counts.
-	prev, err := srv.PreviewSelfHostedSource(protocol.ProfileSelfHostedSource{
+	// 4. PreviewInboundScope reports both online and offline workers + variant counts.
+	prev, err := srv.PreviewInboundScope(protocol.InboundScope{
 		Enabled:            true,
-		Mode:               protocol.SelfHostedModeAll,
+		Mode:               protocol.ScopeModeAll,
 		SkipOfflineWorkers: true,
 		HostOverrideMode:   protocol.HostOverrideModeBoth,
 	})
 	if err != nil {
-		t.Fatalf("PreviewSelfHostedSource: %v", err)
+		t.Fatalf("PreviewInboundScope: %v", err)
 	}
 	if prev.Summary.TotalWorkers != 2 || prev.Summary.OnlineWorkers != 1 || prev.Summary.OfflineWorkers != 1 ||
 		prev.Summary.SkippedOfflineInbounds != 1 || prev.Summary.TotalVariants != 2 || prev.Summary.EstimatedNodeCount != 3 {
@@ -223,9 +236,9 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 			t.Fatalf("expected offline skipped ib-us estimatedNodeCount=0, got %+v", ib)
 		}
 	}
-	prevDirect, _ := srv.PreviewSelfHostedSource(protocol.ProfileSelfHostedSource{
+	prevDirect, _ := srv.PreviewInboundScope(protocol.InboundScope{
 		Enabled:            true,
-		Mode:               protocol.SelfHostedModeAll,
+		Mode:               protocol.ScopeModeAll,
 		SkipOfflineWorkers: true,
 		HostOverrideMode:   protocol.HostOverrideModeDirectOnly,
 	})
@@ -234,43 +247,15 @@ func TestResolveProfileNodesForMemberHostOverrideModesAndPreview(t *testing.T) {
 			t.Fatalf("expected ib-jp estimatedNodeCount=1 in direct_only mode, got %+v", ib)
 		}
 	}
-
-	// 5. Anonymous bare-link resolution (memberID == "") skips auth-requiring inbounds and counts SkippedAuthRequired.
-	srv.mu.Lock()
-	srv.state.Inbounds["ib-wg"] = &protocol.InboundSpec{
-		ID: "ib-wg", WorkerID: "wk-online", Core: "xray", Protocol: "wireguard", Tag: "wg-51820",
-		Remark: "JP WG", Port: 51820, Enabled: true,
-		WireguardSettings: &protocol.WireguardInboundSettings{
-			SecretKey: "secWGKey",
-			PublicKey: "pubKeyWG",
-			Peers: []protocol.WireguardPeerSpec{
-				{PublicKey: "peerPub", PrivateKey: "privKeyWG", AllowedIPs: []string{"10.0.0.2/32"}},
-			},
-		},
-	}
-	srv.mu.Unlock()
-	resAnon, err := srv.ResolveProfileNodesForMember(context.Background(), protocol.ProfileSelfHostedSource{
-		Enabled:            true,
-		Mode:               protocol.SelfHostedModeAll,
-		SkipOfflineWorkers: true,
-		HostOverrideMode:   protocol.HostOverrideModeDirectOnly,
-	}, "")
-	if err != nil {
-		t.Fatalf("anonymous resolve failed: %v", err)
-	}
-	if resAnon.SkippedAuthRequired != 1 || len(resAnon.Nodes) != 1 || !strings.HasPrefix(resAnon.Nodes[0].URL, "wireguard://") {
-		t.Fatalf("expected anonymous resolution to skip auth inbound (SkippedAuthRequired=1) and emit clientless wg node, got skipped=%d nodes=%+v", resAnon.SkippedAuthRequired, resAnon.Nodes)
-	}
 }
 
-func TestUserManagementAllowsFullLifecycleOnDemotedAndNormalUsers(t *testing.T) {
+func TestUserManagementAllowsFullLifecycleOnNormalUsers(t *testing.T) {
 	srv, err := NewMasterServer("test-token", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
 	}
 	defer srv.Close()
 
-	// Seed two ordinary users to verify full toggle/kick/delete lifecycle.
 	u, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email:  "member@example.com",
 		Enable: boolPtr(true),
@@ -290,18 +275,13 @@ func TestUserManagementAllowsFullLifecycleOnDemotedAndNormalUsers(t *testing.T) 
 	_ = srv.saveStateLocked()
 	srv.mu.Unlock()
 
-	// 1. UpdateMemberUser enable:false -> ok
 	enFalse := false
 	if _, found, err := srv.UpdateMemberUser(context.Background(), "usr-life-1", protocol.UpsertUserRequest{Email: "life1@local", Enable: &enFalse}); err != nil || !found {
 		t.Fatalf("expected UpdateMemberUser to succeed, found=%v err=%v", found, err)
 	}
-
-	// 2. SetMemberEnabled true -> ok
 	if _, found, err := srv.SetMemberEnabled(context.Background(), "usr-life-1", true); err != nil || !found {
 		t.Fatalf("expected SetMemberEnabled(true) to succeed, found=%v err=%v", found, err)
 	}
-
-	// 3. Kick + disable via SetMemberEnabled false
 	if _, found, err := srv.SetMemberEnabled(context.Background(), "usr-life-1", false); err != nil || !found {
 		t.Fatalf("expected SetMemberEnabled(false) to succeed, found=%v err=%v", found, err)
 	}
@@ -326,12 +306,17 @@ func TestSetMemberEnabledPreservesFields(t *testing.T) {
 	created, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email:        "preserve@example.com",
 		Note:         "VIP-Note",
+		Tags:         []string{"VIP"},
 		Flow:         "xtls-rprx-vision",
 		Enable:       boolPtr(true),
 		ExpiryTime:   expMs,
 		TotalGB:      50 << 30,
 		ResetDay:     15,
 		MaxOnlineIPs: 3,
+		Scope: &protocol.InboundScope{
+			Enabled: true,
+			Mode:    protocol.ScopeModeAll,
+		},
 	})
 	if err != nil {
 		t.Fatalf("CreateMemberUser: %v", err)
@@ -342,12 +327,13 @@ func TestSetMemberEnabledPreservesFields(t *testing.T) {
 		t.Fatalf("SetMemberEnabled failed: found=%v err=%v", found, err)
 	}
 	if updated.Enable || updated.Note != "VIP-Note" || updated.Flow != "xtls-rprx-vision" ||
-		updated.ExpiryTime != expMs || updated.TotalGB != (50<<30) || updated.ResetDay != 15 || updated.MaxOnlineIPs != 3 {
+		updated.ExpiryTime != expMs || updated.TotalGB != (50<<30) || updated.ResetDay != 15 ||
+		updated.MaxOnlineIPs != 3 || !updated.Scope.Enabled || updated.Scope.Mode != protocol.ScopeModeAll {
 		t.Fatalf("SetMemberEnabled mutated unrelated fields: %+v", updated)
 	}
 }
 
-func TestResolveProfileNodesForMemberConcurrentRace(t *testing.T) {
+func TestResolveAgentUserNodesConcurrentRace(t *testing.T) {
 	srv, err := NewMasterServer("test-token", "", t.TempDir())
 	if err != nil {
 		t.Fatalf("NewMasterServer: %v", err)
@@ -368,20 +354,23 @@ func TestResolveProfileNodesForMemberConcurrentRace(t *testing.T) {
 	u, err := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email:  "race@example.com",
 		Enable: boolPtr(true),
+		Scope: &protocol.InboundScope{
+			Enabled:            true,
+			Mode:               protocol.ScopeModeAll,
+			SkipOfflineWorkers: true,
+		},
 	})
 	if err != nil {
 		t.Fatalf("CreateMemberUser: %v", err)
 	}
 
-	src := protocol.ProfileSelfHostedSource{Enabled: true, Mode: protocol.SelfHostedModeAll, SkipOfflineWorkers: true}
 	var wg sync.WaitGroup
-	// Concurrent readers simulating subscription bursts.
 	for i := 0; i < 12; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 40; j++ {
-				res, rErr := srv.ResolveProfileNodesForMember(context.Background(), src, u.ID)
+				res, rErr := srv.ResolveAgentUserNodes(context.Background(), u.ID)
 				if rErr != nil || len(res.Nodes) != 1 {
 					t.Errorf("concurrent resolve failed: err=%v nodes=%d", rErr, len(res.Nodes))
 					return
@@ -389,7 +378,6 @@ func TestResolveProfileNodesForMemberConcurrentRace(t *testing.T) {
 			}
 		}()
 	}
-	// Concurrent writer simulating worker heartbeats mutating LastSeen/Metrics.
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -402,7 +390,7 @@ func TestResolveProfileNodesForMemberConcurrentRace(t *testing.T) {
 	wg.Wait()
 }
 
-func BenchmarkResolveProfileNodesForMemberConcurrent(b *testing.B) {
+func BenchmarkResolveAgentUserNodesConcurrent(b *testing.B) {
 	srv, err := NewMasterServer("test-token", "", b.TempDir())
 	if err != nil {
 		b.Fatalf("NewMasterServer: %v", err)
@@ -423,13 +411,17 @@ func BenchmarkResolveProfileNodesForMemberConcurrent(b *testing.B) {
 	u, _ := srv.CreateMemberUser(context.Background(), protocol.UpsertUserRequest{
 		Email:  "bench@example.com",
 		Enable: boolPtr(true),
+		Scope: &protocol.InboundScope{
+			Enabled:            true,
+			Mode:               protocol.ScopeModeAll,
+			SkipOfflineWorkers: true,
+		},
 	})
 
-	src := protocol.ProfileSelfHostedSource{Enabled: true, Mode: protocol.SelfHostedModeAll, SkipOfflineWorkers: true}
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			_, _ = srv.ResolveProfileNodesForMember(context.Background(), src, u.ID)
+			_, _ = srv.ResolveAgentUserNodes(context.Background(), u.ID)
 		}
 	})
 }

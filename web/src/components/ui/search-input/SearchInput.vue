@@ -89,7 +89,7 @@ function handleClear(): void {
     <input
       ref="inputEl"
       :aria-label="ariaLabel || placeholder || undefined"
-      :class="[sizeClasses.input, countText ? 'pr-24' : 'pr-9']"
+      :class="[sizeClasses.input, modelValue ? (countText ? 'pr-20' : 'pr-8') : 'pr-3']"
       :data-testid="inputTestId"
       :disabled="disabled"
       :placeholder="placeholder"

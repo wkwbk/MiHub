@@ -540,13 +540,99 @@ export type ProtocolName =
   | string;
 export type InboundModalTab = 'basic' | 'network' | 'advanced' | 'preview';
 
-export type UserKind = 'standard' | 'temporary' | 'public';
+export type InboundScopeMode = 'all' | 'selector' | 'manual';
+export type InboundScopeTagMatchMode = 'any' | 'all';
+export type InboundScopeHostOverrideMode = 'both' | 'override_only' | 'direct_only';
+
+export interface InboundScope {
+  enabled: boolean;
+  mode: InboundScopeMode;
+  regions?: string[];
+  workerTags?: string[];
+  workerIds?: string[];
+  protocols?: string[];
+  cores?: string[];
+  inboundTags?: string[];
+  inboundIds?: string[];
+  excludeInboundIds?: string[];
+  tagMatchMode?: InboundScopeTagMatchMode;
+  skipOfflineWorkers?: boolean;
+  hostOverrideMode?: InboundScopeHostOverrideMode;
+  includeClientless?: boolean;
+  nameTemplate?: string;
+}
+
+export interface PreviewMatchedWorker {
+  id: string;
+  name: string;
+  region?: string;
+  tags?: string[];
+  online: boolean;
+  inboundCount: number;
+  skippedByOffline?: boolean;
+}
+
+export interface PreviewMatchedInbound {
+  id: string;
+  workerId: string;
+  workerName: string;
+  workerOnline: boolean;
+  remark: string;
+  protocol: string;
+  core: string;
+  port: number;
+  tags?: string[];
+  clientless?: boolean;
+  hostOverrideCount: number;
+  variantCount: number;
+  estimatedNodeCount: number;
+  skippedByOffline?: boolean;
+}
+
+export interface SelfHostedPreviewSummary {
+  totalWorkers: number;
+  onlineWorkers: number;
+  offlineWorkers: number;
+  totalInbounds: number;
+  activeInbounds: number;
+  skippedOfflineInbounds: number;
+  totalVariants: number;
+  estimatedNodeCount: number;
+}
+
+export interface InboundScopePreviewResult {
+  matchedWorkers: PreviewMatchedWorker[];
+  matchedInbounds: PreviewMatchedInbound[];
+  summary: SelfHostedPreviewSummary;
+}
+
+export interface UserInboundLink {
+  inboundId: string;
+  workerId: string;
+  workerName: string;
+  remark: string;
+  core?: string;
+  protocol: string;
+  port: number;
+  enabled: boolean;
+  hostOverrideId?: string;
+  hostRemark?: string;
+  tags?: string[];
+  shareLink?: string;
+}
+
+export interface InboundClientSummary {
+  id: string;
+  email: string;
+  enable: boolean;
+  online?: boolean;
+}
 
 export interface UserSpec {
   id: string;
   email: string;
   note?: string;
-  kind?: UserKind;
+  tags?: string[];
   telemetryKey?: string;
   uuid?: string;
   password?: string;
@@ -559,13 +645,38 @@ export interface UserSpec {
   quotaDisabled?: boolean;
   maxOnlineIps?: number;
   maxIpAction?: 'alert' | 'disable' | string;
+  scope: InboundScope;
   online?: boolean;
   onlineWorkers?: string[];
   onlineIps?: string[];
   up?: number;
   down?: number;
+  nodeCount: number;
+  links?: UserInboundLink[];
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface UpsertAgentUserPayload {
+  email: string;
+  note?: string;
+  tags?: string[];
+  uuid?: string;
+  password?: string;
+  flow?: string;
+  enable?: boolean;
+  expiryTime?: number;
+  totalGB?: number;
+  resetDay?: number;
+  maxOnlineIps?: number;
+  maxIpAction?: string;
+  scope?: InboundScope;
+}
+
+export interface AgentUserTrafficHistoryPoint {
+  hour: string;
+  up: number;
+  down: number;
 }
 
 export interface OutboundTestResult {
@@ -697,11 +808,6 @@ export interface RoutingProfileSpec {
   updatedAt?: string;
 }
 
-export interface InboundProfileRef {
-  id: string;
-  name: string;
-}
-
 export interface InboundSpec {
   id: string;
   workerId: string;
@@ -743,13 +849,13 @@ export interface InboundSpec {
   httpSettings?: HTTPInboundSettings;
   tunnelSettings?: TunnelInboundSettings;
   protocolSettings?: Record<string, unknown>;
+  clients?: InboundClientSummary[];
   up?: number;
   down?: number;
   onlineCount?: number;
   shareLink?: string;
   relayTargetWorkerId?: string;
   relayLandingInboundId?: string;
-  referencedProfiles?: InboundProfileRef[];
   createdAt: string;
   updatedAt?: string;
 }

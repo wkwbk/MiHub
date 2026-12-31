@@ -4,25 +4,19 @@ import type {
   CustomVisualRulesConfig,
   ManualNodeItem,
   ProfileConfig,
-  ProfileSelfHostedSource,
   ProfileSubscriptionRef,
   SmartPreset,
   SubscriptionItem,
   TransformMode,
 } from '@/core/types.js';
-import {
-  countLocalMatchedInbounds,
-  hasAdvancedSelfHostedFilters,
-  normalizeSelfHostedMode,
-} from '@/core/domain/self-hosted-source.js';
+import type { UserSpec } from '@/core/agent-types.js';
 import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import type { EditableProfile } from '@/composables/useProfiles.js';
 import { useSettingsStore } from '@/stores/useSettingsStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { useI18n } from '@/i18n/index.js';
-import { fetchAgentInbounds, fetchAgentWorkers } from '@/lib/agent-api.js';
-import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
+import { fetchAgentUsers } from '@/lib/agent-api.js';
 import { collectTags, getItemTags, matchesTagFilter, normalizeTagList } from '@/utils/tags.js';
 import { filterManualNodes } from '@/composables/manual-nodes/filters.js';
 import { getCountrySearchAliases } from '@/constants/manual-node-country-aliases.js';
@@ -53,26 +47,6 @@ export interface ProfileModalEmit {
   (event: 'force-save-conflict', profile: EditableProfile): void;
 }
 
-function createDefaultSelfHostedSource(): ProfileSelfHostedSource {
-  return {
-    enabled: false,
-    mode: 'selector',
-    regions: [],
-    workerTags: [],
-    workerIds: [],
-    protocols: [],
-    cores: [],
-    inboundTags: [],
-    inboundIds: [],
-    excludeInboundIds: [],
-    tagMatchMode: 'any',
-    skipOfflineWorkers: true,
-    hostOverrideMode: 'both',
-    includeClientless: true,
-    nameTemplate: '',
-  };
-}
-
 export function useProfileModalForm(
   props: ProfileModalProps,
   emit: ProfileModalEmit,
@@ -99,18 +73,16 @@ export function useProfileModalForm(
   const activeSubscriptionTagFilters = ref<string[]>([]);
   const activeManualNodeTagFilters = ref<string[]>([]);
   const activeSubProfileTagFilters = ref<string[]>([]);
-  const agentWorkers = ref<WorkerInfo[]>([]);
-  const agentInbounds = ref<InboundSpec[]>([]);
-  const selfHostedPreviewSummary = ref<{ totalInbounds: number; enabled: boolean } | null>(null);
+  const agentUsers = ref<UserSpec[]>([]);
 
   const isSelfHostedEmpty = computed(
-    () => agentWorkers.value.length === 0 && !localProfile.value.selfHostedSource?.enabled,
+    () => agentUsers.value.length === 0 && (localProfile.value.selfHostedUsers?.length || 0) === 0,
   );
 
   function computeDefaultExpandedSections(
     profile?: EditableProfile | ProfileConfig | null,
   ): Record<ResourceAccordionKey, boolean> {
-    const hasSelfHostedSelected = Boolean(profile?.selfHostedSource?.enabled);
+    const hasSelfHostedSelected = Boolean(profile?.selfHostedUsers?.length);
     const hasNodesSelected = Boolean(profile?.manualNodes?.length);
     const hasSubsSelected = Boolean(profile?.subscriptions?.length);
     const hasSubProfsSelected = Boolean(profile?.subProfiles?.length);
@@ -122,13 +94,13 @@ export function useProfileModalForm(
         subProfiles: hasSubProfsSelected,
       };
     }
-    const hasWorkers = agentWorkers.value.length > 0;
+    const hasUsers = agentUsers.value.length > 0;
     const hasNodes = (props.allManualNodes?.length || 0) > 0;
     const hasSubs = selectableSubscriptions.value.length > 0;
     return {
-      selfHosted: hasWorkers,
-      manualNodes: !hasWorkers && hasNodes,
-      subscriptions: !hasWorkers && !hasNodes && hasSubs,
+      selfHosted: hasUsers,
+      manualNodes: !hasUsers && hasNodes,
+      subscriptions: !hasUsers && !hasNodes && hasSubs,
       subProfiles: false,
     };
   }
@@ -142,28 +114,12 @@ export function useProfileModalForm(
   }
 
   const selfHostedBadgeLabel = computed(() => {
-    const workers = agentWorkers.value || [];
-    if (workers.length === 0) {
-      return t('profileModal.selfHostedNoServers');
+    const total = agentUsers.value.length;
+    const selected = localProfile.value.selfHostedUsers?.length || 0;
+    if (total === 0 && selected === 0) {
+      return t('profileModal.selfHostedNoUsers');
     }
-    const sh = localProfile.value.selfHostedSource;
-    if (sh?.enabled) {
-      if (sh.mode === 'all') {
-        return t('profileModal.selfHostedAllServers', { total: workers.length });
-      }
-      if ((sh.mode === 'manual' && (sh.inboundIds?.length || 0) > 0) || hasAdvancedSelfHostedFilters(sh)) {
-        const matched =
-          selfHostedPreviewSummary.value && selfHostedPreviewSummary.value.enabled
-            ? selfHostedPreviewSummary.value.totalInbounds
-            : countLocalMatchedInbounds(sh, workers, agentInbounds.value || []);
-        return t('profileModal.selfHostedRuleFiltered', { count: matched });
-      }
-      const selectedWorkers = sh.workerIds?.length || 0;
-      if (selectedWorkers > 0) {
-        return t('profileModal.selfHostedSelectedWorkers', { selected: selectedWorkers, total: workers.length });
-      }
-    }
-    return t('profileModal.selfHostedSelectedWorkers', { selected: 0, total: workers.length });
+    return t('profileModal.selfHostedSelectedUsers', { selected, total });
   });
 
   function navigateFromModal(subPath: string, query?: Record<string, string>): void {
@@ -176,15 +132,9 @@ export function useProfileModalForm(
 
   async function loadSelfHostedMetaSafely() {
     try {
-      const [wkRes, ibRes] = await Promise.all([
-        fetchAgentWorkers<{ success?: boolean; workers?: WorkerInfo[] }>(),
-        fetchAgentInbounds<{ success?: boolean; inbounds?: InboundSpec[] }>(),
-      ]);
-      if (wkRes?.success && Array.isArray(wkRes.workers)) {
-        agentWorkers.value = wkRes.workers;
-      }
-      if (ibRes?.success && Array.isArray(ibRes.inbounds)) {
-        agentInbounds.value = ibRes.inbounds;
+      const res = await fetchAgentUsers<{ success?: boolean; users?: UserSpec[] }>();
+      if (res?.success && Array.isArray(res.users)) {
+        agentUsers.value = res.users;
       }
       if (!hasUserToggledResourceSection.value && totalSelectedResourcesCount.value === 0) {
         expandedResourceSections.value = computeDefaultExpandedSections(localProfile.value);
@@ -297,7 +247,7 @@ export function useProfileModalForm(
 
   const totalSelectedResourcesCount = computed(
     () =>
-      (localProfile.value.selfHostedSource?.enabled ? 1 : 0) +
+      (localProfile.value.selfHostedUsers?.length || 0) +
       (localProfile.value.manualNodes?.length || 0) +
       (localProfile.value.subscriptions?.length || 0) +
       (localProfile.value.subProfiles?.length || 0),
@@ -305,8 +255,9 @@ export function useProfileModalForm(
 
   const resourceSummaryLabel = computed(() => {
     const parts: string[] = [];
-    if (localProfile.value.selfHostedSource?.enabled) {
-      parts.push(t('profileModal.summarySelfHostedOn'));
+    const selfHostedCount = localProfile.value.selfHostedUsers?.length || 0;
+    if (selfHostedCount > 0) {
+      parts.push(t('profileModal.summarySelfHostedUsers', { count: selfHostedCount }));
     }
     const nodeCount = localProfile.value.manualNodes?.length || 0;
     if (nodeCount > 0) {
@@ -436,18 +387,11 @@ export function useProfileModalForm(
 
         profileCopy.operators = Array.isArray(profileCopy.operators) ? profileCopy.operators : [];
         profileCopy.subProfiles = Array.isArray(profileCopy.subProfiles) ? profileCopy.subProfiles : [];
-        if (profileCopy.selfHostedSource && typeof profileCopy.selfHostedSource === 'object') {
-          const rawSh = profileCopy.selfHostedSource as ProfileSelfHostedSource;
-          profileCopy.selfHostedSource = {
-            ...createDefaultSelfHostedSource(),
-            ...rawSh,
-            mode: normalizeSelfHostedMode(rawSh.mode, rawSh.enabled),
-            regions: Array.isArray(rawSh.regions) ? rawSh.regions : [],
-            includeClientless: rawSh.includeClientless !== false,
-          };
-        } else {
-          profileCopy.selfHostedSource = createDefaultSelfHostedSource();
-        }
+        profileCopy.selfHostedUsers = Array.isArray(profileCopy.selfHostedUsers)
+          ? profileCopy.selfHostedUsers.filter(
+              (id: unknown): id is string => typeof id === 'string' && id.trim() !== '',
+            )
+          : [];
         Object.assign(profileCopy, normalizeProfilePortalSocksOverrides(profileCopy, { stringifyNumbers: true }));
 
         localProfile.value = profileCopy as EditableProfile;
@@ -458,7 +402,7 @@ export function useProfileModalForm(
           subscriptions: [],
           subProfiles: [],
           manualNodes: [],
-          selfHostedSource: createDefaultSelfHostedSource(),
+          selfHostedUsers: [],
           tags: [],
           multiSocksEnabled: null,
           multiSocksLite: null,
@@ -556,34 +500,17 @@ export function useProfileModalForm(
       delete profileToSave.customVisualRules;
     }
 
-    if (profileToSave.selfHostedSource && typeof profileToSave.selfHostedSource === 'object') {
-      const sh = profileToSave.selfHostedSource as ProfileSelfHostedSource;
-      const normalizedMode = normalizeSelfHostedMode(sh.mode, sh.enabled);
-      if (!sh.enabled) {
-        profileToSave.selfHostedSource = { enabled: false, mode: normalizedMode };
-      } else {
-        profileToSave.selfHostedSource = {
-          enabled: true,
-          mode: normalizedMode,
-          regions: Array.isArray(sh.regions) ? sh.regions : [],
-          workerTags: Array.isArray(sh.workerTags) ? sh.workerTags : [],
-          workerIds: Array.isArray(sh.workerIds) ? sh.workerIds : [],
-          protocols: Array.isArray(sh.protocols) ? sh.protocols : [],
-          cores: Array.isArray(sh.cores) ? sh.cores : [],
-          inboundTags: Array.isArray(sh.inboundTags) ? sh.inboundTags : [],
-          inboundIds: Array.isArray(sh.inboundIds) ? sh.inboundIds : [],
-          excludeInboundIds: Array.isArray(sh.excludeInboundIds) ? sh.excludeInboundIds : [],
-          tagMatchMode: sh.tagMatchMode === 'all' ? 'all' : 'any',
-          skipOfflineWorkers: sh.skipOfflineWorkers !== false,
-          hostOverrideMode:
-            sh.hostOverrideMode === 'override_only' || sh.hostOverrideMode === 'direct_only'
-              ? sh.hostOverrideMode
-              : 'both',
-          includeClientless: sh.includeClientless !== false,
-          nameTemplate: typeof sh.nameTemplate === 'string' ? sh.nameTemplate.trim() : '',
-        };
+    const rawSelfHostedUsers = Array.isArray(profileToSave.selfHostedUsers) ? profileToSave.selfHostedUsers : [];
+    const dedupedUsers: string[] = [];
+    const seenUserIds = new Set<string>();
+    for (const rawId of rawSelfHostedUsers) {
+      const id = typeof rawId === 'string' ? rawId.trim() : '';
+      if (id && !seenUserIds.has(id)) {
+        seenUserIds.add(id);
+        dedupedUsers.push(id);
       }
     }
+    profileToSave.selfHostedUsers = dedupedUsers;
     return profileToSave as EditableProfile;
   }
 
@@ -682,9 +609,7 @@ export function useProfileModalForm(
     activeSubscriptionTagFilters,
     activeManualNodeTagFilters,
     activeSubProfileTagFilters,
-    agentWorkers,
-    agentInbounds,
-    selfHostedPreviewSummary,
+    agentUsers,
     isSelfHostedEmpty,
     toggleResourceSection,
     selfHostedBadgeLabel,

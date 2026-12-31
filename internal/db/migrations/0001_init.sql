@@ -144,7 +144,6 @@ CREATE TABLE IF NOT EXISTS agent_inbounds (
 
 CREATE TABLE IF NOT EXISTS agent_users (
     id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL DEFAULT 'standard',
     enabled INTEGER NOT NULL DEFAULT 1,
     email TEXT NOT NULL DEFAULT '',
     expiry_time INTEGER NOT NULL DEFAULT 0,
@@ -255,13 +254,12 @@ CREATE TABLE IF NOT EXISTS agent_member_traffic_history (
 CREATE INDEX IF NOT EXISTS idx_agent_inbounds_worker_id ON agent_inbounds(worker_id);
 CREATE INDEX IF NOT EXISTS idx_agent_inbounds_worker_tag ON agent_inbounds(worker_id, tag);
 CREATE INDEX IF NOT EXISTS idx_agent_users_email ON agent_users(email COLLATE NOCASE);
-CREATE INDEX IF NOT EXISTS idx_agent_users_kind ON agent_users(kind);
 CREATE INDEX IF NOT EXISTS idx_agent_workers_last_seen ON agent_workers(last_seen);
 CREATE INDEX IF NOT EXISTS idx_member_traffic_hour ON agent_member_traffic_history(hour);
 CREATE INDEX IF NOT EXISTS idx_member_traffic_worker_hour ON agent_member_traffic_history(worker_id, hour);
 
 -- =============================================================================
--- Single-Outlet User Subscriptions, Audit & Access Analytics Tables
+-- Decoupled Subscription Users, Audit & Access Analytics Tables
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS audit_logs (
@@ -283,12 +281,14 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_category ON audit_logs(category, times
 CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_status ON audit_logs(status, timestamp DESC);
 
-CREATE TABLE IF NOT EXISTS user_subscriptions (
-    user_id TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS sub_users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'standard',
+    enabled INTEGER NOT NULL DEFAULT 1,
     plan_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
     token TEXT NOT NULL,
-    display_name TEXT NOT NULL DEFAULT '',
-    description TEXT NOT NULL DEFAULT '',
     tags_json TEXT NOT NULL DEFAULT '[]',
     burn_after_read INTEGER NOT NULL DEFAULT 0,
     max_uses INTEGER NOT NULL DEFAULT 0,
@@ -317,26 +317,26 @@ CREATE TABLE IF NOT EXISTS user_subscriptions (
     last_used_ip TEXT NOT NULL DEFAULT '',
     last_used_ua TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    FOREIGN KEY (user_id) REFERENCES agent_users(id) ON DELETE CASCADE
+    updated_at INTEGER NOT NULL
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_user_subscriptions_token_nocase ON user_subscriptions(token COLLATE NOCASE);
-CREATE INDEX IF NOT EXISTS idx_user_subscriptions_plan_id ON user_subscriptions(plan_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sub_users_token_nocase ON sub_users(token COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS idx_sub_users_plan_id ON sub_users(plan_id);
+CREATE INDEX IF NOT EXISTS idx_sub_users_kind ON sub_users(kind);
 
-CREATE TABLE IF NOT EXISTS user_sub_ips (
+CREATE TABLE IF NOT EXISTS sub_user_ips (
     user_id TEXT NOT NULL,
     ip_key TEXT NOT NULL,
     first_seen_at INTEGER NOT NULL,
     last_seen_at INTEGER NOT NULL,
     hit_count INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (user_id, ip_key),
-    FOREIGN KEY (user_id) REFERENCES agent_users(id) ON DELETE CASCADE
+    FOREIGN KEY (user_id) REFERENCES sub_users(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_user_sub_ips_last_seen ON user_sub_ips(user_id, last_seen_at);
+CREATE INDEX IF NOT EXISTS idx_sub_user_ips_last_seen ON sub_user_ips(user_id, last_seen_at);
 
-CREATE TABLE IF NOT EXISTS user_short_links (
+CREATE TABLE IF NOT EXISTS sub_user_short_links (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id TEXT NOT NULL,
     slug TEXT NOT NULL,
@@ -346,10 +346,10 @@ CREATE TABLE IF NOT EXISTS user_short_links (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(api_url, slug),
-    FOREIGN KEY (user_id) REFERENCES agent_users(id) ON DELETE CASCADE
+    FOREIGN KEY (user_id) REFERENCES sub_users(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_user_short_links_user_id ON user_short_links(user_id);
+CREATE INDEX IF NOT EXISTS idx_sub_user_short_links_user_id ON sub_user_short_links(user_id);
 
 CREATE TABLE IF NOT EXISTS sub_access_events (
     id TEXT PRIMARY KEY,

@@ -170,10 +170,10 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 	}
 	profUUID, _ := pRes["data"].(map[string]any)["id"].(string)
 
-	code, pubURes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":            "Pub4 Showcase",
+	code, pubURes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":             "Pub4 Showcase",
 		"kind":             "public",
-		"enable":           true,
+		"enabled":          true,
 		"token":            "pub4",
 		"fetchMinInterval": 10,
 		"fetchLimitMode":   "cache",
@@ -182,7 +182,7 @@ func TestPhase4CooldownCacheToolsAndPublicPreview(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create public user pub4: %d %+v", code, pubURes)
 	}
-	pubUserUUID := pubURes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	pubUserUUID := pubURes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
 	_, _ = doAdminJSON(t, base, http.MethodPatch, "/api/settings", map[string]any{
 		"profileToken":     "sub4",

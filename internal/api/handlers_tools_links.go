@@ -114,8 +114,8 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 
 	resolvedUserID := userID
 	if resolvedUserID != "" {
-		if sub, found, sErr := rt.data.GetUserSubscriptionByUserID(r.Context(), resolvedUserID); sErr == nil && found && sub != nil {
-			resolvedUserID = sub.UserID
+		if sub, found, sErr := rt.data.GetSubUserByID(r.Context(), resolvedUserID); sErr == nil && found && sub != nil {
+			resolvedUserID = sub.ID
 		}
 	}
 
@@ -171,7 +171,7 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 
 	savedToUser := false
 	if resolvedUserID != "" {
-		_ = rt.data.UpsertUserShortLink(r.Context(), repo.UserShortLinkRecord{
+		_ = rt.data.UpsertSubUserShortLink(r.Context(), repo.SubUserShortLinkRecord{
 			UserID:    resolvedUserID,
 			Slug:      resolvedSlug,
 			ShortURL:  shortURL,
@@ -180,7 +180,7 @@ func (rt *Router) handleShortlinkCreate(w http.ResponseWriter, r *http.Request) 
 		})
 	}
 	if toBoolFlag(body["saveToUser"]) && resolvedUserID != "" {
-		if ok, err := rt.data.UpdateUserSubscriptionShortLink(r.Context(), resolvedUserID, shortURL); err == nil && ok {
+		if ok, err := rt.data.UpdateSubUserShortLink(r.Context(), resolvedUserID, shortURL); err == nil && ok {
 			savedToUser = true
 		}
 	}
@@ -234,20 +234,20 @@ func (rt *Router) handleShortlinkDelete(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if effectiveAPIURL != "" {
-		_ = rt.data.DeleteUserShortLinkBySlug(r.Context(), effectiveAPIURL, slug)
+		_ = rt.data.DeleteSubUserShortLinkBySlug(r.Context(), effectiveAPIURL, slug)
 	}
 
 	userID := trimmedStr(body, "userId")
 	primaryShortURL := ""
 	if userID != "" {
-		if sub, found, sErr := rt.data.GetUserSubscriptionByUserID(r.Context(), userID); sErr == nil && found && sub != nil {
+		if sub, found, sErr := rt.data.GetSubUserByID(r.Context(), userID); sErr == nil && found && sub != nil {
 			primaryShortURL = sub.ShortLink
 			trimmedPrimary := strings.TrimSpace(sub.ShortLink)
 			matchesPrimary := (effectiveAPIURL != "" && strings.EqualFold(extractSlugFromShortURL(trimmedPrimary, effectiveAPIURL), slug)) ||
 				strings.HasSuffix(strings.ToLower(trimmedPrimary), "/"+strings.ToLower(slug))
 			if matchesPrimary {
 				nextPrimary := ""
-				if rem, rErr := rt.data.ListUserShortLinksByUserIDs(r.Context(), []string{userID}); rErr == nil {
+				if rem, rErr := rt.data.ListSubUserShortLinksByUserIDs(r.Context(), []string{userID}); rErr == nil {
 					for _, rec := range rem {
 						if strings.TrimSpace(rec.ShortURL) != "" {
 							nextPrimary = strings.TrimSpace(rec.ShortURL)
@@ -255,7 +255,7 @@ func (rt *Router) handleShortlinkDelete(w http.ResponseWriter, r *http.Request) 
 						}
 					}
 				}
-				_, _ = rt.data.UpdateUserSubscriptionShortLink(r.Context(), userID, nextPrimary)
+				_, _ = rt.data.UpdateSubUserShortLink(r.Context(), userID, nextPrimary)
 				primaryShortURL = nextPrimary
 			}
 		}

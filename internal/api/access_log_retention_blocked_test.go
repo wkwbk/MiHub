@@ -288,11 +288,10 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 		t.Fatalf("PutProfile active: %v", err)
 	}
 	pastMs := time.Now().Add(-1 * time.Hour).UnixMilli()
-	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/members", map[string]any{
-		"id":               "usr-active",
-		"email":            "ActiveUser",
+	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":             "ActiveUser",
 		"kind":             "standard",
-		"enable":           true,
+		"enabled":          true,
 		"token":            "activelink",
 		"fetchMinInterval": 10,
 		"fetchLimitMode":   "strict",
@@ -301,11 +300,10 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 	if code != http.StatusCreated && code != http.StatusOK {
 		t.Fatalf("create active user failed: %d", code)
 	}
-	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/members", map[string]any{
-		"id":         "usr-disabled",
-		"email":      "DisabledUser",
+	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":       "DisabledUser",
 		"kind":       "standard",
-		"enable":     false,
+		"enabled":    false,
 		"token":      "disabledlink",
 		"failAction": "disguise",
 		"planId":     "prof-active",
@@ -313,11 +311,10 @@ func TestBlockedSubscriptionRequestsRecordedWithoutExternalGeoIPCalls(t *testing
 	if code != http.StatusCreated && code != http.StatusOK {
 		t.Fatalf("create disabled user failed: %d", code)
 	}
-	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/members", map[string]any{
-		"id":         "usr-expired",
-		"email":      "ExpiredShare",
+	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":       "ExpiredShare",
 		"kind":       "temporary",
-		"enable":     true,
+		"enabled":    true,
 		"token":      "expiredsharetok",
 		"failAction": "disguise",
 		"expiresAt":  pastMs,

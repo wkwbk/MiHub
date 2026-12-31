@@ -1,7 +1,5 @@
 package protocol
 
-import "strings"
-
 // ClientSpec represents a single user inside a multi-client inbound.
 type ClientSpec struct {
 	ID            string           `json:"id"`
@@ -50,31 +48,13 @@ type UserInboundLink struct {
 	ShareLink      string   `json:"shareLink,omitempty"`
 }
 
-const (
-	UserKindStandard  = "standard"
-	UserKindTemporary = "temporary"
-	UserKindPublic    = "public"
-)
-
-// NormalizeUserKind canonicalizes user kind into standard, temporary, or public (defaulting to standard).
-func NormalizeUserKind(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case UserKindTemporary:
-		return UserKindTemporary
-	case UserKindPublic:
-		return UserKindPublic
-	default:
-		return UserKindStandard
-	}
-}
-
-// UserSpec represents a global user decoupled from specific inbounds across multiple hosts.
+// UserSpec represents a self-hosted proxy user managed inside Agent Hub.
 type UserSpec struct {
 	ID            string            `json:"id"`
 	TelemetryKey  string            `json:"telemetryKey,omitempty"`
-	Kind          string            `json:"kind,omitempty"`
 	Email         string            `json:"email"`
 	Note          string            `json:"note,omitempty"`
+	Tags          []string          `json:"tags,omitempty"`
 	UUID          string            `json:"uuid,omitempty"`
 	Password      string            `json:"password,omitempty"`
 	Flow          string            `json:"flow,omitempty"`
@@ -86,30 +66,33 @@ type UserSpec struct {
 	QuotaDisabled bool              `json:"quotaDisabled,omitempty"`
 	MaxOnlineIPs  int               `json:"maxOnlineIps,omitempty"`
 	MaxIPAction   string            `json:"maxIpAction,omitempty"` // alert (default) | disable
+	Scope         InboundScope      `json:"scope"`
 	Online        bool              `json:"online,omitempty"`
 	OnlineWorkers []string          `json:"onlineWorkers,omitempty"`
 	OnlineIPs     []string          `json:"onlineIps,omitempty"`
 	Up            int64             `json:"up"`
 	Down          int64             `json:"down"`
+	NodeCount     int               `json:"nodeCount"`
 	Links         []UserInboundLink `json:"links,omitempty"`
 	CreatedAt     string            `json:"createdAt"`
 	UpdatedAt     string            `json:"updatedAt,omitempty"`
 }
 
-// UpsertUserRequest is sent by MiHub Panel to Master Agent to create or update a global user.
+// UpsertUserRequest is sent by MiHub Panel to Master Agent to create or update a self-hosted proxy user.
 type UpsertUserRequest struct {
-	Kind         string `json:"kind,omitempty"`
-	Email        string `json:"email"`
-	Note         string `json:"note,omitempty"`
-	UUID         string `json:"uuid,omitempty"`
-	Password     string `json:"password,omitempty"`
-	Flow         string `json:"flow,omitempty"`
-	Enable       *bool  `json:"enable,omitempty"`
-	ExpiryTime   int64  `json:"expiryTime,omitempty"`
-	TotalGB      int64  `json:"totalGB,omitempty"`
-	ResetDay     int    `json:"resetDay,omitempty"`
-	MaxOnlineIPs int    `json:"maxOnlineIps,omitempty"`
-	MaxIPAction  string `json:"maxIpAction,omitempty"`
+	Email        string        `json:"email"`
+	Note         string        `json:"note,omitempty"`
+	Tags         []string      `json:"tags,omitempty"`
+	UUID         string        `json:"uuid,omitempty"`
+	Password     string        `json:"password,omitempty"`
+	Flow         string        `json:"flow,omitempty"`
+	Enable       *bool         `json:"enable,omitempty"`
+	ExpiryTime   int64         `json:"expiryTime,omitempty"`
+	TotalGB      int64         `json:"totalGB,omitempty"`
+	ResetDay     int           `json:"resetDay,omitempty"`
+	MaxOnlineIPs int           `json:"maxOnlineIps,omitempty"`
+	MaxIPAction  string        `json:"maxIpAction,omitempty"`
+	Scope        *InboundScope `json:"scope,omitempty"`
 }
 
 // TCPSettings configures TCP (Raw) transport options.
@@ -386,7 +369,6 @@ type InboundSpec struct {
 	ShareLink             string                    `json:"shareLink,omitempty"`             // Primary (first enabled) client's shareLink for quick display
 	RelayTargetWorkerID   string                    `json:"relayTargetWorkerId,omitempty"`   // Optional multi-machine relay landing worker
 	RelayLandingInboundID string                    `json:"relayLandingInboundId,omitempty"` // Referenced landing inbound ID on target worker
-	ReferencedProfiles    []InboundProfileRef       `json:"referencedProfiles,omitempty"`    // Read-only computed reverse references from active Profiles
 	CreatedAt             string                    `json:"createdAt"`
 	UpdatedAt             string                    `json:"updatedAt,omitempty"`
 }
@@ -436,39 +418,4 @@ type UpsertInboundRequest struct {
 	Clients             []ClientSpec              `json:"clients,omitempty"`
 	RelayTargetWorkerID string                    `json:"relayTargetWorkerId,omitempty"`
 	ManagedCertDomain   string                    `json:"managedCertDomain,omitempty"`
-}
-
-// ProfileSelfHostedSource defines declarative self-hosted worker/inbound matching rules for a Profile.
-type ProfileSelfHostedSource struct {
-	Enabled            bool     `json:"enabled"`
-	Mode               string   `json:"mode"` // "all" | "selector" | "manual"
-	WorkerIDs          []string `json:"workerIds,omitempty"`
-	Regions            []string `json:"regions,omitempty"`
-	WorkerTags         []string `json:"workerTags,omitempty"`
-	TagMatchMode       string   `json:"tagMatchMode,omitempty"` // "any" (default) | "all"
-	Protocols          []string `json:"protocols,omitempty"`
-	Cores              []string `json:"cores,omitempty"`
-	InboundTags        []string `json:"inboundTags,omitempty"`
-	InboundIDs         []string `json:"inboundIds,omitempty"`
-	ExcludeInboundIDs  []string `json:"excludeInboundIds,omitempty"`
-	SkipOfflineWorkers bool     `json:"skipOfflineWorkers"`
-	HostOverrideMode   string   `json:"hostOverrideMode,omitempty"` // "both" (default) | "override_only" | "direct_only"
-	IncludeClientless  *bool    `json:"includeClientless,omitempty"`
-	NameTemplate       string   `json:"nameTemplate,omitempty"`
-}
-
-// InboundProfileRef summarizes a Profile that references an inbound via selfHostedSource (directly or via subProfiles).
-type InboundProfileRef struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-// ProfileAuthBinding is the lightweight projection passed into MasterServer for dynamic inbound authorization.
-type ProfileAuthBinding struct {
-	ProfileID        string                  `json:"profileId"`
-	ProfileName      string                  `json:"profileName,omitempty"`
-	Enabled          bool                    `json:"enabled"`
-	SelfHostedSource ProfileSelfHostedSource `json:"selfHostedSource"`
-	MemberIDs        []string                `json:"memberIds,omitempty"`
-	SubProfileIDs    []string                `json:"subProfileIds,omitempty"`
 }

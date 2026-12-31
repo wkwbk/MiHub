@@ -19,11 +19,12 @@ import type {
   ObservatoryConfig,
   OutboundSpec,
   RoutingProfileSpec,
+  UserSpec,
   WorkerInfo,
 } from '@/core/agent-types.js';
 
-export type AgentMainTab = 'hosts' | 'inbounds' | 'endpoints' | 'outbounds' | 'routing' | 'domains';
-export type AgentDomainsSubTab = 'dns' | 'certs';
+export type AgentMainTab =
+  'hosts' | 'inbounds' | 'users' | 'endpoints' | 'outbounds' | 'routing' | 'balancers' | 'certs' | 'dns';
 
 export interface AgentPanelTrafficCounter {
   up: number;
@@ -94,6 +95,7 @@ export const useAgentStore = defineStore('agent', () => {
   const workers = shallowRef<WorkerInfo[]>([]);
   const workerTags = ref<string[]>([]);
   const inbounds = shallowRef<InboundSpec[]>([]);
+  const users = shallowRef<UserSpec[]>([]);
   const hostOverrides = shallowRef<HostOverrideSpec[]>([]);
   const globalOutbounds = shallowRef<GlobalOutboundSpec[]>([]);
   const routingProfiles = shallowRef<RoutingProfileSpec[]>([]);
@@ -102,7 +104,6 @@ export const useAgentStore = defineStore('agent', () => {
   const outboundsByWorker = shallowRef<Record<string, OutboundSpec[]>>({});
 
   const activeMainTab = ref<AgentMainTab>('hosts');
-  const activeDomainsSubTab = ref<AgentDomainsSubTab>('certs');
   const selectedWorkerId = ref('');
   const hostDetailOpen = ref(false);
   const liveEnabled = ref(true);
@@ -278,6 +279,7 @@ export const useAgentStore = defineStore('agent', () => {
     workers.value = [];
     workerTags.value = [];
     inbounds.value = [];
+    users.value = [];
     hostOverrides.value = [];
     globalOutbounds.value = [];
     routingProfiles.value = [];
@@ -286,7 +288,6 @@ export const useAgentStore = defineStore('agent', () => {
     outboundsByWorker.value = {};
 
     activeMainTab.value = 'hosts';
-    activeDomainsSubTab.value = 'certs';
     selectedWorkerId.value = '';
     hostDetailOpen.value = false;
     liveEnabled.value = true;
@@ -318,6 +319,7 @@ export const useAgentStore = defineStore('agent', () => {
     workers,
     workerTags,
     inbounds,
+    users,
     hostOverrides,
     globalOutbounds,
     routingProfiles,
@@ -325,7 +327,6 @@ export const useAgentStore = defineStore('agent', () => {
     observatory,
     outboundsByWorker,
     activeMainTab,
-    activeDomainsSubTab,
     selectedWorkerId,
     hostDetailOpen,
     liveEnabled,

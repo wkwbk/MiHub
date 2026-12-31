@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { flushPromises } from '@vue/test-utils';
 import InboundListTab from '@/components/agents/InboundListTab.vue';
+import UsersListTab from '@/components/agents/UsersListTab.vue';
 import { mountWithPlugins } from '../helpers/mount.js';
 import { MORE_ACTIONS_MENU_STUBS, PASSIVE_SELECT_STUBS, SwitchStub } from '../helpers/stubs.js';
 
@@ -156,7 +157,7 @@ describe('InboundListTab 核心交互与操作测试', () => {
     expect(requestMock).toHaveBeenCalledWith('/api/agent/inbounds/ib-1', { method: 'DELETE' });
   });
 
-  it('displays inbound tags and referencedProfiles reverse lookup count', () => {
+  it('displays inbound tags and authorized client count without profile reverse lookup', () => {
     const { wrapper } = mountWithPlugins(InboundListTab, {
       props: {
         workers: WORKERS,
@@ -164,9 +165,9 @@ describe('InboundListTab 核心交互与操作测试', () => {
           {
             ...INBOUNDS[0],
             tags: ['cn2', 'streaming'],
-            referencedProfiles: [
-              { id: 'prof-1', name: '主力订阅' },
-              { id: 'prof-2', name: '家人共享' },
+            clients: [
+              { id: 'u-1', email: 'alice@home', enable: true },
+              { id: 'u-2', email: 'bob@home', enable: true },
             ],
           },
         ],
@@ -176,6 +177,86 @@ describe('InboundListTab 核心交互与操作测试', () => {
 
     expect(wrapper.text()).toContain('cn2');
     expect(wrapper.text()).toContain('streaming');
-    expect(wrapper.get('[data-testid="inbound-referenced-profiles-trigger"]').text()).toContain('被 2 个订阅组引用');
+    expect(wrapper.text()).toContain('授权用户');
+    expect(wrapper.text()).toContain('2 位授权用户');
+    expect(wrapper.find('[data-testid="inbound-referenced-profiles-trigger"]').exists()).toBe(false);
+  });
+
+  it('UsersListTab renders PanelHeaderCard tray search and table rows with actions', async () => {
+    const sampleUsers = [
+      {
+        id: 'u-1',
+        email: 'alice@home',
+        note: 'Primary phone',
+        tags: ['vip'],
+        enable: true,
+        online: true,
+        onlineIps: ['1.2.3.4'],
+        up: 1024,
+        down: 2048,
+        totalGB: 0,
+        expiryTime: 0,
+        nodeCount: 2,
+        scope: { enabled: true, mode: 'all' },
+        links: [
+          {
+            inboundId: 'ib-1',
+            workerId: 'w-1',
+            workerName: 'Tokyo-01',
+            remark: 'JP-VLESS',
+            protocol: 'vless',
+            port: 443,
+            enabled: true,
+            shareLink: 'vless://a@1.1.1.1:443#JP',
+          },
+        ],
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'u-2',
+        email: 'bob@home',
+        enable: false,
+        up: 0,
+        down: 0,
+        totalGB: 0,
+        expiryTime: 0,
+        nodeCount: 0,
+        scope: { enabled: false, mode: 'selector' },
+        links: [],
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    ];
+
+    const { wrapper } = mountWithPlugins(UsersListTab, {
+      pinia: false,
+      props: { users: sampleUsers, workers: WORKERS, inbounds: INBOUNDS },
+      stubs: { Switch: SwitchStub, ...MORE_ACTIONS_MENU_STUBS },
+    });
+
+    expect(wrapper.find('[data-testid="agent-users-table"]').exists()).toBe(true);
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2);
+    expect(wrapper.text()).toContain('alice@home');
+    expect(wrapper.text()).toContain('2 个节点');
+    expect(wrapper.text()).toContain('未授权入站');
+
+    // Search filter rendered inside PanelHeaderCard #tray
+    await wrapper.get('input[type="text"]').setValue('alice');
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1);
+
+    // View links & edit emits
+    await wrapper.get('[data-testid="agent-user-links-btn"]').trigger('click');
+    expect(wrapper.emitted('links')?.[0]?.[0]?.id).toBe('u-1');
+
+    await wrapper.get('[data-testid="agent-user-edit-btn"]').trigger('click');
+    expect(wrapper.emitted('edit')?.[0]?.[0]?.id).toBe('u-1');
+
+    // Toggle switch calls /api/agent/users/{id}/toggle
+    await wrapper.get('tbody button[role="switch"]').trigger('click');
+    await flushPromises();
+    expect(requestMock).toHaveBeenCalledWith('/api/agent/users/u-1/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ enable: false }),
+    });
+    expect(wrapper.emitted('refresh')).toHaveLength(1);
   });
 });

@@ -216,6 +216,11 @@ func (r *DataRepo) PruneSubProfileRefsFromProfiles(ctx context.Context, deletedT
 	return r.pruneProfileRefs(ctx, deletedTokens, "subProfiles", false)
 }
 
+// PruneSelfHostedUserRefsFromProfiles removes deleted Agent User IDs from all profiles' selfHostedUsers, bumping affected profiles' configVersion.
+func (r *DataRepo) PruneSelfHostedUserRefsFromProfiles(ctx context.Context, deletedIDs []string) ([]map[string]any, error) {
+	return r.pruneProfileRefs(ctx, deletedIDs, "selfHostedUsers", false)
+}
+
 // DeleteSubscriptionsAndPruneProfiles atomically deletes subscriptions (and their node caches)
 // and prunes subscription references from profiles in a single transaction.
 func (r *DataRepo) DeleteSubscriptionsAndPruneProfiles(ctx context.Context, ids []string) ([]map[string]any, error) {
@@ -334,6 +339,8 @@ func (r *DataRepo) pruneProfileRefsInTx(txCtx context.Context, tx *sql.Tx, delet
 		refKind = ProfileRefKindManualNode
 	case "subProfiles":
 		refKind = ProfileRefKindSubProfile
+	case "selfHostedUsers":
+		refKind = ProfileRefKindSelfHostedUser
 	}
 
 	var profiles []map[string]any

@@ -36,6 +36,7 @@ export default {
     add: '新增',
     edit: '编辑',
     delete: '删除',
+    remove: '移除',
     refresh: '刷新',
     syncData: '同步数据',
     copy: '复制',

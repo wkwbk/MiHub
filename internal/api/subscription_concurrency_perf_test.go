@@ -70,8 +70,8 @@ func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T
 			t.Fatalf("create profile %d: %d %+v", i, code, profRes)
 		}
 		profileIDs[i] = profRes["data"].(map[string]any)["id"].(string)
-		code, uRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-			"email":  fmt.Sprintf("PerfUser-%d", i),
+		code, uRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+			"name":   fmt.Sprintf("PerfUser-%d", i),
 			"kind":   "public",
 			"token":  linkID,
 			"planId": profileIDs[i],
@@ -174,11 +174,11 @@ func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T
 	}
 
 	// 3. Linearizable read of write-behind usedCount before background flush (PerfUser-0 pulled 4 times: prime + burst + gzip + 304).
-	_, membersRes := doAdminJSON(t, base, http.MethodGet, "/api/members?kind=public", nil)
+	_, membersRes := doAdminJSON(t, base, http.MethodGet, "/api/sub-users?kind=public", nil)
 	foundDC := int64(-1)
 	for _, raw := range membersRes["data"].([]any) {
 		it := raw.(map[string]any)
-		subMap, _ := it["subscription"].(map[string]any)
+		subMap, _ := it["user"].(map[string]any)
 		if subMap != nil && subMap["token"] == linkIDs[0] {
 			if dc, ok := repo.ToInt64(subMap["usedCount"]); ok {
 				foundDC = dc
@@ -192,8 +192,8 @@ func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T
 	// 4. Verify concurrent unlimited temporary user write-behind vs limited maxUses=1 strict atomicity.
 
 	// Unlimited temporary user (graceSeconds=0 so every pull counts): 6 concurrent pulls all succeed and overlay usedCount == 6 immediately.
-	code, shUnlimRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":        "PerfUnlim",
+	code, shUnlimRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":         "PerfUnlim",
 		"kind":         "temporary",
 		"token":        "perf-unlim",
 		"graceSeconds": 0,
@@ -221,10 +221,10 @@ func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T
 		}()
 	}
 	wg.Wait()
-	_, shListRes := doAdminJSON(t, base, http.MethodGet, "/api/members?kind=temporary", nil)
+	_, shListRes := doAdminJSON(t, base, http.MethodGet, "/api/sub-users?kind=temporary", nil)
 	var unlimUsed int64 = -1
 	for _, raw := range shListRes["data"].([]any) {
-		sm := raw.(map[string]any)["subscription"].(map[string]any)
+		sm := raw.(map[string]any)["user"].(map[string]any)
 		if sm["token"] == "perf-unlim" {
 			unlimUsed, _ = repo.ToInt64(sm["usedCount"])
 		}
@@ -234,8 +234,8 @@ func TestConcurrentProfileUpdatesSWRRenderCacheGzipETagAndTelemetry(t *testing.T
 	}
 
 	// Limited temporary user (maxUses=1, graceSeconds=0) even after priming L1 render cache: under 6 concurrent pulls, EXACTLY 1 succeeds!
-	code, shLimRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":        "PerfLim1",
+	code, shLimRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":         "PerfLim1",
 		"kind":         "temporary",
 		"token":        "perf-lim1",
 		"maxUses":      1,

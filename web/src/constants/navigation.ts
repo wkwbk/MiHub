@@ -8,7 +8,7 @@ export const SUBSCRIPTION_HUB_TABS = [
   {
     id: 'users' as SubscriptionHubTab,
     labelKey: 'subscriptionHub.tabs.members',
-    name: '用户',
+    name: '订阅链接',
   },
   {
     id: 'profiles' as SubscriptionHubTab,

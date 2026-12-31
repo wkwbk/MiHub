@@ -160,7 +160,7 @@ func TestWave2SubscriptionServiceLosslessRawConfigNodeIR(t *testing.T) {
 		"manualNodes": []any{"mn-raw-1"},
 	}
 
-	pipeline := subSvc.collectAndBuildForPlan(ctx, profile, false, map[string]any{}, map[string]string{}, false, resolveRequestIdentity(nil))
+	pipeline := subSvc.collectAndBuildForPlan(ctx, profile, false, map[string]any{}, map[string]string{}, false, nil)
 	if pipeline.RealNodeCount != 1 || len(pipeline.NodeIRs) != 1 {
 		t.Fatalf("expected 1 lossless NodeIR, got RealNodeCount=%d len=%d", pipeline.RealNodeCount, len(pipeline.NodeIRs))
 	}
@@ -244,29 +244,29 @@ func TestWave2ShareMutationInvalidatesRenderedSubscriptionCacheImmediately(t *te
 		t.Fatalf("PutProfile: %v", err)
 	}
 
-	reqCreate, _ := http.NewRequest(http.MethodPost, base+"/api/members", strings.NewReader(`{"email":"CacheMember","kind":"temporary","token":"shcachetok1","displayName":"OldShareTitle","hideTrafficInfo":false,"planId":"prof-share-cache"}`))
+	reqCreate, _ := http.NewRequest(http.MethodPost, base+"/api/sub-users", strings.NewReader(`{"name":"OldShareTitle","kind":"temporary","token":"shcachetok1","hideTrafficInfo":false,"planId":"prof-share-cache"}`))
 	reqCreate.Header.Set("Authorization", "Bearer wave2-desktop-tok")
 	reqCreate.Header.Set("Content-Type", "application/json")
 	createResp, err := http.DefaultClient.Do(reqCreate)
 	if err != nil {
-		t.Fatalf("POST /api/members: %v", err)
+		t.Fatalf("POST /api/sub-users: %v", err)
 	}
 	var createRes struct {
 		Data struct {
-			Member struct {
+			User struct {
 				ID string `json:"id"`
-			} `json:"member"`
+			} `json:"user"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(createResp.Body).Decode(&createRes); err != nil {
 		createResp.Body.Close()
-		t.Fatalf("decode create member: %v", err)
+		t.Fatalf("decode create sub-user: %v", err)
 	}
 	createResp.Body.Close()
-	if createResp.StatusCode != http.StatusCreated || createRes.Data.Member.ID == "" {
-		t.Fatalf("POST /api/members failed: status=%d res=%+v", createResp.StatusCode, createRes)
+	if createResp.StatusCode != http.StatusCreated || createRes.Data.User.ID == "" {
+		t.Fatalf("POST /api/sub-users failed: status=%d res=%+v", createResp.StatusCode, createRes)
 	}
-	userID := createRes.Data.Member.ID
+	userID := createRes.Data.User.ID
 
 	pull := func(titleExpected string, expectCache string) {
 		t.Helper()
@@ -292,8 +292,8 @@ func TestWave2ShareMutationInvalidatesRenderedSubscriptionCacheImmediately(t *te
 	pull("OldShareTitle", "MISS")
 	pull("OldShareTitle", "HIT")
 
-	// Update user subscription DisplayName through HTTP PATCH /api/members/{userId}.
-	reqPatch, _ := http.NewRequest(http.MethodPatch, base+"/api/members/"+userID, strings.NewReader(`{"displayName":"NewShareTitle"}`))
+	// Update sub-user Name through HTTP PATCH /api/sub-users/{userId}.
+	reqPatch, _ := http.NewRequest(http.MethodPatch, base+"/api/sub-users/"+userID, strings.NewReader(`{"name":"NewShareTitle"}`))
 	reqPatch.Header.Set("Authorization", "Bearer wave2-desktop-tok")
 	reqPatch.Header.Set("Content-Type", "application/json")
 	patchResp, err := http.DefaultClient.Do(reqPatch)

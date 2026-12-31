@@ -55,15 +55,14 @@ func TestForeignKeyConstraintsEnforcedAndCascade(t *testing.T) {
 	}
 	assertForeignKeyCheckClean(t, ctx, database.Writer)
 
-	// Invalid parent references must be rejected across all Plan B FK child tables.
+	// Invalid parent references must be rejected across all FK child tables.
 	invalidInserts := []struct {
 		name string
 		sql  string
 	}{
-		{"user_subscriptions", `INSERT INTO user_subscriptions (user_id, token, created_at, updated_at) VALUES ('missing-user', 'tok1', 1, 1)`},
-		{"user_subscriptions_missing_plan", `INSERT INTO user_subscriptions (user_id, plan_id, token, created_at, updated_at) VALUES ('u1', 'missing-prof', 'tok1', 1, 1)`},
-		{"user_sub_ips", `INSERT INTO user_sub_ips (user_id, ip_key, first_seen_at, last_seen_at) VALUES ('missing-user', '1.1.1.1', 1, 1)`},
-		{"user_short_links", `INSERT INTO user_short_links (user_id, slug, short_url, target_url) VALUES ('missing-user', 'slug1', 'https://s/1', 'https://t/1')`},
+		{"sub_users_missing_plan", `INSERT INTO sub_users (id, name, plan_id, token, created_at, updated_at) VALUES ('su1', 'Alice', 'missing-prof', 'tok1', 1, 1)`},
+		{"sub_user_ips", `INSERT INTO sub_user_ips (user_id, ip_key, first_seen_at, last_seen_at) VALUES ('missing-sub-user', '1.1.1.1', 1, 1)`},
+		{"sub_user_short_links", `INSERT INTO sub_user_short_links (user_id, slug, short_url, target_url) VALUES ('missing-sub-user', 'slug1', 'https://s/1', 'https://t/1')`},
 		{"profile_resource_refs", `INSERT INTO profile_resource_refs (profile_id, ref_kind, ref_id) VALUES ('missing-prof', 'subscription', 's1')`},
 		{"agent_inbounds", `INSERT INTO agent_inbounds (id, worker_id, data) VALUES ('ib1', 'missing-worker', '{}')`},
 		{"agent_worker_state", `INSERT INTO agent_worker_state (worker_id) VALUES ('missing-worker')`},
@@ -76,14 +75,13 @@ func TestForeignKeyConstraintsEnforcedAndCascade(t *testing.T) {
 		}
 	}
 
-	// Insert valid user + plan hierarchy and verify ON DELETE CASCADE.
+	// Insert valid sub_user + plan hierarchy WITHOUT any agent_users rows (proving zero FK coupling) and verify ON DELETE CASCADE.
 	if err := database.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		stmts := []string{
 			`INSERT INTO profiles (id, data) VALUES ('p1', '{"id":"p1","name":"Plan1"}')`,
-			`INSERT INTO agent_users (id, kind, enabled, email, data) VALUES ('u1', 'standard', 1, 'u1@example.com', '{"id":"u1","email":"u1@example.com"}')`,
-			`INSERT INTO user_subscriptions (user_id, plan_id, token, created_at, updated_at) VALUES ('u1', 'p1', 'tok1', 1, 1)`,
-			`INSERT INTO user_sub_ips (user_id, ip_key, first_seen_at, last_seen_at) VALUES ('u1', '1.2.3.4', 1, 1)`,
-			`INSERT INTO user_short_links (user_id, slug, short_url, target_url) VALUES ('u1', 'slug1', 'https://s/1', 'https://t/1')`,
+			`INSERT INTO sub_users (id, name, kind, enabled, plan_id, token, created_at, updated_at) VALUES ('su1', 'Alice', 'standard', 1, 'p1', 'tok1', 1, 1)`,
+			`INSERT INTO sub_user_ips (user_id, ip_key, first_seen_at, last_seen_at) VALUES ('su1', '1.2.3.4', 1, 1)`,
+			`INSERT INTO sub_user_short_links (user_id, slug, short_url, target_url) VALUES ('su1', 'slug1', 'https://s/1', 'https://t/1')`,
 		}
 		for _, stmt := range stmts {
 			if _, execErr := tx.ExecContext(txCtx, stmt); execErr != nil {
@@ -92,35 +90,31 @@ func TestForeignKeyConstraintsEnforcedAndCascade(t *testing.T) {
 		}
 		return nil
 	}); err != nil {
-		t.Fatalf("insert valid user hierarchy: %v", err)
+		t.Fatalf("insert valid sub_user hierarchy: %v", err)
 	}
 
-	if _, err := database.Writer.ExecContext(ctx, `DELETE FROM agent_users WHERE id = 'u1'`); err != nil {
-		t.Fatalf("delete agent_user u1: %v", err)
+	if _, err := database.Writer.ExecContext(ctx, `DELETE FROM sub_users WHERE id = 'su1'`); err != nil {
+		t.Fatalf("delete sub_user su1: %v", err)
 	}
-	assertTableCount(t, ctx, database.Reader, "user_subscriptions", 0)
-	assertTableCount(t, ctx, database.Reader, "user_sub_ips", 0)
-	assertTableCount(t, ctx, database.Reader, "user_short_links", 0)
+	assertTableCount(t, ctx, database.Reader, "sub_user_ips", 0)
+	assertTableCount(t, ctx, database.Reader, "sub_user_short_links", 0)
 
-	// Deleting a plan sets user_subscriptions.plan_id = NULL without deleting the user subscription.
+	// Deleting a plan sets sub_users.plan_id = NULL without deleting the sub_user.
 	if _, err := database.Writer.ExecContext(ctx, `INSERT INTO profiles (id, data) VALUES ('p2', '{"id":"p2","name":"Plan2"}')`); err != nil {
 		t.Fatalf("insert profile p2: %v", err)
 	}
-	if _, err := database.Writer.ExecContext(ctx, `INSERT INTO agent_users (id, kind, enabled, email, data) VALUES ('u2', 'standard', 1, 'u2@example.com', '{"id":"u2","email":"u2@example.com"}')`); err != nil {
-		t.Fatalf("insert agent_user u2: %v", err)
-	}
-	if _, err := database.Writer.ExecContext(ctx, `INSERT INTO user_subscriptions (user_id, plan_id, token, created_at, updated_at) VALUES ('u2', 'p2', 'tok2', 1, 1)`); err != nil {
-		t.Fatalf("insert user_subscription u2: %v", err)
+	if _, err := database.Writer.ExecContext(ctx, `INSERT INTO sub_users (id, name, kind, enabled, plan_id, token, created_at, updated_at) VALUES ('su2', 'Bob', 'standard', 1, 'p2', 'tok2', 1, 1)`); err != nil {
+		t.Fatalf("insert sub_user su2: %v", err)
 	}
 	if _, err := database.Writer.ExecContext(ctx, `DELETE FROM profiles WHERE id = 'p2'`); err != nil {
 		t.Fatalf("delete profile p2: %v", err)
 	}
 	var nullPlanID sql.NullString
-	if err := database.Reader.QueryRowContext(ctx, `SELECT plan_id FROM user_subscriptions WHERE user_id = 'u2'`).Scan(&nullPlanID); err != nil {
-		t.Fatalf("query u2.plan_id after p2 delete: %v", err)
+	if err := database.Reader.QueryRowContext(ctx, `SELECT plan_id FROM sub_users WHERE id = 'su2'`).Scan(&nullPlanID); err != nil {
+		t.Fatalf("query su2.plan_id after p2 delete: %v", err)
 	}
 	if nullPlanID.Valid {
-		t.Fatalf("expected u2.plan_id NULL after p2 delete, got %q", nullPlanID.String)
+		t.Fatalf("expected su2.plan_id NULL after p2 delete, got %q", nullPlanID.String)
 	}
 
 	// Insert valid worker hierarchy and verify ON DELETE CASCADE.

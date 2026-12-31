@@ -224,14 +224,14 @@ test.describe('MiHub Core E2E Workflows', () => {
     await expect(memberModal).toBeVisible();
     await memberModal.getByTestId('member-dialog-plan-select').click();
     await page.getByRole('option', { name: 'E2E主力订阅' }).click();
-    await memberModal.getByTestId('member-dialog-email-input').fill('e2e-user@example.com');
+    await memberModal.getByTestId('member-dialog-name-input').fill('e2e-user@example.com');
     const [createMemberRes] = await Promise.all([
-      page.waitForResponse((res) => res.url().includes('/api/members') && res.request().method() === 'POST'),
+      page.waitForResponse((res) => res.url().includes('/api/sub-users') && res.request().method() === 'POST'),
       memberModal.getByTestId('member-dialog-submit-btn').click(),
     ]);
     expect(createMemberRes.status()).toBe(201);
     const createdMemberBody = await createMemberRes.json();
-    const userToken = createdMemberBody?.data?.subscription?.token;
+    const userToken = createdMemberBody?.data?.user?.token;
     expect(userToken).toBeTruthy();
     await expect(memberModal).toBeHidden();
 

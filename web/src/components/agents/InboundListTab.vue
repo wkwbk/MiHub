@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from '@/i18n/index.js';
 import { useVirtualList } from '@/composables/useVirtualList.js';
-import { ArrowRight, ArrowUpRight, Copy, Layers, Pencil, Plus, RotateCcw, Sparkles, Tag, Trash2 } from '@lucide/vue';
+import { ArrowRight, Copy, Layers, Pencil, Plus, RotateCcw, Sparkles, Tag, Trash2 } from '@lucide/vue';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import {
   batchAgentInbounds,
@@ -12,7 +12,6 @@ import {
 } from '@/lib/agent-api.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import { Button } from '@/components/ui/button/index.js';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -20,6 +19,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
+import PanelHeaderCard from '@/components/shared/PanelHeaderCard.vue';
 import TrafficPair from '@/components/shared/TrafficPair.vue';
 import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import { INBOUND_PROTOCOL_OPTIONS } from './constants.js';
@@ -43,7 +43,6 @@ const emit = defineEmits<{
   'deploy-template': [];
   edit: [ib: InboundSpec];
   clone: [ib: InboundSpec];
-  'open-profile': [profileId: string];
   'update:filter-worker-id': [workerId: string];
   refresh: [];
   flash: [message: string, isError?: boolean];
@@ -331,19 +330,40 @@ async function deleteInbound(id: string) {
     <TabSkeleton v-if="loading" :label="t('common.loading')" data-testid="inbounds-tab-loading" variant="table" />
 
     <template v-else>
-      <!-- Top Global Filter + Action Bar Card -->
-      <div class="bezel-card">
-        <div class="bezel-card-inner p-3.5 sm:p-4">
-          <div
-            class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5"
-            data-testid="inbound-toolbar"
+      <!-- Top Header Card + Filter Tray -->
+      <PanelHeaderCard :subtitle="t('agents.inbounds.subtitle')" :title="t('agents.inbounds.title')">
+        <template #meta>
+          <Badge class="px-2 font-mono" size="sm" variant="default">
+            {{ inbounds.length }}
+          </Badge>
+        </template>
+
+        <template #actions>
+          <Button
+            :disabled="workers.length === 0"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="emit('deploy-template')"
           >
-            <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 lg:flex-1 lg:min-w-0">
+            <Sparkles class="h-3.5 w-3.5" />
+            {{ t('agents.inbounds.applyTemplateGroup') }}
+          </Button>
+          <Button :disabled="workers.length === 0" size="sm" type="button" variant="default" @click="emit('create')">
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.inbounds.createInbound') }}
+          </Button>
+        </template>
+
+        <template #tray>
+          <div class="bezel-card-filter-tray">
+            <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2" data-testid="inbound-toolbar">
               <SearchInput
                 v-model="searchQuery"
                 :clear-label="t('actions.clearSearch')"
+                :count-text="`${filteredInbounds.length}/${inbounds.length}`"
                 :placeholder="t('agents.inbounds.searchPlaceholder')"
-                class="w-full sm:w-56"
+                class="w-full sm:w-64"
                 size="sm"
               />
               <div class="grid grid-cols-2 sm:flex sm:items-center gap-2">
@@ -416,32 +436,9 @@ async function deleteInbound(id: string) {
                 </div>
               </div>
             </div>
-
-            <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 lg:shrink-0">
-              <Button
-                :disabled="workers.length === 0"
-                size="sm"
-                type="button"
-                variant="secondary"
-                @click="emit('deploy-template')"
-              >
-                <Sparkles class="h-3.5 w-3.5" />
-                {{ t('agents.inbounds.applyTemplateGroup') }}
-              </Button>
-              <Button
-                :disabled="workers.length === 0"
-                size="sm"
-                type="button"
-                variant="default"
-                @click="emit('create')"
-              >
-                <Plus class="h-3.5 w-3.5" />
-                {{ t('agents.inbounds.createInbound') }}
-              </Button>
-            </div>
           </div>
-        </div>
-      </div>
+        </template>
+      </PanelHeaderCard>
 
       <div v-if="filteredInbounds.length === 0" class="bezel-card">
         <div class="bezel-card-inner py-2">
@@ -546,7 +543,9 @@ async function deleteInbound(id: string) {
                   <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colHost') }}</th>
                   <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colProtocol') }}</th>
                   <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colPort') }}</th>
-                  <th class="py-2.5 px-3 font-medium whitespace-nowrap">关联订阅组</th>
+                  <th class="py-2.5 px-3 font-medium whitespace-nowrap">
+                    {{ t('agents.inbounds.colAuthorizedUsers') }}
+                  </th>
                   <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colTraffic') }}</th>
                   <th class="w-16 py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.inbounds.colEnabled') }}</th>
                   <th class="py-2.5 px-3 font-medium text-right whitespace-nowrap">
@@ -670,35 +669,17 @@ async function deleteInbound(id: string) {
 
                   <td class="py-2.5 px-3 whitespace-nowrap">
                     <div class="inline-flex items-center gap-2">
-                      <Popover v-if="(ib.referencedProfiles || []).length > 0">
-                        <PopoverTrigger as-child>
-                          <button
-                            class="h-5 inline-flex items-center gap-1 px-2 rounded-md border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[11px] font-medium hover:bg-sky-500/15 transition-colors"
-                            data-testid="inbound-referenced-profiles-trigger"
-                            type="button"
-                          >
-                            <span>被 {{ ib.referencedProfiles?.length }} 个订阅组引用</span>
-                          </button>
-                        </PopoverTrigger>
-                        <PopoverContent align="start" class="w-56 p-2">
-                          <div class="text-[11px] font-medium text-fg-muted px-1.5 pb-1.5 border-b border-line">
-                            引用此入站的订阅组
-                          </div>
-                          <div class="mt-1 space-y-0.5 max-h-48 overflow-y-auto">
-                            <button
-                              v-for="refProfile in ib.referencedProfiles"
-                              :key="refProfile.id"
-                              class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-md text-left text-xs text-fg hover:bg-hover transition-colors"
-                              type="button"
-                              @click="emit('open-profile', refProfile.id)"
-                            >
-                              <span class="truncate">{{ refProfile.name }}</span>
-                              <ArrowUpRight class="h-3.5 w-3.5 text-fg-muted shrink-0" />
-                            </button>
-                          </div>
-                        </PopoverContent>
-                      </Popover>
-                      <span v-else class="text-[11px] text-fg-subtle">未引用</span>
+                      <Badge
+                        v-if="(ib.clients || []).length > 0"
+                        data-testid="inbound-authorized-clients-badge"
+                        size="xs"
+                        variant="info"
+                      >
+                        {{ t('agents.inbounds.authorizedClientsCount', { count: ib.clients?.length || 0 }) }}
+                      </Badge>
+                      <span v-else class="text-[11px] text-fg-subtle" data-testid="inbound-no-clients">
+                        {{ t('agents.inbounds.noAuthorizedClients') }}
+                      </span>
                       <span
                         v-if="(ib.onlineCount || 0) > 0"
                         :title="t('agents.inbounds.onlineCountTip')"

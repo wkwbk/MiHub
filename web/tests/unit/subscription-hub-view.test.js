@@ -87,7 +87,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     ]);
   });
 
-  it('renders 用户 / 方案 tabs in order and defaults to users', async () => {
+  it('renders 订阅链接 / 方案 tabs in order and defaults to users', async () => {
     const router = await createTestRouter('/panel/subscriptions');
     const wrapper = mount(SubscriptionHubView, {
       global: {
@@ -97,7 +97,7 @@ describe('SubscriptionHubView and reorganized main navigation', () => {
     await flushPromises();
 
     const tabs = wrapper.findAll('[data-testid^="subscription-hub-tab-"]');
-    expect(tabs.map((tab) => tab.text().trim())).toEqual(['用户', '方案']);
+    expect(tabs.map((tab) => tab.text().trim())).toEqual(['订阅链接', '方案']);
     expect(wrapper.get('[data-testid="subscription-hub-tab-users"]').attributes('data-state')).toBe('active');
     expect(wrapper.find('[data-testid="stub-members"]').exists()).toBe(true);
 

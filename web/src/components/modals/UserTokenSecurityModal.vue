@@ -14,11 +14,11 @@ import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
 import ConfirmPopover from '@/components/ui/ConfirmPopover.vue';
 import {
-  fetchMemberSubIPs,
-  kickMemberSubIP,
-  resetMemberUsage,
-  rotateMemberToken,
-  type GlobalMemberItem,
+  fetchSubUserIPs,
+  kickSubUserIP,
+  resetSubUserUsage,
+  rotateSubUserToken,
+  type SubUserOutletItem,
   type UserSubIPItem,
 } from '@/lib/api/members.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
@@ -34,7 +34,7 @@ const { showToast } = useToastStore();
 const props = withDefaults(
   defineProps<{
     show?: boolean;
-    item?: GlobalMemberItem | null;
+    item?: SubUserOutletItem | null;
   }>(),
   {
     show: false,
@@ -44,7 +44,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:show': [value: boolean];
-  updated: [item?: GlobalMemberItem];
+  updated: [item?: SubUserOutletItem];
   'open-qrcode': [payload: { title: string; url: string }];
 }>();
 
@@ -57,30 +57,30 @@ const subPath = computed(() => normalizeSubPath(settingsStore.config?.profileTok
 const originBase = computed(() =>
   typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '',
 );
-const activeToken = computed(() => props.item?.subscription?.token || '');
+const activeToken = computed(() => props.item?.user.token || '');
 
 const mainUrl = computed(() => {
   if (!activeToken.value) return '';
   const base = `${originBase.value}/${subPath.value}/${activeToken.value}`;
-  const passcode = props.item?.subscription?.passcode?.trim();
+  const passcode = props.item?.user.passcode?.trim();
   return passcode ? `${base}?key=${encodeURIComponent(passcode)}` : base;
 });
 
 const displayTitle = computed(() => {
   if (!props.item) return t('members.openLinksModal');
-  return props.item.member.email;
+  return props.item.user.name || props.item.user.id;
 });
 
 const boundPlanName = computed(() => props.item?.plan?.planName || props.item?.plan?.planId || '');
 
 async function loadSubIps() {
-  if (!props.item?.member.id) {
+  if (!props.item?.user.id) {
     subIps.value = [];
     return;
   }
   loadingIps.value = true;
   try {
-    subIps.value = await fetchMemberSubIPs(props.item.member.id);
+    subIps.value = await fetchSubUserIPs(props.item.user.id);
   } catch {
     subIps.value = [];
   } finally {
@@ -89,9 +89,9 @@ async function loadSubIps() {
 }
 
 watch(
-  () => [props.show, props.item?.member.id],
+  () => [props.show, props.item?.user.id],
   ([open]) => {
-    if (open && props.item?.member.id) {
+    if (open && props.item?.user.id) {
       void loadSubIps();
     } else if (!open) {
       subIps.value = [];
@@ -123,10 +123,10 @@ function openQr() {
 }
 
 async function handleRotateToken() {
-  if (!props.item?.member.id || actionBusy.value) return;
+  if (!props.item?.user.id || actionBusy.value) return;
   actionBusy.value = true;
   try {
-    const updated = await rotateMemberToken(props.item.member.id);
+    const updated = await rotateSubUserToken(props.item.user.id);
     showToast(t('members.toastTokenRotated'), 'success');
     emit('updated', updated);
   } catch (err) {
@@ -137,10 +137,10 @@ async function handleRotateToken() {
 }
 
 async function handleResetUsage() {
-  if (!props.item?.member.id || actionBusy.value) return;
+  if (!props.item?.user.id || actionBusy.value) return;
   actionBusy.value = true;
   try {
-    const updated = await resetMemberUsage(props.item.member.id);
+    const updated = await resetSubUserUsage(props.item.user.id);
     subIps.value = [];
     showToast(t('members.toastUsageReset'), 'success');
     emit('updated', updated);
@@ -152,10 +152,10 @@ async function handleResetUsage() {
 }
 
 async function handleKickIp(ipKey: string) {
-  if (!props.item?.member.id || kickingIpKey.value) return;
+  if (!props.item?.user.id || kickingIpKey.value) return;
   kickingIpKey.value = ipKey;
   try {
-    await kickMemberSubIP(props.item.member.id, ipKey);
+    await kickSubUserIP(props.item.user.id, ipKey);
     subIps.value = subIps.value.filter((ip) => ip.ipKey !== ipKey);
     showToast(t('members.toastIpKicked'), 'success');
   } catch (err) {

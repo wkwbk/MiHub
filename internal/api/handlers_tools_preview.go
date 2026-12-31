@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -10,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
@@ -128,13 +128,8 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sub, found, _ := rt.data.GetUserSubscriptionByToken(r.Context(), profileID)
-	if !found || sub == nil || rt.master == nil {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Public subscription not found"})
-		return
-	}
-	user, uFound := rt.master.GetUserSnapshot(sub.UserID)
-	if !uFound || !user.Enable || user.Kind != "public" {
+	sub, found, _ := rt.data.GetSubUserByToken(r.Context(), profileID)
+	if !found || sub == nil || !sub.Enabled || repo.NormalizeSubUserKind(sub.Kind) != repo.SubUserKindPublic {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "Public subscription not found"})
 		return
 	}
@@ -145,9 +140,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	realID := user.ID
-	updAt := user.UpdatedAt
-	cacheKey := repo.CachePrefixPublicPreview + realID + "_" + updAt
+	cacheKey := fmt.Sprintf("%s%s_%d", repo.CachePrefixPublicPreview, sub.ID, sub.UpdatedAt)
 	if rt.cache != nil {
 		var cached map[string]any
 		if foundCache, err := rt.cache.GetJSON(r.Context(), cacheKey, &cached); err == nil && foundCache && cached != nil {
@@ -158,7 +151,7 @@ func (rt *Router) handlePublicPreview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respPayload, shared, flightErr := rt.flights.preview.Do(r.Context(), cacheKey, 35*time.Second, func(leaderCtx context.Context) (map[string]any, error) {
-		pipeline := rt.subSvc.collectAndBuildForPlan(leaderCtx, boundPlan, false, settingsMain, map[string]string{}, false, resolveRequestIdentity(&user))
+		pipeline := rt.subSvc.collectAndBuildForPlan(leaderCtx, boundPlan, false, settingsMain, map[string]string{}, false, sub)
 		realIRs := make([]*core.NodeIR, 0, len(pipeline.NodeIRs))
 		for _, ir := range pipeline.NodeIRs {
 			if subscription.IsRealProxyNodeIR(ir) {
@@ -312,45 +305,4 @@ func buildPreviewStats(nodes []map[string]any) map[string]any {
 		"protocols": protocols,
 		"regions":   regions,
 	}
-}
-
-// handleProfilePreviewSelfHostedSource evaluates a draft ProfileSelfHostedSource against live Agent state.
-// Endpoint: POST /api/profiles/preview-self-hosted-source
-func (rt *Router) handleProfilePreviewSelfHostedSource(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeFailMessage(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		return
-	}
-	if rt.master == nil {
-		writeFailMessage(w, http.StatusServiceUnavailable, "Agent Hub 服务未初始化")
-		return
-	}
-	body, err := readJSONWithLimit(w, r, maxSmallBodyBytes)
-	if err != nil {
-		writeBodyReadFail(w, err, "请求数据格式错误")
-		return
-	}
-
-	src, ok, parseErr := protocol.ParseProfileSelfHostedSource(body["selfHostedSource"])
-	if parseErr != nil {
-		writeFailMessage(w, http.StatusBadRequest, parseErr.Error())
-		return
-	}
-	if !ok {
-		writeFailMessage(w, http.StatusBadRequest, "selfHostedSource 不能为空")
-		return
-	}
-
-	preview, err := rt.master.PreviewSelfHostedSource(src)
-	if err != nil {
-		writeFailMessage(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"success":          true,
-		"selfHostedSource": src,
-		"matchedWorkers":   preview.MatchedWorkers,
-		"matchedInbounds":  preview.MatchedInbounds,
-		"summary":          preview.Summary,
-	})
 }

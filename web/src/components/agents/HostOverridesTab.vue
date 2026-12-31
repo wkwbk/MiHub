@@ -8,6 +8,7 @@ import { useI18n } from '@/i18n/index.js';
 import { deleteAgentHost, toggleAgentHost } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
+import PanelHeaderCard from '@/components/shared/PanelHeaderCard.vue';
 import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import type { HostOverrideSpec, InboundSpec, WorkerInfo } from './types.js';
 
@@ -99,29 +100,33 @@ async function deleteHost(h: HostOverrideSpec) {
     <TabSkeleton v-if="loading" :label="t('common.loading')" data-testid="host-overrides-loading" variant="table" />
 
     <template v-else>
-      <div class="bezel-card">
-        <div class="bezel-card-inner p-3.5 sm:p-4">
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+      <PanelHeaderCard :subtitle="t('agents.hosts.subtitle')" :title="t('agents.hosts.title')">
+        <template #meta>
+          <Badge class="px-2 font-mono" size="sm" variant="default">
+            {{ hosts.length }}
+          </Badge>
+        </template>
+
+        <template #actions>
+          <Button size="sm" type="button" variant="default" @click="emit('create')">
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.hosts.createHost') }}
+          </Button>
+        </template>
+
+        <template #tray>
+          <div class="bezel-card-filter-tray">
             <SearchInput
               v-model="searchQuery"
               :clear-label="t('actions.clearSearch')"
+              :count-text="`${filteredHosts.length}/${hosts.length}`"
               :placeholder="t('agents.hosts.searchPlaceholder')"
               class="w-full sm:w-64"
               size="sm"
             />
-            <Button
-              class="w-full sm:w-auto sm:shrink-0"
-              size="sm"
-              type="button"
-              variant="default"
-              @click="emit('create')"
-            >
-              <Plus class="h-3.5 w-3.5" />
-              {{ t('agents.hosts.createHost') }}
-            </Button>
           </div>
-        </div>
-      </div>
+        </template>
+      </PanelHeaderCard>
 
       <div v-if="filteredHosts.length === 0" class="bezel-card">
         <div class="bezel-card-inner py-2">

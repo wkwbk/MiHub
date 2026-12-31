@@ -125,6 +125,7 @@ describe('Async initial load no-flash guards', () => {
     });
 
     const { wrapper } = mountWithPlugins(DomainsCertsTab, {
+      attachTo: document.body,
       props: {
         workers: [{ id: 'w1', name: 'HK-1', publicHost: '1.2.3.4', online: true }],
       },
@@ -151,10 +152,8 @@ describe('Async initial load no-flash guards', () => {
     expect(wrapper.text()).not.toContain('TLS 证书 (0)');
     expect(wrapper.text()).toContain('暂无 TLS 证书');
 
-    // Switch to DNS 解析 sub-tab while token is still unconfigured: fixed top-bar CTA + clean centered empty state
-    const dnsTab = wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1];
-    await dnsTab.trigger('mousedown', { button: 0, ctrlKey: false });
-    await dnsTab.trigger('click');
+    // Switch to DNS 解析 mode while token is still unconfigured: fixed top-bar CTA + clean centered empty state
+    await wrapper.setProps({ subTab: 'dns' });
     await flushPromises();
     expect(wrapper.get('[data-testid="manage-dns-providers-btn"]').text()).toContain('配置 DNS 凭据');
     expect(wrapper.find('[data-testid="dns-empty-unconfigured"]').exists()).toBe(true);
@@ -185,7 +184,13 @@ describe('Async initial load no-flash guards', () => {
     await flushPromises();
 
     // Zones still pending: table must show loading instead of "当前域名下暂无" and no CF status badge
-    expect(wrapper.find('[data-testid="manage-dns-providers-btn"]').text()).toContain('DNS 凭据 (1)');
+    const dnsMoreTrigger = wrapper.get('[data-testid="dns-more-actions-trigger"]');
+    await dnsMoreTrigger.trigger('pointerdown', { button: 0, ctrlKey: false });
+    await dnsMoreTrigger.trigger('click');
+    await flushPromises();
+    expect(document.body.querySelector('[data-testid="manage-dns-providers-btn"]')?.textContent).toContain(
+      'DNS 凭据 (1)',
+    );
     expect(wrapper.text()).not.toContain('DNS 凭据已就绪');
     expect(wrapper.text()).toContain('正在拉取 DNS 记录');
     expect(wrapper.text()).not.toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
@@ -198,6 +203,7 @@ describe('Async initial load no-flash guards', () => {
     dnsDeferred.resolve({ success: true, records: [] });
     await flushPromises();
     expect(wrapper.text()).toContain('当前域名下暂无 A / AAAA / CNAME / TXT 记录');
+    wrapper.unmount();
   });
 
   it('AgentDnsProvidersCard and TwoFactorSettingsCard show loading placeholders while initial status is pending', async () => {

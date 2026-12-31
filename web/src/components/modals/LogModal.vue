@@ -366,16 +366,15 @@ watch(
             </div>
           </li>
         </ul>
-      </DialogBody>
 
-      <div v-if="!isLoading && totalItems > 0" class="shrink-0 px-2 pt-2">
         <PanelPagination
+          v-if="!isLoading && totalItems > 0"
           :current-page="currentPage"
           :total-items="totalItems"
           :total-pages="totalPages"
-          class="rounded-none border-0 bg-transparent px-0 py-0 shadow-none"
+          class="mt-4 -mx-4 -mb-4 sm:-mx-6 sm:-mb-5 px-4 py-2.5 sm:px-6 sm:py-2.5"
           show-total-items
-          variant="panel"
+          variant="divider"
           @change-page="
             (page) => {
               currentPage = page;
@@ -383,7 +382,7 @@ watch(
             }
           "
         />
-      </div>
+      </DialogBody>
 
       <DialogFooter class="flex-wrap justify-between">
         <div class="flex flex-wrap items-center gap-2">

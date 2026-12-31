@@ -46,7 +46,6 @@ type userFlushItem struct {
 	totalBytes int64
 	up         int64
 	down       int64
-	kind       string
 	data       string
 }
 
@@ -430,8 +429,8 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		for _, item := range users {
 			if _, err := tx.ExecContext(
 				txCtx,
-				`INSERT INTO agent_users (id, enabled, email, expiry_time, total_bytes, up, down, kind, data, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+				`INSERT INTO agent_users (id, enabled, email, expiry_time, total_bytes, up, down, data, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 				 ON CONFLICT(id) DO UPDATE SET
 				   enabled = excluded.enabled,
 				   email = excluded.email,
@@ -439,10 +438,9 @@ func (s *MasterServer) flushDirtyWorkers() error {
 				   total_bytes = excluded.total_bytes,
 				   up = excluded.up,
 				   down = excluded.down,
-				   kind = excluded.kind,
 				   data = excluded.data,
 				   updated_at = CURRENT_TIMESTAMP`,
-				item.id, item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.kind, item.data,
+				item.id, item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.data,
 			); err != nil {
 				return err
 			}
@@ -500,7 +498,7 @@ func (s *MasterServer) flushDirtyWorkers() error {
 		if len(users) > 0 {
 			m := ensureTbl("agent_users")
 			for _, item := range users {
-				m[item.id] = digestUserRow(item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.kind, item.data)
+				m[item.id] = digestUserRow(item.enabled, item.email, item.expiryTime, item.totalBytes, item.up, item.down, item.data)
 			}
 		}
 		if len(trafficItems) > 0 {

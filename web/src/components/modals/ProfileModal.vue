@@ -18,7 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import RecordConflictBanner from '@/components/ui/RecordConflictBanner.vue';
 import type { RecordConflictBannerModel } from '@/stores/data-store/types.js';
 import ProfileForm from '@/components/modals/ProfileModal/ProfileForm.vue';
-import SelfHostedSourceSelector from '@/components/modals/ProfileModal/SelfHostedSourceSelector.vue';
+import SelfHostedUserSelector from '@/components/modals/ProfileModal/SelfHostedUserSelector.vue';
 import SubscriptionSelector from '@/components/modals/ProfileModal/SubscriptionSelector.vue';
 import SubProfileSelector from '@/components/modals/ProfileModal/SubProfileSelector.vue';
 import NodeSelector from '@/components/modals/ProfileModal/NodeSelector.vue';
@@ -67,9 +67,7 @@ const {
   activeSubscriptionTagFilters,
   activeManualNodeTagFilters,
   activeSubProfileTagFilters,
-  agentWorkers,
-  agentInbounds,
-  selfHostedPreviewSummary,
+  agentUsers,
   isSelfHostedEmpty,
   toggleResourceSection,
   selfHostedBadgeLabel,
@@ -222,7 +220,9 @@ const {
                     </div>
                     <div class="min-w-0">
                       <span class="font-semibold text-fg">{{ t('profileModal.sourceSelfHostedTitle') }}</span>
-                      <span class="ml-2 text-[11px] text-fg-subtle">{{ t('profileModal.noAvailableSelfHosted') }}</span>
+                      <span class="ml-2 text-[11px] text-fg-subtle">{{
+                        t('profileModal.noAvailableSelfHostedUsers')
+                      }}</span>
                     </div>
                   </div>
                   <Button
@@ -230,9 +230,9 @@ const {
                     size="sm"
                     type="button"
                     variant="secondary"
-                    @click="navigateFromModal('/hosts')"
+                    @click="navigateFromModal('/hosts', { tab: 'users' })"
                   >
-                    <span>{{ t('profileModal.goAddSelfHosted') }}</span>
+                    <span>{{ t('profileModal.goAddSelfHostedUser') }}</span>
                     <ArrowRight class="h-3.5 w-3.5 shrink-0" />
                   </Button>
                 </div>
@@ -270,13 +270,11 @@ const {
                     v-show="expandedResourceSections.selfHosted"
                     class="border-t border-line-subtle bg-inset/25 p-3.5 sm:p-4"
                   >
-                    <SelfHostedSourceSelector
-                      :inbounds="agentInbounds"
-                      :model-value="localProfile.selfHostedSource"
-                      :workers="agentWorkers"
-                      @go-hosts="navigateFromModal('/hosts')"
-                      @preview-summary="selfHostedPreviewSummary = $event"
-                      @update:model-value="localProfile.selfHostedSource = $event"
+                    <SelfHostedUserSelector
+                      :model-value="localProfile.selfHostedUsers"
+                      :users="agentUsers"
+                      @go-users="navigateFromModal('/hosts', { tab: 'users' })"
+                      @update:model-value="localProfile.selfHostedUsers = $event"
                     />
                   </div>
                 </template>

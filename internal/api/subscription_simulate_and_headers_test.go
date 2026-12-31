@@ -41,19 +41,19 @@ func TestSubscriptionModernHeadersETag304AndDryRunSimulate(t *testing.T) {
 	profID := prof["id"].(string)
 
 	// Create a public user outlet for testing ETag / 304 / Profile-Title.
-	code, pubRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "PubMod",
+	code, pubRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "VIP Modern Headers",
 		"kind":   "public",
 		"planId": profID,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create public user failed: %d %+v", code, pubRes)
 	}
-	linkID := pubRes["data"].(map[string]any)["subscription"].(map[string]any)["token"].(string)
+	linkID := pubRes["data"].(map[string]any)["user"].(map[string]any)["token"].(string)
 
 	// Create a burn-after-read temporary user with allowedClients=["clash", "quanx"].
-	code, shRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":          "Burn Once Share",
+	code, shRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":           "VIP Modern Headers",
 		"kind":           "temporary",
 		"burnAfterRead":  true,
 		"graceSeconds":   0,
@@ -64,9 +64,9 @@ func TestSubscriptionModernHeadersETag304AndDryRunSimulate(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create temporary user failed: %d %+v", code, shRes)
 	}
-	shData := shRes["data"].(map[string]any)
-	shID := shData["member"].(map[string]any)["id"].(string)
-	shToken := shData["subscription"].(map[string]any)["token"].(string)
+	shObj := shRes["data"].(map[string]any)["user"].(map[string]any)
+	shID := shObj["id"].(string)
+	shToken := shObj["token"].(string)
 
 	// 1. Dry-run simulate BEFORE any real pull: check Quantumult X compat drop report & OpenClash Meta support
 	simCode, simQX := doAdminJSON(t, base, http.MethodPost, "/api/tools/subscription-simulate", map[string]any{
@@ -105,12 +105,12 @@ func TestSubscriptionModernHeadersETag304AndDryRunSimulate(t *testing.T) {
 	}
 
 	// Verify dry-run simulations NEVER consumed the burn-after-read temporary user's usedCount!
-	_, usersAfterSim := doAdminJSON(t, base, http.MethodGet, "/api/members", nil)
+	_, usersAfterSim := doAdminJSON(t, base, http.MethodGet, "/api/sub-users", nil)
 	for _, rawU := range usersAfterSim["data"].([]any) {
-		um := rawU.(map[string]any)
-		if um["member"].(map[string]any)["id"] == shID {
-			if um["subscription"].(map[string]any)["usedCount"] != float64(0) {
-				t.Fatalf("expected simulate NOT to consume usedCount, got %+v", um["subscription"])
+		u := rawU.(map[string]any)["user"].(map[string]any)
+		if u["id"] == shID {
+			if u["usedCount"] != float64(0) {
+				t.Fatalf("expected simulate NOT to consume usedCount, got %+v", u)
 			}
 		}
 	}

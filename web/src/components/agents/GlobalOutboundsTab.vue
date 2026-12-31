@@ -9,6 +9,7 @@ import { confirmAction } from '@/composables/useConfirm.js';
 import { deleteAgentOutbound, testAgentOutbounds, toggleAgentOutbound } from '@/lib/agent-api.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
+import PanelHeaderCard from '@/components/shared/PanelHeaderCard.vue';
 import CountryFlag from '@/components/shared/CountryFlag.vue';
 import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import { formatIPStrategyLabel, formatLatencyBadgeClass } from './constants.js';
@@ -131,38 +132,45 @@ async function deleteOutbound(ob: GlobalOutboundSpec) {
     <TabSkeleton v-if="loading" :label="t('common.loading')" data-testid="global-outbounds-loading" variant="table" />
 
     <template v-else>
-      <!-- Top Bar Card -->
-      <div class="bezel-card">
-        <div class="bezel-card-inner p-3.5 sm:p-4">
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+      <!-- Top Header Card + Filter Tray -->
+      <PanelHeaderCard :subtitle="t('agents.outbounds.subtitle')" :title="t('agents.outbounds.title')">
+        <template #meta>
+          <Badge class="px-2 font-mono" size="sm" variant="default">
+            {{ outbounds.length }}
+          </Badge>
+        </template>
+
+        <template #actions>
+          <Button
+            v-if="outbounds.length > 0"
+            :disabled="testingAll"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="testGlobalOutbounds()"
+          >
+            <Activity :class="testingAll ? 'animate-pulse text-emerald-500' : ''" class="h-3.5 w-3.5" />
+            {{ testingAll ? t('agents.outbounds.testingAll') : t('agents.outbounds.testAllBtn') }}
+          </Button>
+          <Button size="sm" type="button" variant="default" @click="emit('create')">
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.outbounds.createOutbound') }}
+          </Button>
+        </template>
+
+        <template #tray>
+          <div class="bezel-card-filter-tray">
             <SearchInput
               v-model="searchQuery"
               :clear-label="t('actions.clearSearch')"
+              :count-text="`${filteredOutbounds.length}/${outbounds.length}`"
               :placeholder="t('agents.outbounds.searchPlaceholder')"
               class="w-full sm:w-64"
               size="sm"
             />
-            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
-              <Button
-                v-if="outbounds.length > 0"
-                :disabled="testingAll"
-                class="flex-1 sm:flex-none"
-                size="sm"
-                type="button"
-                variant="secondary"
-                @click="testGlobalOutbounds()"
-              >
-                <Activity :class="testingAll ? 'animate-pulse text-emerald-500' : ''" class="h-3.5 w-3.5" />
-                {{ testingAll ? t('agents.outbounds.testingAll') : t('agents.outbounds.testAllBtn') }}
-              </Button>
-              <Button class="flex-1 sm:flex-none" size="sm" type="button" variant="default" @click="emit('create')">
-                <Plus class="h-3.5 w-3.5" />
-                {{ t('agents.outbounds.createOutbound') }}
-              </Button>
-            </div>
           </div>
-        </div>
-      </div>
+        </template>
+      </PanelHeaderCard>
 
       <!-- Empty State -->
       <div v-if="filteredOutbounds.length === 0" class="bezel-card">

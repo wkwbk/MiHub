@@ -204,11 +204,11 @@ describe('LogModal scoped clear', () => {
     await flushPromises();
 
     expect(confirmActionMock).toHaveBeenCalledWith({
-      message: '确定要清空用户「alice@example.com」的订阅日志吗？',
+      message: '确定要清空订阅链接「alice@example.com」的访问日志吗？',
       variant: 'danger',
     });
     expect(apiDel).toHaveBeenCalledWith('/api/sub-access?userId=usr-1');
-    expect(wrapper.text()).toContain('该用户暂无订阅访问日志');
+    expect(wrapper.text()).toContain('该订阅链接暂无访问日志');
 
     await wrapper.setProps({ filterUserId: 'usr-2', filterUserName: 'bob@example.com' });
     await flushPromises();

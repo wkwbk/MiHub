@@ -927,9 +927,9 @@ const goToPage = (page: number) => {
           :items-per-page="pageSize"
           :total-items="filteredTotalCount"
           :total-pages="totalPages"
-          class="mt-4 rounded-none border-0 border-t border-line bg-transparent px-0 pb-0 pt-4 shadow-none shrink-0"
+          class="mt-4 -mx-4 -mb-4 sm:-mx-6 sm:-mb-5 px-4 py-2.5 sm:px-6 sm:py-3 shrink-0"
           show-total-items
-          variant="panel"
+          variant="divider"
           @change-page="goToPage"
         />
       </DialogBody>

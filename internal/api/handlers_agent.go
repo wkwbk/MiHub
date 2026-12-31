@@ -33,14 +33,16 @@ func (c *captureResponseWriter) Write(p []byte) (int, error) {
 	return c.body.Write(p)
 }
 
-func isAgentAuthTopologyRoute(method, subPath string) bool {
+func isAgentNodeCacheInvalidatingRoute(method, subPath string) bool {
 	if method != http.MethodPost && method != http.MethodPut && method != http.MethodPatch && method != http.MethodDelete {
 		return false
 	}
-	return strings.HasPrefix(subPath, "/workers") ||
+	return strings.HasPrefix(subPath, "/users") ||
+		strings.HasPrefix(subPath, "/workers") ||
 		strings.HasPrefix(subPath, "/worker-tags") ||
 		strings.HasPrefix(subPath, "/inbounds") ||
-		strings.HasPrefix(subPath, "/hosts")
+		strings.HasPrefix(subPath, "/hosts") ||
+		subPath == "/state/import"
 }
 
 func (rt *Router) resolveAgentEndpoint(r *http.Request) string {
@@ -106,8 +108,14 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 		st = http.StatusOK
 	}
 	if st >= 200 && st < 300 {
-		if isAgentAuthTopologyRoute(r.Method, subPath) {
-			_, _ = rt.SyncMasterProfileBindings(r.Context())
+		if r.Method == http.MethodDelete && strings.HasPrefix(subPath, "/users/") {
+			deletedID := strings.Trim(strings.TrimPrefix(subPath, "/users/"), "/")
+			if deletedID != "" && !strings.Contains(deletedID, "/") && rt.data != nil {
+				_, _ = rt.data.PruneSelfHostedUserRefsFromProfiles(r.Context(), []string{deletedID})
+			}
+		}
+		if isAgentNodeCacheInvalidatingRoute(r.Method, subPath) {
+			invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		}
 		rt.recordAgentMutationAudit(r, subPath, nil)
 	}
@@ -571,6 +579,11 @@ func (rt *Router) recordAgentMutationAudit(r *http.Request, subPath string, extr
 		target = strings.TrimSuffix(strings.TrimPrefix(subPath, "/workers/"), "/command")
 	case r.Method == http.MethodPost && subPath == "/state/import":
 		action = "agent.state_import"
+	case r.Method == http.MethodDelete && strings.HasPrefix(subPath, "/users/"):
+		action = "agent.user_delete"
+		target = strings.TrimPrefix(subPath, "/users/")
+	case strings.HasPrefix(subPath, "/users"):
+		action = "agent.user_mutation"
 	case strings.HasPrefix(subPath, "/inbounds"):
 		action = "agent.inbound_mutation"
 	case strings.HasPrefix(subPath, "/hosts"):

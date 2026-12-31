@@ -74,8 +74,8 @@ func TestProfileExpiresAtTrafficNodeAndPortal(t *testing.T) {
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
 
-	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":           "EUSA User",
+	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":            "EUSA User",
 		"kind":            "standard",
 		"token":           "eusa",
 		"hideTrafficInfo": false,
@@ -85,7 +85,7 @@ func TestProfileExpiresAtTrafficNodeAndPortal(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create user failed: %d %+v", code, userRes)
 	}
-	userID := userRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	userID := userRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
 	// 1. Fetch nodes: virtual expiry node should appear, and Subscription-Userinfo header should contain expire
 	reqNodes, _ := http.NewRequest(http.MethodGet, base+"/sub/eusa?target=nodes", nil)
@@ -144,7 +144,7 @@ func TestProfileExpiresAtTrafficNodeAndPortal(t *testing.T) {
 	expFar := time.Now().In(cst).AddDate(0, 0, 30)
 	expFarDate := expFar.Format("2006-01-02")
 	expFarMs := time.Date(expFar.Year(), expFar.Month(), expFar.Day(), 23, 59, 59, 0, cst).UnixMilli()
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+userID, map[string]any{
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/sub-users/"+userID, map[string]any{
 		"expiresAt": expFarMs,
 	})
 	if code != http.StatusOK {
@@ -205,8 +205,8 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
 
-	code, cdUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":           "CooldownUser",
+	code, cdUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":            "CooldownUser",
 		"kind":            "public",
 		"token":           "cdprof",
 		"hideTrafficInfo": false,
@@ -215,7 +215,7 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 	if code != http.StatusCreated {
 		t.Fatalf("create public user failed: %d %+v", code, cdUserRes)
 	}
-	cdUserID := cdUserRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	cdUserID := cdUserRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
 	fetchSub := func(query string) (*http.Response, string) {
 		t.Helper()
@@ -249,15 +249,12 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 	time.Sleep(150 * time.Millisecond)
 
 	getDownloadCount := func() int {
-		_, membersRes := doAdminJSON(t, base, http.MethodGet, "/api/members", nil)
+		_, membersRes := doAdminJSON(t, base, http.MethodGet, "/api/sub-users", nil)
 		for _, raw := range membersRes["data"].([]any) {
-			m := raw.(map[string]any)
-			mem := m["member"].(map[string]any)
-			if mem["id"] == cdUserID {
-				if subMap, ok := m["subscription"].(map[string]any); ok {
-					if v, ok := subMap["usedCount"].(float64); ok {
-						return int(v)
-					}
+			u := raw.(map[string]any)["user"].(map[string]any)
+			if u["id"] == cdUserID {
+				if v, ok := u["usedCount"].(float64); ok {
+					return int(v)
 				}
 			}
 		}
@@ -363,8 +360,8 @@ func TestServerMinFetchIntervalCacheStrictAndNotificationSuppression(t *testing.
 	}
 
 	// 4. User fetchMinInterval=0 explicitly disables cooldown even when global is 15
-	//    (PATCH /api/members invalidates node caches & guards, so this pull fetches upstream -> count=3)
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+cdUserID, map[string]any{
+	//    (PATCH /api/sub-users invalidates node caches & guards, so this pull fetches upstream -> count=3)
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/sub-users/"+cdUserID, map[string]any{
 		"fetchMinInterval": 0,
 	})
 	if code != http.StatusOK {

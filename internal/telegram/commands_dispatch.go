@@ -324,18 +324,18 @@ func (c tgCmdContext) handleSub(args []string) {
 		subPath = "sub"
 	}
 	query := strings.TrimSpace(strings.Join(args, " "))
-	subs, _ := c.s.data.ListAllUserSubscriptions(c.ctx, time.Now().UnixMilli())
+	subs, _ := c.s.data.ListAllSubUsers(c.ctx, time.Now().UnixMilli())
 	for _, us := range subs {
-		if strings.EqualFold(strings.TrimSpace(us.UserID), query) ||
-			strings.EqualFold(strings.TrimSpace(us.DisplayName), query) ||
+		if strings.EqualFold(strings.TrimSpace(us.ID), query) ||
+			strings.EqualFold(strings.TrimSpace(us.Name), query) ||
 			strings.EqualFold(strings.TrimSpace(us.Token), query) {
 			subURL := fmt.Sprintf("/%s/%s", subPath, us.Token)
 			if origin != "" {
 				subURL = origin + subURL
 			}
-			label := strings.TrimSpace(us.DisplayName)
+			label := strings.TrimSpace(us.Name)
 			if label == "" {
-				label = us.UserID
+				label = us.ID
 			}
 			c.reply(fmt.Sprintf("🔗 <b>%s</b>\n<code>%s</code>", html.EscapeString(label), html.EscapeString(subURL)))
 			return
@@ -364,7 +364,7 @@ func (c tgCmdContext) handleSub(args []string) {
 			}
 			fmt.Fprintf(&b, "<code>%s</code>", html.EscapeString(subURL))
 		} else {
-			b.WriteString("⚠️ 该方案暂未绑定用户，请在面板「订阅管理 → 用户」将该方案绑定给用户后获取链接。")
+			b.WriteString("⚠️ 该方案暂未绑定订阅链接，请在面板「订阅管理 → 订阅链接」绑定方案后获取链接。")
 		}
 		c.reply(b.String())
 		return

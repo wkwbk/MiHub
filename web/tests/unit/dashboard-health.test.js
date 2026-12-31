@@ -188,5 +188,7 @@ describe('dashboard health helpers', () => {
       expect(r).toContain('/hosts');
       expect(r).not.toContain('/agents');
     }
+    const expiringItem = items.find((i) => i.id === 'agent-expiring-certs');
+    expect(expiringItem?.actionQuery).toEqual({ tab: 'certs' });
   });
 });

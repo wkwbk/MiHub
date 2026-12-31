@@ -303,7 +303,7 @@ describe('P0/P1/P2 缓存、SWR 静默刷新与手动同步契约', () => {
     await flushPromises();
 
     const calls = requestMock.mock.calls.map(([url]) => url);
-    expect(calls.sort()).toEqual(['/api/agent/inbounds', '/api/agent/workers'].sort());
+    expect(calls.sort()).toEqual(['/api/agent/inbounds', '/api/agent/users', '/api/agent/workers'].sort());
 
     wrapper.unmount();
   });

@@ -83,15 +83,12 @@ export function useAgentHubActions(opts: UseAgentHubActionsOptions) {
 
   async function handleInboundSaved(_inboundId: string | undefined, message: string) {
     opts.setFlash(message);
-    await opts.refreshDomains(['workers', 'inbounds']);
+    await opts.refreshDomains(['workers', 'inbounds', 'users']);
   }
 
-  function jumpToProfile(profileId: string) {
-    if (!profileId || !opts.router) return;
-    void opts.router.push({
-      path: buildPanelPath('/subscriptions'),
-      query: { tab: 'profiles', focus: profileId },
-    });
+  async function handleAgentUserSaved(message: string) {
+    opts.setFlash(message);
+    await opts.refreshDomains(['workers', 'inbounds', 'users', 'health']);
   }
 
   function jumpToInboundsForWorker(workerId: string) {
@@ -289,7 +286,7 @@ export function useAgentHubActions(opts: UseAgentHubActionsOptions) {
     handleQuickBindSaved,
     selectWorker,
     handleInboundSaved,
-    jumpToProfile,
+    handleAgentUserSaved,
     jumpToInboundsForWorker,
     handleTemplateDeployed,
     handleHostOverrideSaved,

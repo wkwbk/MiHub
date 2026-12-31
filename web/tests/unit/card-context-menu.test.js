@@ -91,7 +91,7 @@ describe('Card right-click context menus (ProfileCard & HostSidebar)', () => {
     });
 
     expect(wrapper.find('[data-testid="profile-card-shares-btn"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="profile-member-count-badge"]').text()).toContain('用户 2');
+    expect(wrapper.get('[data-testid="profile-member-count-badge"]').text()).toContain('链接 2');
 
     await wrapper.trigger('contextmenu', { clientX: 60, clientY: 90 });
     const items = getActionItems(state);

@@ -37,20 +37,18 @@ function mountRightPanel(props, locale = 'zh-CN') {
 }
 
 const sampleMember = (over = {}) => ({
-  member: {
+  user: {
     id: 'usr-1',
-    email: 'alice@example.com',
+    name: 'alice@example.com',
     kind: 'standard',
-    enable: true,
-    ...over.member,
-  },
-  subscription: {
+    enabled: true,
     token: 'user-token',
-    kind: 'standard',
     status: 'active',
+    ...over.user,
     ...over.subscription,
   },
   plan: over.plan !== undefined ? over.plan : { planId: 'p1', planName: '日常使用', enabled: true },
+  shortLinks: [],
 });
 
 describe('dashboard UI components', () => {
@@ -100,7 +98,7 @@ describe('dashboard UI components', () => {
     });
 
     expect(wrapper.text()).toContain('生成链接还需几步');
-    expect(wrapper.text()).toContain('创建订阅用户');
+    expect(wrapper.text()).toContain('创建订阅链接');
     expect(wrapper.text()).toContain('创建方案');
     expect(wrapper.find('input').attributes('disabled')).toBeDefined();
   });
@@ -182,7 +180,7 @@ describe('dashboard UI components', () => {
 
     expect(rightPanel.text()).toContain('Generate subscription links');
     expect(rightPanel.text()).toContain('A few steps remain before links are ready');
-    expect(rightPanel.text()).toContain('Create a user');
+    expect(rightPanel.text()).toContain('Create a subscription link');
     expect(rightPanel.text()).toContain('Create a plan');
     expect(rightPanel.text()).toContain('Universal');
     expect(rightPanel.text()).not.toContain('生成订阅链接');

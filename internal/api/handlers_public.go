@@ -140,13 +140,30 @@ func (rt *Router) handleData(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (rt *Router) countSelfHostedNodesForProfile(ctx context.Context, profile map[string]any) int {
+	if rt == nil || rt.master == nil || profile == nil {
+		return 0
+	}
+	shUserIDs := dedupStringSlice(toStringSlice(profile["selfHostedUsers"]), true)
+	if len(shUserIDs) == 0 {
+		return 0
+	}
+	total := 0
+	for _, uid := range shUserIDs {
+		if res, err := rt.master.ResolveAgentUserNodes(ctx, uid); err == nil && res.Active {
+			total += len(res.Nodes)
+		}
+	}
+	return total
+}
+
 func (rt *Router) enrichProfilesPayload(ctx context.Context, profiles []map[string]any) []map[string]any {
 	if len(profiles) == 0 {
 		return []map[string]any{}
 	}
 	var userCounts map[string]int
 	if rt != nil && rt.data != nil {
-		userCounts, _ = rt.data.CountUsersByPlan(ctx)
+		userCounts, _ = rt.data.CountSubUsersByPlan(ctx)
 	}
 	enriched := make([]map[string]any, 0, len(profiles))
 	for _, p := range profiles {
@@ -155,12 +172,12 @@ func (rt *Router) enrichProfilesPayload(ctx context.Context, profiles []map[stri
 		}
 		cp := cloneMap(p)
 		pid := trimmedStr(p, "id")
-		uc := userCounts[pid]
-		cp["userCount"] = uc
-		if shSrc, hasSH := profileUsesSelfHostedSource(cp); hasSH && rt != nil && rt.master != nil {
-			if prev, pErr := rt.master.PreviewSelfHostedSource(shSrc); pErr == nil {
-				cp["selfHostedNodeCount"] = prev.Summary.EstimatedNodeCount
-			}
+		cp["userCount"] = userCounts[pid]
+		cp["selfHostedUsers"] = dedupStringSlice(toStringSlice(cp["selfHostedUsers"]), true)
+		if len(toStringSlice(cp["selfHostedUsers"])) > 0 {
+			cp["selfHostedNodeCount"] = rt.countSelfHostedNodesForProfile(ctx, cp)
+		} else {
+			cp["selfHostedNodeCount"] = 0
 		}
 		enriched = append(enriched, cp)
 	}
@@ -191,58 +208,45 @@ func (rt *Router) buildPublicProfilesPayload(ctx context.Context, settingsMain m
 	}
 
 	publicList := make([]map[string]any, 0)
-	if rt.master != nil {
-		users := rt.master.ListHydratedMemberSnapshots()
-		allSubs, _ := rt.data.ListAllUserSubscriptions(ctx, 0)
-		subByUser := make(map[string]repo.UserSubscription, len(allSubs))
-		for _, s := range allSubs {
-			subByUser[s.UserID] = s
+	allSubUsers, _ := rt.data.ListAllSubUsers(ctx, 0)
+	for _, u := range allSubUsers {
+		if u.Kind != repo.SubUserKindPublic || !u.Enabled || strings.TrimSpace(u.Token) == "" {
+			continue
 		}
-
-		for _, u := range users {
-			if u.Kind != "public" || !u.Enable {
-				continue
-			}
-			sub, ok := subByUser[u.ID]
-			if !ok || strings.TrimSpace(sub.Token) == "" {
-				continue
-			}
-			subCount := 0
-			mnCount := 0
-			if pid := strings.TrimSpace(sub.PlanID); pid != "" {
-				if plan := planByID[pid]; plan != nil && recordEnabledDefaultTrue(plan) {
-					if subs, ok := plan["subscriptions"].([]any); ok {
-						subCount += len(subs)
-					} else if subs, ok := plan["subscriptions"].([]string); ok {
-						subCount += len(subs)
-					}
-					if mns, ok := plan["manualNodes"].([]any); ok {
-						mnCount += len(mns)
-					} else if mns, ok := plan["manualNodes"].([]string); ok {
-						mnCount += len(mns)
-					}
+		subCount := 0
+		mnCount := 0
+		shUserCount := 0
+		if pid := strings.TrimSpace(u.PlanID); pid != "" {
+			if plan := planByID[pid]; plan != nil && recordEnabledDefaultTrue(plan) {
+				if subs, ok := plan["subscriptions"].([]any); ok {
+					subCount += len(subs)
+				} else if subs, ok := plan["subscriptions"].([]string); ok {
+					subCount += len(subs)
 				}
+				if mns, ok := plan["manualNodes"].([]any); ok {
+					mnCount += len(mns)
+				} else if mns, ok := plan["manualNodes"].([]string); ok {
+					mnCount += len(mns)
+				}
+				shUserCount = len(dedupStringSlice(toStringSlice(plan["selfHostedUsers"]), true))
 			}
-			name := strings.TrimSpace(sub.DisplayName)
-			if name == "" {
-				name = strings.TrimSpace(u.Email)
-			}
-			desc := strings.TrimSpace(sub.Description)
-			if desc == "" {
-				desc = strings.TrimSpace(u.Note)
-			}
-			publicList = append(publicList, map[string]any{
-				"id":                sub.Token,
-				"userId":            u.ID,
-				"name":              name,
-				"description":       desc,
-				"tags":              repo.NormalizeTagArray(sub.Tags),
-				"shortLink":         sub.ShortLink,
-				"updatedAt":         u.UpdatedAt,
-				"subscriptionCount": subCount,
-				"manualNodeCount":   mnCount,
-			})
 		}
+		name := strings.TrimSpace(u.Name)
+		if name == "" {
+			name = u.ID
+		}
+		publicList = append(publicList, map[string]any{
+			"id":                  u.Token,
+			"userId":              u.ID,
+			"name":                name,
+			"description":         strings.TrimSpace(u.Description),
+			"tags":                repo.NormalizeTagArray(u.Tags),
+			"shortLink":           u.ShortLink,
+			"updatedAt":           u.UpdatedAt,
+			"subscriptionCount":   subCount,
+			"manualNodeCount":     mnCount,
+			"selfHostedUserCount": shUserCount,
+		})
 	}
 
 	profileToken := trimmedStr(settingsMain, "profileToken")

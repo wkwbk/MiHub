@@ -322,7 +322,7 @@ func (s *Service) tgRenderBindPanel(ctx context.Context, botToken, chatID, userI
 func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, messageID int64, settingsMain map[string]any, page int) {
 	ctx := r.Context()
 	profiles, _ := s.data.ListProfiles(ctx)
-	userCounts, _ := s.data.CountUsersByPlan(ctx)
+	userCounts, _ := s.data.CountSubUsersByPlan(ctx)
 	if len(profiles) == 0 {
 		tgSendOrEdit(s, ctx, botToken, chatID, messageID, "📁 <b>方案列表</b>\n\n暂无方案，请先在 Web 面板创建。", tgInlineKeyboard([][]tgInlineButton{
 			{{Text: "🔙 返回菜单", CallbackData: "cmd_menu"}},
@@ -363,11 +363,11 @@ func (s *Service) tgRenderProfiles(r *http.Request, botToken, chatID string, mes
 			prefix = "• ⛔ "
 		}
 		var badges []string
-		if sh, ok := p["selfHostedSource"].(map[string]any); ok && httpx.ToBoolFlag(sh["enabled"]) {
-			badges = append(badges, "🖥️ 自建源")
+		if shUsers := httpx.ToStringSlice(p["selfHostedUsers"]); len(shUsers) > 0 {
+			badges = append(badges, fmt.Sprintf("🖥️ %d 用户", len(shUsers)))
 		}
 		if mc := userCounts[planID]; mc > 0 {
-			badges = append(badges, fmt.Sprintf("👤 %d 用户", mc))
+			badges = append(badges, fmt.Sprintf("🔗 %d 订阅链接", mc))
 		}
 		if len(badges) > 0 {
 			fmt.Fprintf(&b, "%s<b>%s</b> (%s)\n", prefix, html.EscapeString(name), strings.Join(badges, " · "))
@@ -433,7 +433,7 @@ func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string,
 	if subPath == "" {
 		subPath = "sub"
 	}
-	subs, _ := s.data.ListAllUserSubscriptions(ctx, time.Now().UnixMilli())
+	subs, _ := s.data.ListAllSubUsers(ctx, time.Now().UnixMilli())
 
 	const pageSize = 10
 	totalPages := 1
@@ -448,7 +448,7 @@ func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string,
 	}
 
 	var b strings.Builder
-	b.WriteString("🔗 <b>用户订阅链接</b>")
+	b.WriteString("🔗 <b>订阅链接</b>")
 	if totalPages > 1 {
 		fmt.Fprintf(&b, " · 第 %d/%d 页", page+1, totalPages)
 	}
@@ -461,9 +461,9 @@ func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string,
 		}
 		for i := startIdx; i < endIdx; i++ {
 			us := subs[i]
-			label := strings.TrimSpace(us.DisplayName)
+			label := strings.TrimSpace(us.Name)
 			if label == "" {
-				label = us.UserID
+				label = us.ID
 			}
 			fmt.Fprintf(&b, "• <b>%s</b>\n", html.EscapeString(label))
 			if us.Token != "" {
@@ -475,7 +475,7 @@ func (s *Service) tgRenderSubLinksPage(r *http.Request, botToken, chatID string,
 			}
 		}
 	} else {
-		b.WriteString("⚠️ 暂无用户订阅，请先在面板「订阅管理 → 用户」新建用户。")
+		b.WriteString("⚠️ 暂无订阅链接，请先在面板「订阅管理 → 订阅链接」新建订阅链接。")
 	}
 
 	var rows [][]tgInlineButton

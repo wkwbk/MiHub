@@ -311,7 +311,7 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 			settingsMain,
 			searchParams,
 			false,
-			subscriptionRequestIdentity{PreviewPlaceholderSelfHosted: true},
+			nil,
 		)
 		realIRs := make([]*core.NodeIR, 0, len(pipeline.NodeIRs))
 		for _, ir := range pipeline.NodeIRs {
@@ -321,13 +321,12 @@ func (rt *Router) handleSubscriptionNodes(w http.ResponseWriter, r *http.Request
 		}
 		nodes := buildPreviewNodesListFromIRs(realIRs)
 		writeJSON(w, http.StatusOK, map[string]any{
-			"success":                      true,
-			"nodes":                        nodes,
-			"totalCount":                   len(nodes),
-			"stats":                        buildPreviewStats(nodes),
-			"userInfo":                     pipeline.AggregatedUserInfo,
-			"subscriptions":                buildPreviewSubBreakdown(pipeline.SourceResults),
-			"selfHostedPreviewPlaceholder": pipeline.UsedPreviewPlaceholder,
+			"success":       true,
+			"nodes":         nodes,
+			"totalCount":    len(nodes),
+			"stats":         buildPreviewStats(nodes),
+			"userInfo":      pipeline.AggregatedUserInfo,
+			"subscriptions": buildPreviewSubBreakdown(pipeline.SourceResults),
 		})
 		return
 	}

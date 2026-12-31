@@ -481,7 +481,7 @@ func (rt *Router) sinkDeleteLink(ctx context.Context, cfg sinkConfig, slug strin
 }
 
 // syncSinkOnUserDeleted removes all Sink short links pointing to the deleted user's subscription.
-func (rt *Router) syncSinkOnUserDeleted(ctx context.Context, userID string, sub *repo.UserSubscription, tracked []repo.UserShortLinkRecord) *shortLinkSyncSummary {
+func (rt *Router) syncSinkOnUserDeleted(ctx context.Context, userID string, sub *repo.SubUser, tracked []repo.SubUserShortLinkRecord) *shortLinkSyncSummary {
 	uid := strings.TrimSpace(userID)
 	if uid == "" && sub == nil && len(tracked) == 0 {
 		return nil
@@ -530,7 +530,7 @@ func (rt *Router) syncSinkOnUserDeleted(ctx context.Context, userID string, sub 
 			summary.addError(err.Error())
 		} else {
 			summary.Deleted++
-			_ = rt.data.DeleteUserShortLinkBySlug(ctx, cfg.APIURL, slug)
+			_ = rt.data.DeleteSubUserShortLinkBySlug(ctx, cfg.APIURL, slug)
 		}
 	}
 	return summary
@@ -556,7 +556,7 @@ func (rt *Router) syncSinkOnUserTokenUpdated(ctx context.Context, userID, oldTok
 	slugSet := make(map[string]struct{})
 
 	// 1. Local tracked short links.
-	if tracked, err := rt.data.ListUserShortLinksByUserIDs(ctx, []string{uid}); err == nil {
+	if tracked, err := rt.data.ListSubUserShortLinksByUserIDs(ctx, []string{uid}); err == nil {
 		for _, rec := range tracked {
 			if rec.APIURL != "" && !strings.EqualFold(rec.APIURL, cfg.APIURL) {
 				continue
@@ -568,7 +568,7 @@ func (rt *Router) syncSinkOnUserTokenUpdated(ctx context.Context, userID, oldTok
 	}
 
 	// 2. User subscription's primary shortLink field.
-	if sub, found, err := rt.data.GetUserSubscriptionByUserID(ctx, uid); err == nil && found && sub != nil {
+	if sub, found, err := rt.data.GetSubUserByID(ctx, uid); err == nil && found && sub != nil {
 		if slug := extractSlugFromShortURL(sub.ShortLink, cfg.APIURL); slug != "" {
 			slugSet[slug] = struct{}{}
 		}
@@ -610,7 +610,7 @@ func (rt *Router) syncSinkOnUserTokenUpdated(ctx context.Context, userID, oldTok
 			summary.addError(err.Error())
 		} else {
 			summary.Updated++
-			_ = rt.data.UpsertUserShortLink(ctx, repo.UserShortLinkRecord{
+			_ = rt.data.UpsertSubUserShortLink(ctx, repo.SubUserShortLinkRecord{
 				UserID:    uid,
 				Slug:      slug,
 				ShortURL:  cfg.APIURL + "/" + slug,
@@ -637,7 +637,7 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 	}
 	summary := &shortLinkSyncSummary{Enabled: true}
 
-	subs, _ := rt.data.ListAllUserSubscriptions(ctx, time.Now().UnixMilli())
+	subs, _ := rt.data.ListAllSubUsers(ctx, time.Now().UnixMilli())
 	userTokens := make([]string, 0, len(subs))
 	for _, sub := range subs {
 		if tok := strings.TrimSpace(sub.Token); tok != "" {
@@ -647,7 +647,7 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 
 	slugToUserID := make(map[string]string)
 
-	if tracked, err := rt.data.ListAllUserShortLinks(ctx); err == nil {
+	if tracked, err := rt.data.ListAllSubUserShortLinks(ctx); err == nil {
 		for _, rec := range tracked {
 			if rec.APIURL != "" && !strings.EqualFold(rec.APIURL, cfg.APIURL) {
 				continue
@@ -697,7 +697,7 @@ func (rt *Router) syncSinkOnSettingsUpdated(ctx context.Context, oldSettings, ne
 		} else {
 			summary.Updated++
 			if uid != "" {
-				_ = rt.data.UpdateUserShortLinkTargetURL(ctx, cfg.APIURL, slug, nextURL)
+				_ = rt.data.UpdateSubUserShortLinkTargetURL(ctx, cfg.APIURL, slug, nextURL)
 			}
 		}
 	}

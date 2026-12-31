@@ -78,8 +78,8 @@ func TestProfileFollowGlobalPrefixSettings(t *testing.T) {
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
 
-	code, uRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "NoPrefixUser",
+	code, uRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "NoPrefixUser",
 		"kind":   "standard",
 		"token":  "noprefix",
 		"planId": profID,

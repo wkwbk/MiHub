@@ -1,5 +1,5 @@
 import type { StoreProfileConfig, StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import type { GlobalMemberItem } from '@/lib/api/members.js';
+import type { SubUserOutletItem } from '@/lib/api/members.js';
 import { normalizeSubPath } from '@/core/domain/reserved-paths.js';
 import { computeUtf8ByteSize, truncateExportPreview } from '@/composables/common/export-utils.js';
 import { getItemTags } from '@/utils/tags.js';
@@ -55,18 +55,18 @@ function escapeCsvField(value: unknown): string {
 }
 
 export function buildMemberSubscriptionUrl(
-  item: GlobalMemberItem,
+  item: SubUserOutletItem,
   options: {
     origin?: string;
     profileToken?: string;
   } = {},
 ): string {
-  const token = String(item.subscription?.token || '').trim();
+  const token = String(item.user.token || '').trim();
   if (!token) return '';
   const origin = (options.origin || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
   const subPath = normalizeSubPath(options.profileToken || '', 'sub');
   const base = origin ? `${origin}/${subPath}/${token}` : `/${subPath}/${token}`;
-  const passcode = String(item.subscription?.passcode || '').trim();
+  const passcode = String(item.user.passcode || '').trim();
   return passcode ? `${base}?key=${encodeURIComponent(passcode)}` : base;
 }
 
@@ -191,7 +191,7 @@ export function buildProfilesExportPayload(
           escapeCsvField(getItemTags(profile).join(';')),
           escapeCsvField(Array.isArray(profile.subscriptions) ? profile.subscriptions.length : 0),
           escapeCsvField(Array.isArray(profile.manualNodes) ? profile.manualNodes.length : 0),
-          escapeCsvField(Boolean(profile.selfHostedSource?.enabled)),
+          escapeCsvField(Boolean(profile.selfHostedUsers?.length)),
           escapeCsvField(profile.description || ''),
         ].join(','),
       );
@@ -210,7 +210,9 @@ export function buildProfilesExportPayload(
       ...(profile.description ? { description: profile.description } : {}),
       subscriptions: Array.isArray(profile.subscriptions) ? profile.subscriptions : [],
       manualNodes: Array.isArray(profile.manualNodes) ? profile.manualNodes : [],
-      ...(profile.selfHostedSource ? { selfHostedSource: profile.selfHostedSource } : {}),
+      ...(Array.isArray(profile.selfHostedUsers) && profile.selfHostedUsers.length > 0
+        ? { selfHostedUsers: profile.selfHostedUsers }
+        : {}),
       ...(Array.isArray(profile.operators) && profile.operators.length > 0 ? { operators: profile.operators } : {}),
       ...(profile.prefixSettings ? { prefixSettings: profile.prefixSettings } : {}),
     }));
@@ -229,7 +231,7 @@ export function buildProfilesExportPayload(
 }
 
 export function buildMembersExportPayload(
-  members: GlobalMemberItem[],
+  members: SubUserOutletItem[],
   options: {
     format: ResourceExportFormat;
     origin?: string;
@@ -244,8 +246,8 @@ export function buildMembersExportPayload(
   let mimeType = 'text/plain;charset=utf-8';
   let extension = 'txt';
 
-  const resolveLink = (item: GlobalMemberItem): string => {
-    const shortLink = String(item.subscription?.shortLink || '').trim();
+  const resolveLink = (item: SubUserOutletItem): string => {
+    const shortLink = String(item.user.shortLink || '').trim();
     if (preferShortLink && shortLink) return shortLink;
     return buildMemberSubscriptionUrl(item, { origin, profileToken });
   };
@@ -270,7 +272,7 @@ export function buildMembersExportPayload(
         skippedCount += 1;
         continue;
       }
-      const label = String(item.subscription?.displayName || item.member.email || '').trim();
+      const label = String(item.user.name || item.user.id || '').trim();
       blocks.push(label ? `# ${label}\n${link}` : link);
       exportedCount += 1;
     }
@@ -278,19 +280,18 @@ export function buildMembersExportPayload(
   } else if (format === 'csv') {
     mimeType = 'text/csv;charset=utf-8';
     extension = 'csv';
-    const rows = ['email,displayName,kind,planName,url,shortLink,enabled,tags'];
+    const rows = ['name,kind,planName,url,shortLink,enabled,tags'];
     for (const item of members) {
       const subUrl = buildMemberSubscriptionUrl(item, { origin, profileToken });
-      const tags = Array.isArray(item.subscription?.tags) ? item.subscription.tags : [];
+      const tags = Array.isArray(item.user.tags) ? item.user.tags : [];
       rows.push(
         [
-          escapeCsvField(item.member.email || ''),
-          escapeCsvField(item.subscription?.displayName || ''),
-          escapeCsvField(item.member.kind || 'standard'),
+          escapeCsvField(item.user.name || ''),
+          escapeCsvField(item.user.kind || 'standard'),
           escapeCsvField(item.plan?.planName || ''),
           escapeCsvField(subUrl),
-          escapeCsvField(item.subscription?.shortLink || ''),
-          escapeCsvField(item.member.enable !== false),
+          escapeCsvField(item.user.shortLink || ''),
+          escapeCsvField(item.user.enabled !== false),
           escapeCsvField(tags.join(';')),
         ].join(','),
       );
@@ -302,13 +303,13 @@ export function buildMembersExportPayload(
     extension = 'json';
     const cleanItems = members.map((item) => {
       const subUrl = buildMemberSubscriptionUrl(item, { origin, profileToken });
-      const shortLink = String(item.subscription?.shortLink || '').trim();
-      const tags = Array.isArray(item.subscription?.tags) ? item.subscription.tags : [];
+      const shortLink = String(item.user.shortLink || '').trim();
+      const tags = Array.isArray(item.user.tags) ? item.user.tags : [];
       return {
-        email: String(item.member.email || '').trim(),
-        ...(item.subscription?.displayName ? { displayName: item.subscription.displayName } : {}),
-        kind: item.member.kind || 'standard',
-        enabled: item.member.enable !== false,
+        name: String(item.user.name || '').trim(),
+        ...(item.user.description ? { description: item.user.description } : {}),
+        kind: item.user.kind || 'standard',
+        enabled: item.user.enabled !== false,
         ...(item.plan?.planId ? { planId: item.plan.planId } : {}),
         ...(item.plan?.planName ? { planName: item.plan.planName } : {}),
         ...(subUrl ? { url: subUrl } : {}),

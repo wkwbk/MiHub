@@ -36,6 +36,7 @@ export default {
     add: 'Add',
     edit: 'Edit',
     delete: 'Delete',
+    remove: 'Remove',
     refresh: 'Refresh',
     syncData: 'Sync data',
     copy: 'Copy',

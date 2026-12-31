@@ -1,6 +1,11 @@
-import type { UserSubClientPolicy, UserSubExpireMode, UserSubFailAction, UserSubStatus } from '@/core/types.js';
-import type { UserKind, UserSpec } from '@/core/agent-types.js';
-import { API_ENDPOINTS, MEMBERS_PATHS } from '@/constants/api-endpoints.js';
+import type {
+  SubUserKind,
+  UserSubClientPolicy,
+  UserSubExpireMode,
+  UserSubFailAction,
+  UserSubStatus,
+} from '@/core/types.js';
+import { API_ENDPOINTS, SUB_USERS_PATHS } from '@/constants/api-endpoints.js';
 import { api, APIError } from '@/lib/http.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { notifyShortLinkSync } from '@/utils/shortlink-sync.js';
@@ -13,12 +18,14 @@ function maybeNotifyShortLinkSync(res: unknown): void {
   }
 }
 
-export interface UserSubscription {
-  userId: string;
+export interface SubUser {
+  id: string;
+  name: string;
+  description: string;
+  kind: SubUserKind;
+  enabled: boolean;
   planId: string;
   token: string;
-  displayName: string;
-  description: string;
   tags: string[];
   burnAfterRead: boolean;
   maxUses: number;
@@ -29,6 +36,7 @@ export interface UserSubscription {
   expiresAt: number | null;
   firstUsedAt: number | null;
   passcode: string;
+  hasPasscode?: boolean;
   lockedTarget: string;
   hideTrafficInfo: boolean;
   clientPolicy: UserSubClientPolicy;
@@ -39,7 +47,7 @@ export interface UserSubscription {
   shortLink: string;
   notifyOnAccess: boolean;
   fetchMinInterval: number | null;
-  fetchLimitMode: 'cache' | 'strict';
+  fetchLimitMode: 'cache' | 'strict' | '';
   portalMode: 'inherit' | 'portal' | 'redirect' | 'raw';
   portalRedirectUrl: string;
   portalNotice: string;
@@ -76,50 +84,19 @@ export interface UserSubIPItem {
   hitCount: number;
 }
 
-export interface GlobalMemberItem {
-  member: UserSpec;
-  subscription: UserSubscription | null;
+export interface SubUserOutletItem {
+  user: SubUser;
   plan: GlobalMemberBoundPlan | null;
   shortLinks: UserShortLinkRecord[];
 }
 
-export interface MemberTrafficHistoryBucket {
-  memberId: string;
-  workerId: string;
-  inboundId: string;
-  hour: string;
-  up: number;
-  down: number;
-}
-
-export interface MemberTrafficHistoryResponse {
-  success: boolean;
-  memberId: string;
-  sinceHour: string;
-  totalUp: number;
-  totalDown: number;
-  buckets: MemberTrafficHistoryBucket[];
-  byWorker: Array<{ id: string; up: number; down: number }>;
-  byInbound: Array<{ id: string; up: number; down: number }>;
-}
-
-export interface UpsertMemberPayload {
-  kind?: UserKind;
-  email?: string;
-  note?: string;
-  uuid?: string;
-  password?: string;
-  flow?: string;
-  enable?: boolean;
-  expiryTime?: number;
-  totalGB?: number;
-  resetDay?: number;
-  maxOnlineIps?: number;
-  maxIpAction?: string;
+export interface UpsertSubUserPayload {
+  kind?: SubUserKind;
+  name?: string;
+  description?: string;
+  enabled?: boolean;
   planId?: string;
   token?: string;
-  displayName?: string;
-  description?: string;
   tags?: string[];
   burnAfterRead?: boolean;
   maxUses?: number;
@@ -138,77 +115,60 @@ export interface UpsertMemberPayload {
   shortLink?: string;
   notifyOnAccess?: boolean;
   fetchMinInterval?: number | null;
-  fetchLimitMode?: 'cache' | 'strict';
+  fetchLimitMode?: 'cache' | 'strict' | '';
   portalMode?: 'inherit' | 'portal' | 'redirect' | 'raw';
   portalRedirectUrl?: string;
   portalNotice?: string;
 }
 
-export async function fetchMembers(kind?: UserKind | 'all'): Promise<GlobalMemberItem[]> {
-  const res = await api.get<{ success?: boolean; data?: GlobalMemberItem[] }>(MEMBERS_PATHS.list(kind));
+export async function fetchSubUsers(kind?: SubUserKind | 'all'): Promise<SubUserOutletItem[]> {
+  const res = await api.get<{ success?: boolean; data?: SubUserOutletItem[] }>(SUB_USERS_PATHS.list(kind));
   return Array.isArray(res.data) ? res.data : [];
 }
 
-export async function createMember(payload: UpsertMemberPayload): Promise<GlobalMemberItem> {
-  const res = await api.post<{ success?: boolean; data?: GlobalMemberItem }>(API_ENDPOINTS.MEMBERS, payload);
-  if (!res.data) throw new APIError('Failed to create member', 500, { code: 'INVALID_RESPONSE' });
+export async function createSubUser(payload: UpsertSubUserPayload): Promise<SubUserOutletItem> {
+  const res = await api.post<{ success?: boolean; data?: SubUserOutletItem }>(API_ENDPOINTS.SUB_USERS, payload);
+  if (!res.data) throw new APIError('Failed to create subscription user', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
 
-export async function updateMember(memberId: string, payload: UpsertMemberPayload): Promise<GlobalMemberItem> {
-  const res = await api.patch<{ success?: boolean; data?: GlobalMemberItem }>(MEMBERS_PATHS.item(memberId), payload);
+export async function updateSubUser(userId: string, payload: UpsertSubUserPayload): Promise<SubUserOutletItem> {
+  const res = await api.patch<{ success?: boolean; data?: SubUserOutletItem }>(SUB_USERS_PATHS.item(userId), payload);
   maybeNotifyShortLinkSync(res);
-  if (!res.data) throw new APIError('Failed to update member', 500, { code: 'INVALID_RESPONSE' });
+  if (!res.data) throw new APIError('Failed to update subscription user', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
 
-export async function deleteMember(memberId: string): Promise<{ success: boolean }> {
-  const res = await api.del<{ success: boolean }>(MEMBERS_PATHS.item(memberId));
+export async function deleteSubUser(userId: string): Promise<{ success: boolean }> {
+  const res = await api.del<{ success: boolean }>(SUB_USERS_PATHS.item(userId));
   maybeNotifyShortLinkSync(res);
   return res;
 }
 
-export async function rotateMemberToken(memberId: string): Promise<GlobalMemberItem> {
-  const res = await api.post<{ success?: boolean; data?: GlobalMemberItem }>(MEMBERS_PATHS.rotateToken(memberId), {});
+export async function rotateSubUserToken(userId: string): Promise<SubUserOutletItem> {
+  const res = await api.post<{ success?: boolean; data?: SubUserOutletItem }>(SUB_USERS_PATHS.rotateToken(userId), {});
   maybeNotifyShortLinkSync(res);
-  if (!res.data) throw new APIError('Failed to rotate member token', 500, { code: 'INVALID_RESPONSE' });
+  if (!res.data) throw new APIError('Failed to rotate subscription user token', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
 
-export async function resetMemberUsage(memberId: string): Promise<GlobalMemberItem> {
-  const res = await api.post<{ success?: boolean; data?: GlobalMemberItem }>(MEMBERS_PATHS.resetUsage(memberId), {});
-  if (!res.data) throw new APIError('Failed to reset member usage', 500, { code: 'INVALID_RESPONSE' });
+export async function resetSubUserUsage(userId: string): Promise<SubUserOutletItem> {
+  const res = await api.post<{ success?: boolean; data?: SubUserOutletItem }>(SUB_USERS_PATHS.resetUsage(userId), {});
+  if (!res.data) throw new APIError('Failed to reset subscription user usage', 500, { code: 'INVALID_RESPONSE' });
   return res.data;
 }
 
-export async function resetMemberTraffic(memberId: string): Promise<{ success: boolean; data?: UserSpec }> {
-  return await api.post<{ success: boolean; data?: UserSpec }>(MEMBERS_PATHS.resetTraffic(memberId), {});
-}
-
-export async function kickMember(
-  memberId: string,
-  options?: { disable?: boolean },
-): Promise<{ success: boolean; kickedWorkers?: number; disabled?: boolean }> {
-  return await api.post<{ success: boolean; kickedWorkers?: number; disabled?: boolean }>(
-    MEMBERS_PATHS.kick(memberId),
-    { disable: Boolean(options?.disable) },
+export async function fetchSubUserIPs(userId: string): Promise<UserSubIPItem[]> {
+  const res = await api.get<{ success?: boolean; data?: UserSubIPItem[] | { items?: UserSubIPItem[] } }>(
+    SUB_USERS_PATHS.subIps(userId),
   );
+  if (Array.isArray(res.data)) return res.data;
+  if (res.data && Array.isArray(res.data.items)) return res.data.items;
+  return [];
 }
 
-export async function fetchMemberTrafficHistory(memberId: string, hours = 24): Promise<MemberTrafficHistoryResponse> {
-  return await api.get<MemberTrafficHistoryResponse>(MEMBERS_PATHS.trafficHistory(memberId, hours));
-}
-
-export async function fetchMemberSubIPs(memberId: string): Promise<UserSubIPItem[]> {
-  const res = await api.get<{ success?: boolean; data?: UserSubIPItem[] }>(MEMBERS_PATHS.subIps(memberId));
-  return Array.isArray(res.data) ? res.data : [];
-}
-
-export async function kickMemberSubIP(
-  memberId: string,
-  ipKey: string,
-): Promise<{ success: boolean; removed?: boolean }> {
-  return await api.post<{ success: boolean; removed?: boolean }>(MEMBERS_PATHS.kickSubIp(memberId), { ipKey });
+export async function kickSubUserIP(userId: string, ipKey: string): Promise<{ success: boolean; removed?: boolean }> {
+  return await api.post<{ success: boolean; removed?: boolean }>(SUB_USERS_PATHS.kickSubIp(userId), { ipKey });
 }
 
 export async function createUserShortLink(payload: {
@@ -228,11 +188,7 @@ export async function createUserShortLink(payload: {
   return await api.post(API_ENDPOINTS.SHORTLINK_CREATE, payload);
 }
 
-export async function deleteUserShortLink(payload: {
-  slug: string;
-  userId?: string;
-  apiUrl?: string;
-}): Promise<{
+export async function deleteUserShortLink(payload: { slug: string; userId?: string; apiUrl?: string }): Promise<{
   success: boolean;
   slug?: string;
   shortLink?: string;

@@ -164,8 +164,8 @@ func TestSubscriptionNotificationCNGeoRefinement(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("save settings failed: %d %s", code, string(body))
 	}
-	code, mBody := doJSON(http.MethodPost, "/api/members", map[string]any{
-		"email": "cngeo@example.com",
+	code, mBody := doJSON(http.MethodPost, "/api/sub-users", map[string]any{
+		"name":  "cngeo@example.com",
 		"token": "cngeotok",
 	})
 	if code != http.StatusCreated {

@@ -1,23 +1,13 @@
 <script lang="ts" setup>
 import { defineAsyncComponent } from 'vue';
-import {
-  Check,
-  Cloud,
-  Download,
-  KeyRound,
-  Link2,
-  Loader2,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  SlidersHorizontal,
-  Upload,
-} from '@lucide/vue';
+import { Check, KeyRound, Link2, Plus, RefreshCw, SlidersHorizontal } from '@lucide/vue';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
+import PanelHeaderCard from '@/components/shared/PanelHeaderCard.vue';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import {
   DropdownMenu,
@@ -60,7 +50,6 @@ const emit = defineEmits<{
 const {
   t,
   activeTab,
-  setActiveTab,
   dnsProviders,
   selectedProviderId,
   hasDnsProviders,
@@ -83,12 +72,18 @@ const {
   dnsSortKey,
   dnsSortDir,
   dnsVisibleColumns,
+  dnsCurrentPage,
+  dnsPageSize,
+  dnsTotalPages,
   hasActiveDnsFilter,
   dnsTypeCounts,
   filteredDnsRecords,
+  paginatedDnsRecords,
   selectableDnsIds,
   allDnsSelected,
   someDnsSelected,
+  setDnsPage,
+  setDnsPageSize,
   clearDnsSelection,
   resetDnsFilters,
   toggleDnsSort,
@@ -169,320 +164,327 @@ defineExpose({
     />
 
     <template v-else>
-      <!-- Top Sub-tab Switcher & Contextual Toolbar -->
-      <div class="bezel-card">
-        <div class="bezel-card-inner p-3.5 sm:p-4 space-y-3">
-          <div
-            :class="showSubToolbar ? 'border-b border-line pb-3' : ''"
-            class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
-          >
-            <Tabs
-              :model-value="activeTab"
-              class="w-full sm:w-auto"
-              @update:model-value="(val) => setActiveTab(String(val) as DomainsSubTab)"
+      <!-- Top Header Card + Contextual Single-Row Filter Tray -->
+      <PanelHeaderCard
+        :subtitle="
+          activeTab === 'dns' ? t('agents.modals.cloudflare.dnsSubtitle') : t('agents.modals.cloudflare.certsSubtitle')
+        "
+        :title="activeTab === 'dns' ? t('agents.modals.cloudflare.tabDns') : t('agents.modals.cloudflare.tabCerts')"
+      >
+        <template #meta>
+          <Badge v-if="activeTab === 'certs' || hasDnsProviders" class="px-2 font-mono" size="sm" variant="default">
+            {{ activeTab === 'dns' ? records.length : unifiedCerts.length }}
+          </Badge>
+        </template>
+
+        <template #actions>
+          <template v-if="showSubToolbar && activeTab === 'dns'">
+            <Button
+              :disabled="!selectedZoneId || workers.length === 0"
+              class="shrink-0"
+              data-testid="dns-quick-bind-btn"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="openQuickBindModal()"
             >
-              <TabsList class="grid w-full grid-cols-2 sm:inline-flex sm:w-auto" data-testid="domains-subtabs">
-                <TabsTrigger value="certs">
-                  <ShieldCheck class="h-3.5 w-3.5 shrink-0" />
-                  {{ t('agents.modals.cloudflare.tabCerts') }}
-                </TabsTrigger>
-                <TabsTrigger value="dns">
-                  <Cloud class="h-3.5 w-3.5 shrink-0" />
-                  {{ t('agents.modals.cloudflare.tabDns') }}
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+              <Link2 class="h-3.5 w-3.5 shrink-0" />
+              <span>{{ t('agents.modals.cloudflare.quickBindBtn') }}</span>
+            </Button>
 
-            <div v-if="!(loadingInitial || !statusLoaded)" class="flex items-center justify-end gap-2">
-              <Button
-                class="px-2.5"
-                data-testid="manage-dns-providers-btn"
-                size="sm"
-                type="button"
-                variant="secondary"
-                @click="openDnsProviderSettings"
-              >
-                <KeyRound class="h-3.5 w-3.5" />
-                <span>{{
-                  dnsProviders.length > 0
-                    ? t('agents.modals.cloudflare.providersCountBtn', { count: dnsProviders.length })
-                    : t('agents.modals.cloudflare.manageProvidersBtn')
-                }}</span>
-              </Button>
-
-              <Button
-                :aria-label="t('agents.modals.cloudflare.refreshCerts')"
-                :disabled="loadingCerts || loadingZones || loadingRecords"
-                class="px-2.5"
-                size="sm"
-                type="button"
-                variant="secondary"
-                @click="handleTopRefresh"
-              >
-                <RefreshCw
-                  :class="loadingCerts || loadingZones || loadingRecords ? 'animate-spin' : ''"
-                  class="h-3.5 w-3.5"
-                />
-                <span class="hidden sm:inline">{{ t('agents.modals.cloudflare.refreshCerts') }}</span>
-              </Button>
-            </div>
-          </div>
-
-          <template v-if="showSubToolbar">
-            <!-- SUB-TAB TOOLBAR: TLS Certificates -->
-            <div
-              v-if="activeTab === 'certs'"
-              class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+            <Button
+              :disabled="!selectedZoneId"
+              class="shrink-0"
+              data-testid="dns-add-record-btn"
+              size="sm"
+              type="button"
+              variant="default"
+              @click="openCreateRecordModal"
             >
-              <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 min-w-0 flex-1">
-                <SearchInput
-                  v-model="searchQuery"
-                  :clear-label="t('actions.clearSearch')"
-                  :placeholder="t('agents.modals.cloudflare.searchCertPlaceholder')"
-                  class="w-full sm:w-64 shrink-0"
-                  size="sm"
-                />
+              <Plus class="h-3.5 w-3.5 shrink-0" />
+              {{ t('agents.modals.cloudflare.addRecord') }}
+            </Button>
 
-                <div
-                  v-if="unifiedCerts.length > 0"
-                  class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-                  data-testid="cert-source-filters"
-                >
-                  <FilterChip
-                    v-for="item in [
-                      {
-                        key: 'all' as const,
-                        label: t('agents.modals.cloudflare.filterAll'),
-                        count: certFilterCounts.all,
-                      },
-                      {
-                        key: 'dns' as const,
-                        label: t('agents.modals.cloudflare.methodDns'),
-                        count: certFilterCounts.dns,
-                      },
-                      {
-                        key: 'custom' as const,
-                        label: t('agents.modals.cloudflare.methodCustom'),
-                        count: certFilterCounts.custom,
-                      },
-                      ...(certFilterCounts.worker > 0
-                        ? [
-                            {
-                              key: 'worker' as const,
-                              label: t('agents.modals.cloudflare.methodWorkerLocal'),
-                              count: certFilterCounts.worker,
-                            },
-                          ]
-                        : []),
-                    ]"
-                    :key="item.key"
-                    :active="certFilter === item.key"
-                    :count="item.count"
-                    variant="subtle"
-                    @click="certFilter = item.key"
-                  >
-                    <span>{{ item.label }}</span>
-                  </FilterChip>
-                </div>
-              </div>
-
-              <div class="flex items-center justify-end gap-2 shrink-0">
-                <Button
-                  data-testid="add-cert-btn"
-                  size="sm"
-                  type="button"
-                  variant="default"
-                  @click="openAddCertModal('auto')"
-                >
-                  <Plus class="h-3.5 w-3.5" />
-                  {{ t('agents.modals.cloudflare.addCertBtn') }}
-                </Button>
-              </div>
-            </div>
-
-            <!-- SUB-TAB TOOLBAR: DNS Records -->
-            <template v-else>
-              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                <div class="flex flex-wrap items-center gap-2.5 w-full sm:flex-1">
-                  <div v-if="dnsProviders.length > 1" class="flex items-center gap-2 w-full sm:w-52">
-                    <span class="text-fg-muted shrink-0">{{ t('agents.modals.cloudflare.providerLabel') }}</span>
-                    <Select
-                      :model-value="selectedProviderId || undefined"
-                      @update:model-value="(val) => handleProviderSelect(String(val ?? ''))"
-                    >
-                      <SelectTrigger data-testid="dns-provider-select" size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem v-for="opt in providerOptions" :key="opt.value" :value="opt.value">
-                          {{ opt.label }}
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div class="flex items-center gap-2 w-full sm:flex-1 sm:min-w-52 sm:max-w-md">
-                    <span class="text-fg-muted shrink-0">{{ t('agents.modals.cloudflare.zoneLabel') }}</span>
-                    <Select
-                      :disabled="loadingZones || zones.length === 0"
-                      :model-value="selectedZoneId || undefined"
-                      @update:model-value="(val) => handleZoneSelect(String(val ?? ''))"
-                    >
-                      <SelectTrigger size="sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem v-for="opt in zoneOptions" :key="opt.value" :value="opt.value">
-                          {{ opt.label }}
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button
-                    v-if="isCloudflareProvider"
+            <MoreActionsMenu menu-width-class="w-44" trigger-test-id="dns-more-actions-trigger">
+              <template #menu>
+                <template v-if="isCloudflareProvider">
+                  <DropdownMenuItem
                     :disabled="!selectedZoneId"
-                    class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                     data-testid="dns-import-btn"
-                    type="button"
-                    @click="dnsImportModalOpen = true"
+                    @select="dnsImportModalOpen = true"
                   >
-                    <Upload class="h-3.5 w-3.5" />
                     {{ t('agents.modals.cloudflare.importDnsBtn') }}
-                  </button>
-                  <button
-                    v-if="isCloudflareProvider"
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
                     :disabled="!selectedZoneId || exportingDns"
-                    class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
                     data-testid="dns-export-btn"
-                    type="button"
-                    @click="handleExportDns"
+                    @select="handleExportDns"
                   >
-                    <Loader2 v-if="exportingDns" class="h-3.5 w-3.5 animate-spin" />
-                    <Download v-else class="h-3.5 w-3.5" />
                     {{
                       exportingDns
                         ? t('agents.modals.cloudflare.exportingDnsBtn')
                         : t('agents.modals.cloudflare.exportDnsBtn')
                     }}
-                  </button>
-                  <button
-                    :disabled="!selectedZoneId || workers.length === 0"
-                    class="inline-flex h-8 px-3 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
-                    data-testid="dns-quick-bind-btn"
-                    type="button"
-                    @click="openQuickBindModal()"
-                  >
-                    <Link2 class="h-3.5 w-3.5" />
-                    {{ t('agents.modals.cloudflare.quickBindBtn') }}
-                  </button>
-                  <Button
-                    :disabled="!selectedZoneId"
-                    data-testid="dns-add-record-btn"
-                    size="sm"
-                    type="button"
-                    variant="default"
-                    @click="openCreateRecordModal"
-                  >
-                    <Plus class="h-3.5 w-3.5" />
-                    {{ t('agents.modals.cloudflare.addRecord') }}
-                  </Button>
-                </div>
-              </div>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </template>
+                <DropdownMenuItem :disabled="loadingZones || loadingRecords" @select="handleTopRefresh">
+                  {{ t('agents.modals.cloudflare.refreshCerts') }}
+                </DropdownMenuItem>
+                <DropdownMenuItem data-testid="manage-dns-providers-btn" @select="openDnsProviderSettings">
+                  {{
+                    dnsProviders.length > 0
+                      ? t('agents.modals.cloudflare.providersCountBtn', { count: dnsProviders.length })
+                      : t('agents.modals.cloudflare.manageProvidersBtn')
+                  }}
+                </DropdownMenuItem>
+              </template>
+            </MoreActionsMenu>
+          </template>
+
+          <template v-else-if="showSubToolbar && activeTab === 'certs'">
+            <Button
+              class="shrink-0"
+              data-testid="add-cert-btn"
+              size="sm"
+              type="button"
+              variant="default"
+              @click="openAddCertModal('auto')"
+            >
+              <Plus class="h-3.5 w-3.5 shrink-0" />
+              {{ t('agents.modals.cloudflare.addCertBtn') }}
+            </Button>
+
+            <MoreActionsMenu menu-width-class="w-44" trigger-test-id="certs-more-actions-trigger">
+              <template #menu>
+                <DropdownMenuItem :disabled="loadingCerts" @select="handleTopRefresh">
+                  {{ t('agents.modals.cloudflare.refreshCerts') }}
+                </DropdownMenuItem>
+                <DropdownMenuItem data-testid="manage-dns-providers-btn" @select="openDnsProviderSettings">
+                  {{
+                    dnsProviders.length > 0
+                      ? t('agents.modals.cloudflare.providersCountBtn', { count: dnsProviders.length })
+                      : t('agents.modals.cloudflare.manageProvidersBtn')
+                  }}
+                </DropdownMenuItem>
+              </template>
+            </MoreActionsMenu>
+          </template>
+
+          <template v-else>
+            <Button
+              class="px-2.5"
+              data-testid="manage-dns-providers-btn"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="openDnsProviderSettings"
+            >
+              <KeyRound class="h-3.5 w-3.5" />
+              <span>{{
+                dnsProviders.length > 0
+                  ? t('agents.modals.cloudflare.providersCountBtn', { count: dnsProviders.length })
+                  : t('agents.modals.cloudflare.manageProvidersBtn')
+              }}</span>
+            </Button>
+
+            <Button
+              :aria-label="t('agents.modals.cloudflare.refreshCerts')"
+              :disabled="loadingCerts || loadingZones || loadingRecords"
+              class="px-2.5"
+              size="sm"
+              type="button"
+              variant="secondary"
+              @click="handleTopRefresh"
+            >
+              <RefreshCw
+                :class="loadingCerts || loadingZones || loadingRecords ? 'animate-spin' : ''"
+                class="h-3.5 w-3.5"
+              />
+              <span class="hidden sm:inline">{{ t('agents.modals.cloudflare.refreshCerts') }}</span>
+            </Button>
+          </template>
+        </template>
+
+        <template v-if="showSubToolbar" #tray>
+          <div class="bezel-card-filter-tray">
+            <!-- TOOLBAR: TLS Certificates -->
+            <div v-if="activeTab === 'certs'" class="flex flex-col sm:flex-row sm:items-center gap-2.5 min-w-0">
+              <SearchInput
+                v-model="searchQuery"
+                :clear-label="t('actions.clearSearch')"
+                :count-text="`${filteredCerts.length}/${unifiedCerts.length}`"
+                :placeholder="t('agents.modals.cloudflare.searchCertPlaceholder')"
+                class="w-full sm:w-64 shrink-0"
+                size="sm"
+              />
 
               <div
-                v-if="hasDnsProviders && records.length > 0"
-                class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pt-2.5 border-t border-line-subtle"
+                v-if="unifiedCerts.length > 0"
+                class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+                data-testid="cert-source-filters"
               >
+                <FilterChip
+                  v-for="item in [
+                    {
+                      key: 'all' as const,
+                      label: t('agents.modals.cloudflare.filterAll'),
+                      count: certFilterCounts.all,
+                    },
+                    {
+                      key: 'dns' as const,
+                      label: t('agents.modals.cloudflare.methodDns'),
+                      count: certFilterCounts.dns,
+                    },
+                    {
+                      key: 'custom' as const,
+                      label: t('agents.modals.cloudflare.methodCustom'),
+                      count: certFilterCounts.custom,
+                    },
+                    ...(certFilterCounts.worker > 0
+                      ? [
+                          {
+                            key: 'worker' as const,
+                            label: t('agents.modals.cloudflare.methodWorkerLocal'),
+                            count: certFilterCounts.worker,
+                          },
+                        ]
+                      : []),
+                  ]"
+                  :key="item.key"
+                  :active="certFilter === item.key"
+                  :count="item.count"
+                  variant="subtle"
+                  @click="certFilter = item.key"
+                >
+                  <span>{{ item.label }}</span>
+                </FilterChip>
+              </div>
+            </div>
+
+            <!-- TOOLBAR: DNS Records (Unified Single-Row Filter Bar) -->
+            <div v-else class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2" data-testid="dns-toolbar">
+              <div v-if="dnsProviders.length > 1" class="min-w-0 sm:w-40 sm:shrink-0">
+                <Select
+                  :model-value="selectedProviderId || undefined"
+                  @update:model-value="(val) => handleProviderSelect(String(val ?? ''))"
+                >
+                  <SelectTrigger
+                    :aria-label="t('agents.modals.cloudflare.providerLabel')"
+                    data-testid="dns-provider-select"
+                    size="sm"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="opt in providerOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div class="min-w-0 sm:w-48 sm:shrink-0">
+                <Select
+                  :disabled="loadingZones || zones.length === 0"
+                  :model-value="selectedZoneId || undefined"
+                  @update:model-value="(val) => handleZoneSelect(String(val ?? ''))"
+                >
+                  <SelectTrigger
+                    :aria-label="t('agents.modals.cloudflare.zoneLabel')"
+                    data-testid="dns-zone-select"
+                    size="sm"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="opt in zoneOptions" :key="opt.value" :value="opt.value">
+                      {{ opt.label }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <template v-if="hasDnsProviders && records.length > 0">
                 <SearchInput
                   v-model="dnsSearchQuery"
                   :clear-label="t('actions.clearSearch')"
+                  :count-text="`${filteredDnsRecords.length}/${records.length}`"
                   :placeholder="
                     isCloudflareProvider
                       ? t('agents.modals.cloudflare.searchDnsPlaceholder')
                       : t('agents.modals.cloudflare.searchDnsPlaceholderBasic')
                   "
-                  class="w-full lg:w-64"
+                  class="w-full sm:w-60"
                   input-test-id="dns-search-input"
                   size="sm"
                 />
 
-                <div class="flex flex-wrap items-center gap-2">
-                  <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" data-testid="dns-type-filters">
-                    <FilterChip
-                      v-for="item in [
-                        {
-                          key: 'all' as const,
-                          label: t('agents.modals.cloudflare.dnsFilterTypeAll'),
-                          count: dnsTypeCounts.all,
-                        },
-                        { key: 'A' as const, label: 'A', count: dnsTypeCounts.A },
-                        { key: 'AAAA' as const, label: 'AAAA', count: dnsTypeCounts.AAAA },
-                        { key: 'CNAME' as const, label: 'CNAME', count: dnsTypeCounts.CNAME },
-                        { key: 'TXT' as const, label: 'TXT', count: dnsTypeCounts.TXT },
-                      ]"
-                      :key="item.key"
-                      :active="dnsTypeFilter === item.key"
-                      :count="item.count"
-                      :data-testid="`dns-type-filter-${item.key}`"
-                      variant="subtle"
-                      @click="dnsTypeFilter = item.key"
-                    >
-                      <span>{{ item.label }}</span>
-                    </FilterChip>
-                  </div>
-
-                  <div
-                    v-if="isCloudflareProvider"
-                    class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
-                    data-testid="dns-proxy-filters"
+                <div class="min-w-0 sm:w-36 sm:shrink-0">
+                  <Select
+                    :model-value="dnsTypeFilter"
+                    @update:model-value="
+                      (val) => {
+                        dnsTypeFilter = (val || 'all') as typeof dnsTypeFilter;
+                      }
+                    "
                   >
-                    <FilterChip
-                      v-for="item in [
-                        { key: 'all' as const, label: t('agents.modals.cloudflare.dnsFilterProxyAll') },
-                        { key: 'proxied' as const, label: t('agents.modals.cloudflare.dnsFilterProxiedOnly') },
-                        { key: 'dns-only' as const, label: t('agents.modals.cloudflare.dnsFilterDnsOnly') },
-                      ]"
-                      :key="item.key"
-                      :active="dnsProxyFilter === item.key"
-                      :data-testid="`dns-proxy-filter-${item.key}`"
-                      variant="subtle"
-                      @click="dnsProxyFilter = item.key"
-                    >
-                      {{ item.label }}
-                    </FilterChip>
-                  </div>
+                    <SelectTrigger data-testid="dns-type-select" size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">
+                        {{ t('agents.modals.cloudflare.dnsFilterTypeAll') }} ({{ dnsTypeCounts.all }})
+                      </SelectItem>
+                      <SelectItem value="A">A ({{ dnsTypeCounts.A }})</SelectItem>
+                      <SelectItem value="AAAA">AAAA ({{ dnsTypeCounts.AAAA }})</SelectItem>
+                      <SelectItem value="CNAME">CNAME ({{ dnsTypeCounts.CNAME }})</SelectItem>
+                      <SelectItem value="TXT">TXT ({{ dnsTypeCounts.TXT }})</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-                  <div v-if="hasActiveDnsFilter" class="flex items-center gap-2 text-xs text-fg-muted">
-                    <span>
-                      {{
-                        t('agents.modals.cloudflare.dnsFilterCount', {
-                          shown: filteredDnsRecords.length,
-                          total: records.length,
-                        })
-                      }}
-                    </span>
-                    <button
-                      class="inline-flex h-7 px-2.5 items-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
-                      data-corner="control"
-                      data-testid="dns-filter-reset"
-                      type="button"
-                      @click="resetDnsFilters"
-                    >
-                      {{ t('agents.modals.cloudflare.dnsFilterReset') }}
-                    </button>
-                  </div>
+                <div v-if="isCloudflareProvider" class="min-w-0 sm:w-32 sm:shrink-0">
+                  <Select
+                    :model-value="dnsProxyFilter"
+                    @update:model-value="
+                      (val) => {
+                        dnsProxyFilter = (val || 'all') as typeof dnsProxyFilter;
+                      }
+                    "
+                  >
+                    <SelectTrigger data-testid="dns-proxy-select" size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">{{ t('agents.modals.cloudflare.dnsFilterProxyAll') }}</SelectItem>
+                      <SelectItem value="proxied">{{ t('agents.modals.cloudflare.dnsFilterProxiedOnly') }}</SelectItem>
+                      <SelectItem value="dns-only">{{ t('agents.modals.cloudflare.dnsFilterDnsOnly') }}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-                  <DropdownMenu v-if="isCloudflareProvider">
+                <button
+                  v-if="hasActiveDnsFilter"
+                  class="inline-flex h-8 px-2.5 items-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg hover:border-line-strong hover:bg-hover transition-colors cursor-pointer"
+                  data-corner="control"
+                  data-testid="dns-filter-reset"
+                  type="button"
+                  @click="resetDnsFilters"
+                >
+                  {{ t('agents.modals.cloudflare.dnsFilterReset') }}
+                </button>
+
+                <div v-if="isCloudflareProvider" class="sm:ml-auto">
+                  <DropdownMenu>
                     <DropdownMenuTrigger as-child>
                       <button
-                        class="inline-flex h-7 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
+                        class="inline-flex h-8 px-2.5 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors cursor-pointer"
                         data-corner="control"
                         data-testid="dns-columns-trigger"
                         type="button"
                       >
-                        <SlidersHorizontal class="h-3 w-3" />
+                        <SlidersHorizontal class="h-3.5 w-3.5" />
                         {{ t('agents.modals.cloudflare.dnsColumnsBtn') }}
                       </button>
                     </DropdownMenuTrigger>
@@ -534,11 +536,11 @@ defineExpose({
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
-              </div>
-            </template>
-          </template>
-        </div>
-      </div>
+              </template>
+            </div>
+          </div>
+        </template>
+      </PanelHeaderCard>
 
       <Transition mode="out-in" name="tab-fade">
         <!-- SUB-TAB 1: TLS Certificates (List-First NPM Layout) -->
@@ -567,8 +569,11 @@ defineExpose({
             :all-dns-selected="allDnsSelected"
             :batch-busy="batchBusy"
             :busy-record-id="busyRecordId"
+            :dns-current-page="dnsCurrentPage"
+            :dns-page-size="dnsPageSize"
             :dns-sort-dir="dnsSortDir"
             :dns-sort-key="dnsSortKey"
+            :dns-total-pages="dnsTotalPages"
             :dns-visible-columns="dnsVisibleColumns"
             :filtered-dns-records="filteredDnsRecords"
             :format-dns-timestamp="formatDnsTimestamp"
@@ -579,6 +584,7 @@ defineExpose({
             :is-dns-row-selected="isDnsRowSelected"
             :loading-records="loadingRecords"
             :loading-zones="loadingZones"
+            :paginated-dns-records="paginatedDnsRecords"
             :records="records"
             :selectable-dns-ids="selectableDnsIds"
             :selected-dns-ids="selectedDnsIds"
@@ -587,6 +593,7 @@ defineExpose({
             @batch-delete="handleBatchDeleteDns"
             @batch-proxy="handleBatchProxy"
             @batch-set-ttl="handleBatchSetTtl"
+            @change-page="setDnsPage"
             @clear-selection="clearDnsSelection"
             @delete-record="deleteDnsRecord"
             @edit-record="openEditRecordModal"
@@ -596,6 +603,7 @@ defineExpose({
             @toggle-row-selection="toggleDnsSelection"
             @toggle-select-all="toggleSelectAllDns"
             @toggle-sort="toggleDnsSort"
+            @update:page-size="setDnsPageSize"
           />
         </div>
       </Transition>

@@ -270,8 +270,8 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	}
 	p2ID := p2Resp["data"].(map[string]any)["id"].(string)
 
-	code, u1Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/members", map[string]any{
-		"email":  "VIP User",
+	code, u1Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "VIP User",
 		"kind":   "standard",
 		"token":  "vip01",
 		"planId": p1ID,
@@ -279,10 +279,10 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create user 1 failed: %d %+v", code, u1Resp)
 	}
-	u1ID := u1Resp["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	u1ID := u1Resp["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
-	code, u2Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/members", map[string]any{
-		"email":  "VIP2 User",
+	code, u2Resp := doAdminJSON(t, baseURL, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "VIP2 User",
 		"kind":   "standard",
 		"token":  "vip02",
 		"planId": p2ID,
@@ -290,7 +290,7 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create user 2 failed: %d %+v", code, u2Resp)
 	}
-	u2ID := u2Resp["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	u2ID := u2Resp["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
 	// 1. Create universal short link saved to user 1.
 	code, sl1 := doAdminJSON(t, baseURL, http.MethodPost, "/api/shortlink/create", map[string]any{
@@ -357,7 +357,7 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 
 	// === Test A: Update user 1 token from "vip01" -> >48-char token with underscores ===
 	longTok := "vip_long_token_exceeding_forty_eight_bytes_0123456789_abcd"
-	code, patchResp := doAdminJSON(t, baseURL, http.MethodPatch, "/api/members/"+u1ID, map[string]any{
+	code, patchResp := doAdminJSON(t, baseURL, http.MethodPatch, "/api/sub-users/"+u1ID, map[string]any{
 		"token": longTok,
 	})
 	if code != http.StatusOK || patchResp["success"] != true {
@@ -412,14 +412,14 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	sink.mu.Unlock()
 
 	// === Test B: Rotate user 1 token (from >48-char token) -> updates Sink short links without HTTP 400 ===
-	code, rotResp := doAdminJSON(t, baseURL, http.MethodPost, "/api/members/"+u1ID+"/rotate-token", nil)
+	code, rotResp := doAdminJSON(t, baseURL, http.MethodPost, "/api/sub-users/"+u1ID+"/rotate-token", nil)
 	if code != http.StatusOK || rotResp["success"] != true {
 		t.Fatalf("rotate-token failed: %d %+v", code, rotResp)
 	}
 	if syncMap, _ := rotResp["shortLinkSync"].(map[string]any); syncMap == nil || syncMap["updated"] != float64(3) {
 		t.Fatalf("expected shortLinkSync.updated=3 in rotate-token response, got %+v", rotResp["shortLinkSync"])
 	}
-	rotatedTok := rotResp["data"].(map[string]any)["subscription"].(map[string]any)["token"].(string)
+	rotatedTok := rotResp["data"].(map[string]any)["user"].(map[string]any)["token"].(string)
 	if rotatedTok == "" || rotatedTok == longTok {
 		t.Fatalf("expected rotated token distinct from %q, got %q", longTok, rotatedTok)
 	}
@@ -476,12 +476,12 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	sink.mu.Unlock()
 
 	// === Test D: Delete user 1 -> deletes remaining 2 short links, keeps user 2 ===
-	code, delResp := doAdminJSON(t, baseURL, http.MethodDelete, "/api/members/"+u1ID, nil)
+	code, delResp := doAdminJSON(t, baseURL, http.MethodDelete, "/api/sub-users/"+u1ID, nil)
 	if code != http.StatusOK || delResp["success"] != true {
 		t.Fatalf("delete user 1 failed: %d %+v", code, delResp)
 	}
 	if syncMap, _ := delResp["shortLinkSync"].(map[string]any); syncMap == nil || syncMap["deleted"] != float64(2) {
-		t.Fatalf("expected shortLinkSync.deleted=2 in delete member response, got %+v", delResp["shortLinkSync"])
+		t.Fatalf("expected shortLinkSync.deleted=2 in delete sub-user response, got %+v", delResp["shortLinkSync"])
 	}
 	sink.mu.Lock()
 	for _, gone := range []string{"vip-univ", "vip-clash", "vip-untracked"} {
@@ -502,16 +502,16 @@ func TestSinkSync_ProfileUpdateAndDelete(t *testing.T) {
 	sink.failDelete = true
 	sink.mu.Unlock()
 
-	code, del2Resp := doAdminJSON(t, baseURL, http.MethodDelete, "/api/members/"+u2ID, nil)
+	code, del2Resp := doAdminJSON(t, baseURL, http.MethodDelete, "/api/sub-users/"+u2ID, nil)
 	if code != http.StatusOK || del2Resp["success"] != true {
 		t.Fatalf("delete user 2 should succeed even if Sink fails: %d %+v", code, del2Resp)
 	}
-	code, getU2Resp := doAdminJSON(t, baseURL, http.MethodGet, "/api/members", nil)
+	code, getU2Resp := doAdminJSON(t, baseURL, http.MethodGet, "/api/sub-users", nil)
 	if code != http.StatusOK {
-		t.Fatalf("list members after delete failed: %d %+v", code, getU2Resp)
+		t.Fatalf("list sub-users after delete failed: %d %+v", code, getU2Resp)
 	}
 	for _, raw := range getU2Resp["data"].([]any) {
-		if raw.(map[string]any)["member"].(map[string]any)["id"] == u2ID {
+		if raw.(map[string]any)["user"].(map[string]any)["id"] == u2ID {
 			t.Fatalf("expected u2 deleted locally despite Sink failure")
 		}
 	}

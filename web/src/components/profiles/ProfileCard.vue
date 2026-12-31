@@ -2,7 +2,7 @@
 import { computed, inject } from 'vue';
 import { routerKey } from 'vue-router';
 import type { ProfileConfig } from '@/core/types.js';
-import { Check, Eye, Pencil, Trash2, Users } from '@lucide/vue';
+import { Check, Eye, Link2, Pencil, Trash2 } from '@lucide/vue';
 import { getItemTags } from '@/utils/tags.js';
 import { buildPanelPath } from '@/utils/panel-path.js';
 import { useI18n } from '@/i18n/index.js';
@@ -64,7 +64,7 @@ const manualNodeCount = computed(() =>
 );
 const isEnabled = computed(() => props.profile?.enabled !== false);
 const userCount = computed(() => Math.max(0, Number(props.profile?.userCount ?? 0)));
-const selfHostedEnabled = computed(() => Boolean(props.profile?.selfHostedSource?.enabled));
+const selfHostedEnabled = computed(() => Boolean(props.profile?.selfHostedUsers?.length));
 const selfHostedNodeCount = computed(() =>
   selfHostedEnabled.value ? Math.max(0, Number(props.profile?.selfHostedNodeCount || 0)) : 0,
 );
@@ -181,7 +181,7 @@ function handleCardContextMenu(event: MouseEvent): void {
               type="button"
               @click.stop="goToUsers"
             >
-              <Users class="h-3 w-3 shrink-0" />
+              <Link2 class="h-3 w-3 shrink-0" />
               <span>{{ t('profiles.userCount', { count: userCount }) }}</span>
             </button>
 

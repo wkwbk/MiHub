@@ -483,9 +483,10 @@ func HydrateEntity(id, rawJSON string, cfgVer sql.NullInt64) (map[string]any, er
 }
 
 const (
-	ProfileRefKindSubscription = "subscription"
-	ProfileRefKindManualNode   = "manual_node"
-	ProfileRefKindSubProfile   = "sub_profile"
+	ProfileRefKindSubscription   = "subscription"
+	ProfileRefKindManualNode     = "manual_node"
+	ProfileRefKindSubProfile     = "sub_profile"
+	ProfileRefKindSelfHostedUser = "self_hosted_user"
 )
 
 // ProfileResourceRef represents a normalized dependency row in profile_resource_refs.
@@ -579,6 +580,7 @@ func extractProfileResourceRefs(profileID string, item map[string]any) []Profile
 		{field: "subscriptions", kind: ProfileRefKindSubscription, allowObj: true},
 		{field: "manualNodes", kind: ProfileRefKindManualNode, allowObj: false},
 		{field: "subProfiles", kind: ProfileRefKindSubProfile, allowObj: false},
+		{field: "selfHostedUsers", kind: ProfileRefKindSelfHostedUser, allowObj: false},
 	}
 	type dedupKey struct {
 		kind  string

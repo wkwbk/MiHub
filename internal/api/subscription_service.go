@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent"
 	"github.com/wkwbk/MiHub/internal/core"
@@ -63,18 +62,6 @@ func (s *subscriptionService) newOperatorContext(ctx context.Context, subName st
 	return opCtx
 }
 
-func (s *subscriptionService) isRequestMemberInactive(identity subscriptionRequestIdentity) bool {
-	if !identity.IsConcreteUser || s == nil || s.deps.master == nil {
-		return false
-	}
-	u, ok := s.deps.master.GetUserSnapshot(identity.UserID)
-	if !ok {
-		return true
-	}
-	inactive, _ := isBoundAgentUserInactive(u, time.Now().UnixMilli())
-	return inactive
-}
-
 func (s *subscriptionService) resolveSubscriptionWithCache(
 	ctx context.Context,
 	sub map[string]any,
@@ -93,12 +80,9 @@ func (s *subscriptionService) collectAndBuildForPlan(
 	settingsMain map[string]any,
 	searchParams map[string]string,
 	forceRefresh bool,
-	identity subscriptionRequestIdentity,
+	subUser *repo.SubUser,
 ) builtSubscriptionPipeline {
-	b := newSubscriptionPipelineBuilder(s, ctx, plan, globalAllMode, settingsMain, searchParams, forceRefresh, identity)
-	if res, blocked := b.checkInactiveOrExpired(time.Now().UnixMilli()); blocked {
-		return res
-	}
+	b := newSubscriptionPipelineBuilder(s, ctx, plan, globalAllMode, settingsMain, searchParams, forceRefresh, subUser)
 	b.loadCatalogAndCollectRemoteSubs()
 	b.fetchUpstreamSubs()
 

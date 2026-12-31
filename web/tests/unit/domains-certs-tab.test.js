@@ -48,6 +48,9 @@ vi.mock('@/components/agents/GlobalOutboundsTab.vue', () => ({
 vi.mock('@/components/agents/RoutingProfilesTab.vue', () => ({
   default: { name: 'RoutingProfilesTab', template: '<div />' },
 }));
+vi.mock('@/components/agents/BalancersPanel.vue', () => ({
+  default: { name: 'BalancersPanel', template: '<div />' },
+}));
 vi.mock('@/components/agents/modals/InboundEditorModal.vue', () => ({
   default: { name: 'InboundEditorModal', template: '<div />' },
 }));
@@ -61,12 +64,42 @@ class FakeWebSocket {
   close() {}
 }
 
-const mountDomainsTab = (workers = SAMPLE_WORKERS) =>
+const mountDomainsTab = (workers = SAMPLE_WORKERS, extraProps = {}) =>
   mountWithPlugins(DomainsCertsTab, {
     pinia: false,
     attachTo: document.body,
-    props: { workers },
+    props: { workers, ...extraProps },
   }).wrapper;
+
+const selectDropdownOption = async (wrapper, triggerTestId, optionText) => {
+  await wrapper.get(`[data-testid="${triggerTestId}"]`).trigger('pointerdown', { button: 0, ctrlKey: false });
+  await flushPromises();
+  await nextTick();
+  const option = [...document.body.querySelectorAll('[role="option"]')].find((el) =>
+    el.textContent?.includes(optionText),
+  );
+  expect(option).toBeDefined();
+  option.click();
+  await flushPromises();
+  await nextTick();
+};
+
+const openOverflowMenu = async (wrapper, triggerTestId) => {
+  const trigger = wrapper.get(`[data-testid="${triggerTestId}"]`);
+  await trigger.trigger('pointerdown', { button: 0, ctrlKey: false });
+  await trigger.trigger('click');
+  await flushPromises();
+  await nextTick();
+};
+
+const clickOverflowMenuItem = async (wrapper, triggerTestId, itemTestId) => {
+  await openOverflowMenu(wrapper, triggerTestId);
+  const item = document.body.querySelector(`[data-testid="${itemTestId}"]`);
+  expect(item).not.toBeNull();
+  await new DOMWrapper(item).trigger('click');
+  await flushPromises();
+  await nextTick();
+};
 
 const activateTab = async (tabButtonOrEl) => {
   const target = typeof tabButtonOrEl?.trigger === 'function' ? tabButtonOrEl : new DOMWrapper(tabButtonOrEl);
@@ -494,8 +527,10 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     expect(mockConfirmAction).toHaveBeenCalledTimes(1);
     expect(mockRequest).toHaveBeenCalledWith('/api/agent/certs/example.com', { method: 'DELETE' });
 
-    // 切换至 DNS 解析子 Tab 并验证统一紧凑表格列表与快捷绑定弹窗（无冗余 CF 状态徽标）
-    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
+    // 切换至 DNS 解析模式并验证统一紧凑表格列表与快捷绑定弹窗（无冗余 CF 状态徽标）
+    await wrapper.setProps({ subTab: 'dns' });
+    await flushPromises();
+    await nextTick();
 
     expect(wrapper.text()).not.toContain('DNS 凭据已就绪');
     expect(wrapper.find('[data-testid="dns-records-table"]').exists()).toBe(true);
@@ -552,9 +587,14 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await flushPromises();
     await nextTick();
 
-    // 1. 顶部凭据按钮直接跳转系统设置页的 DNS 服务商凭据锚点（不再页内重复弹窗）
-    expect(wrapper.get('[data-testid="manage-dns-providers-btn"]').text()).toContain('DNS 凭据 (2)');
-    await wrapper.get('[data-testid="manage-dns-providers-btn"]').trigger('click');
+    // 1. 右上角更多菜单中的凭据入口直接跳转系统设置页的 DNS 服务商凭据锚点（不再页内重复弹窗）
+    await openOverflowMenu(wrapper, 'certs-more-actions-trigger');
+    const manageProvidersItem = document.body.querySelector('[data-testid="manage-dns-providers-btn"]');
+    expect(manageProvidersItem).not.toBeNull();
+    expect(manageProvidersItem.textContent).toContain('DNS 凭据 (2)');
+    await new DOMWrapper(manageProvidersItem).trigger('click');
+    await flushPromises();
+    await nextTick();
     expect(mockPush).toHaveBeenCalledWith({
       path: '/panel/settings',
       query: { tab: 'service', focus: 'dns' },
@@ -585,8 +625,10 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
       }),
     });
 
-    // 3. 多凭据状态下 DNS 解析子 Tab 展示凭据切换器并按选定凭据查询 Zone
-    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
+    // 3. 多凭据状态下 DNS 解析模式展示凭据切换器并按选定凭据查询 Zone
+    await wrapper.setProps({ subTab: 'dns' });
+    await flushPromises();
+    await nextTick();
 
     const providerSelectTrigger = wrapper.get('[data-testid="dns-provider-select"]');
     await providerSelectTrigger.trigger('pointerdown', { button: 0, ctrlKey: false });
@@ -652,9 +694,11 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
       query: { tab: 'service', focus: 'dns' },
     });
 
-    // 2. 切换到 DNS 解析子 Tab 空状态时顶部栏固定展示「配置 DNS 凭据」，下方仅展示居中空状态
+    // 2. 切换到 DNS 解析模式空状态时顶部栏固定展示「配置 DNS 凭据」，下方仅展示居中空状态
     mockPush.mockClear();
-    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
+    await wrapper.setProps({ subTab: 'dns' });
+    await flushPromises();
+    await nextTick();
 
     expect(wrapper.find('[data-testid="dns-empty-unconfigured"]').exists()).toBe(true);
     const topManageBtn = wrapper.get('[data-testid="manage-dns-providers-btn"]');
@@ -666,7 +710,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     });
   });
 
-  it('AgentHubView 将域名与证书渲染为独立顶栏 Tab 并支持懒加载与切页保活', async () => {
+  it('AgentHubView 将 TLS 证书与 DNS 解析渲染为独立顶栏 Tab 并支持懒加载与共享缓存保活', async () => {
     const { wrapper } = mountWithPlugins(AgentHubView, {
       attachTo: document.body,
       stubs: {
@@ -678,6 +722,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         HostOverridesTab: true,
         GlobalOutboundsTab: true,
         RoutingProfilesTab: true,
+        BalancersPanel: true,
         InboundEditorModal: true,
         InboundTemplateModal: true,
         HostOverrideModal: true,
@@ -701,28 +746,36 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     expect(mockRequest.mock.calls.some(([u]) => u === '/api/agent/certs')).toBe(false);
 
     const tabs = wrapper.findAll('[role="tab"]');
-    const domainsTabBtn = tabs.find((b) => b.text().includes('域名与证书'));
+    const certsTabBtn = tabs.find((b) => b.text().includes('TLS 证书'));
+    const dnsTabBtn = tabs.find((b) => b.text().includes('DNS 解析'));
     const hostsTabBtn = tabs.find((b) => b.text().includes('服务器'));
-    expect(domainsTabBtn).toBeDefined();
-    expect(domainsTabBtn.text().trim()).toBe('域名与证书');
+    expect(certsTabBtn).toBeDefined();
+    expect(certsTabBtn.text().trim()).toBe('TLS 证书');
+    expect(dnsTabBtn).toBeDefined();
+    expect(dnsTabBtn.text().trim()).toBe('DNS 解析');
     expect(hostsTabBtn).toBeDefined();
     expect(hostsTabBtn.text().trim()).toBe('服务器');
 
-    // 点击顶栏 Tab 后懒挂载 DomainsCertsTab，默认停留在 TLS 证书子 Tab
-    await activateTab(domainsTabBtn);
+    // 点击顶栏 TLS 证书 Tab 后懒挂载 DomainsCertsTab
+    await activateTab(certsTabBtn);
     await flushPromises();
     await nextTick();
 
-    expect(agentStore.activeMainTab).toBe('domains');
-    expect(agentStore.activeDomainsSubTab).toBe('certs');
+    expect(agentStore.activeMainTab).toBe('certs');
     expect(mockRequest.mock.calls.filter(([u]) => u === '/api/agent/dns-providers')).toHaveLength(1);
     expect(wrapper.text()).toContain('custom.example.net');
 
-    // 切到其他 Tab 再切回，DOM 保活且不重复拉取 Cloudflare 凭据
+    // 切到 DNS 解析 Tab 时共享同一挂载实例与 SWR 缓存，不重复拉取凭据
+    await activateTab(dnsTabBtn);
+    expect(agentStore.activeMainTab).toBe('dns');
+    expect(wrapper.find('[data-testid="dns-records-table"]').exists()).toBe(true);
+    expect(mockRequest.mock.calls.filter(([u]) => u === '/api/agent/dns-providers')).toHaveLength(1);
+
+    // 切到其他 Tab 再切回，SWR 缓存生效不重复拉取 Cloudflare 凭据
     await activateTab(hostsTabBtn);
     expect(agentStore.activeMainTab).toBe('hosts');
-    await activateTab(domainsTabBtn);
-    expect(agentStore.activeMainTab).toBe('domains');
+    await activateTab(certsTabBtn);
+    expect(agentStore.activeMainTab).toBe('certs');
     expect(mockRequest.mock.calls.filter(([u]) => u === '/api/agent/dns-providers')).toHaveLength(1);
   });
 
@@ -741,8 +794,10 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await flushPromises();
     await nextTick();
 
-    // 切换到 DNS 解析子 Tab
-    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
+    // 切换到 DNS 解析模式
+    await wrapper.setProps({ subTab: 'dns' });
+    await flushPromises();
+    await nextTick();
     expect(wrapper.find('[data-testid="dns-batch-bar"]').exists()).toBe(false);
 
     // 1. 先点第 1 行 checkbox，再 Shift+Click 第 4 行行体，选中 [1..4]，保留第 0 行未选中
@@ -866,7 +921,9 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     await flushPromises();
     await nextTick();
 
-    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
+    await wrapper.setProps({ subTab: 'dns' });
+    await flushPromises();
+    await nextTick();
 
     // 1. 验证表头列顺序和名称与 Cloudflare 官方对齐：名称 | 类型 | 内容 | 代理状态 | TTL | 注释 | 操作
     const headerTexts = wrapper
@@ -896,11 +953,11 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     expect(visibleRowIds().slice(2)).toEqual(['rec-c', 'rec-a']); // TTL 120, 300 排在 TTL 1 (Auto) 之后
 
     // 3. 验证类型筛选、代理状态筛选、Shift 仅选当前筛选行与搜索/重置
-    await wrapper.get('[data-testid="dns-type-filter-TXT"]').trigger('click');
+    await selectDropdownOption(wrapper, 'dns-type-select', 'TXT');
     expect(visibleRowIds()).toEqual(['rec-c']);
 
-    await wrapper.get('[data-testid="dns-type-filter-all"]').trigger('click');
-    await wrapper.get('[data-testid="dns-proxy-filter-proxied"]').trigger('click');
+    await selectDropdownOption(wrapper, 'dns-type-select', '全部类型');
+    await selectDropdownOption(wrapper, 'dns-proxy-select', '已代理');
     expect(visibleRowIds()).toEqual(['rec-b', 'rec-d']);
 
     await wrapper.get('[data-testid="dns-row-checkbox-rec-b"]').trigger('click');
@@ -923,8 +980,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     URL.revokeObjectURL = mockRevokeObjectURL;
     const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     try {
-      await wrapper.get('[data-testid="dns-export-btn"]').trigger('click');
-      await flushPromises();
+      await clickOverflowMenuItem(wrapper, 'dns-more-actions-trigger', 'dns-export-btn');
       expect(mockRequest).toHaveBeenCalledWith('/api/agent/dns/zones/zone-1/dns/export?providerId=cf-1');
       expect(mockCreateObjectURL).toHaveBeenCalledTimes(1);
       expect(anchorClickSpy).toHaveBeenCalledTimes(1);
@@ -936,7 +992,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
     }
 
     // 5. 验证 BIND 导入弹窗
-    await wrapper.get('[data-testid="dns-import-btn"]').trigger('click');
+    await clickOverflowMenuItem(wrapper, 'dns-more-actions-trigger', 'dns-import-btn');
     await vi.dynamicImportSettled();
     await flushPromises();
     await nextTick();
@@ -996,7 +1052,9 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
 
     await flushPromises();
     await nextTick();
-    await activateTab(wrapper.findAll('[data-testid="domains-subtabs"] [role="tab"]')[1]);
+    await wrapper.setProps({ subTab: 'dns' });
+    await flushPromises();
+    await nextTick();
 
     const getHeaderTexts = () =>
       wrapper
@@ -1300,6 +1358,7 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
         HostOverridesTab: true,
         GlobalOutboundsTab: true,
         RoutingProfilesTab: true,
+        BalancersPanel: true,
         InboundEditorModal: true,
         InboundTemplateModal: true,
         HostOverrideModal: true,
@@ -1371,5 +1430,55 @@ describe('DomainsCertsTab 与 AgentHubView NPM 风格域名与证书管理', () 
       workersCallsBefore,
     );
     expect(agentStore.activeMainTab).toBe('hosts');
+  });
+
+  it('支持 DNS 列表 Cloudflare 风格分页（25/50/100）、跨页保留选中及每页条数持久化', async () => {
+    localStorage.removeItem('mihub_cf_dns_page_size');
+    const manyRecords = Array.from({ length: 60 }, (_, idx) => ({
+      id: `rec-${idx + 1}`,
+      type: 'A',
+      name: `node-${idx + 1}.example.com`,
+      content: `10.0.0.${(idx % 250) + 1}`,
+      ttl: 1,
+      proxied: false,
+    }));
+    mockRequest.mockImplementation(createDefaultRouter({ dnsRecords: manyRecords }));
+
+    const wrapper = mountDomainsTab(SAMPLE_WORKERS, { subTab: 'dns' });
+    await flushPromises();
+    await nextTick();
+
+    const visibleRowIds = () =>
+      wrapper
+        .findAll('[data-testid^="dns-record-row-"]')
+        .map((tr) => tr.attributes('data-testid')?.replace('dns-record-row-', ''));
+
+    // 默认每页 25 条，显示第 1-25 条，且分页条使用分割线通栏而非嵌套 bezel-card
+    expect(visibleRowIds()).toHaveLength(25);
+    expect(visibleRowIds()[0]).toBe('rec-1');
+    expect(visibleRowIds()[24]).toBe('rec-25');
+    expect(wrapper.get('[data-testid="pagination-range-summary"]').text()).toBe('显示 1 - 25 / 共 60 条');
+    expect(wrapper.get('[data-testid="panel-pagination"]').classes()).not.toContain('bezel-card');
+
+    // 全选当前页（25 条），翻到第 2 页后仍保留已选 25 条，且第 2 页展示 rec-26..rec-50
+    await wrapper.get('[data-testid="dns-select-all-checkbox"]').trigger('click');
+    expect(wrapper.get('[data-testid="dns-batch-count"]').text()).toBe('已选 25 条');
+
+    await wrapper.get('button[aria-label="下一页"]').trigger('click');
+    await flushPromises();
+    await nextTick();
+
+    expect(visibleRowIds()).toHaveLength(25);
+    expect(visibleRowIds()[0]).toBe('rec-26');
+    expect(visibleRowIds()[24]).toBe('rec-50');
+    expect(wrapper.get('[data-testid="pagination-range-summary"]').text()).toBe('显示 26 - 50 / 共 60 条');
+    expect(wrapper.get('[data-testid="dns-batch-count"]').text()).toBe('已选 25 条');
+
+    // 切换每页 50 条后回到第 1 页并持久化至 localStorage
+    await selectDropdownOption(wrapper, 'pagination-page-size-select', '50');
+    expect(visibleRowIds()).toHaveLength(50);
+    expect(visibleRowIds()[0]).toBe('rec-1');
+    expect(wrapper.get('[data-testid="pagination-range-summary"]').text()).toBe('显示 1 - 50 / 共 60 条');
+    expect(localStorage.getItem('mihub_cf_dns_page_size')).toBe('50');
   });
 });

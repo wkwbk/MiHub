@@ -135,6 +135,11 @@ vi.mock('@/components/agents/RoutingProfilesTab.vue', () => ({
   __isTeleport: false,
   default: { name: 'RoutingProfilesTab', template: '<div />' },
 }));
+vi.mock('@/components/agents/BalancersPanel.vue', () => ({
+  __esModule: true,
+  __isTeleport: false,
+  default: { name: 'BalancersPanel', template: '<div />' },
+}));
 vi.mock('@/components/agents/modals/InboundEditorModal.vue', () => ({
   __esModule: true,
   __isTeleport: false,
@@ -322,7 +327,7 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
     wrapper2.unmount();
   });
 
-  it('AgentHubView syncs tab to ?tab= and sessionStorage, restores domains tab (mounted) on refresh/re-enter, and respects explicit ?tab=inbounds', async () => {
+  it('AgentHubView syncs tab to ?tab= and sessionStorage, restores certs tab (mounted) on refresh/re-enter, and respects explicit ?tab=inbounds', async () => {
     const router1 = await createTestRouter('/panel/hosts');
     const wrapper1 = mountView(AgentHubView, router1, {
       HostSidebar: true,
@@ -333,20 +338,21 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
       HostOverridesTab: true,
       GlobalOutboundsTab: true,
       RoutingProfilesTab: true,
+      BalancersPanel: true,
     });
     await flushPromises();
 
-    const domainsBtn = wrapper1.findAll('[role="tab"]').find((b) => b.text().includes('域名与证书'));
-    expect(domainsBtn).toBeDefined();
-    await domainsBtn.trigger('mousedown', { button: 0 });
+    const certsBtn = wrapper1.findAll('[role="tab"]').find((b) => b.text().includes('TLS 证书'));
+    expect(certsBtn).toBeDefined();
+    await certsBtn.trigger('mousedown', { button: 0 });
     await flushPromises();
 
-    expect(sessionStorage.getItem(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('domains');
-    expect(router1.currentRoute.value.query.tab).toBe('domains');
+    expect(sessionStorage.getItem(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY)).toBe('certs');
+    expect(router1.currentRoute.value.query.tab).toBe('certs');
     expect(wrapper1.find('[data-testid="stub-domains-certs"]').exists()).toBe(true);
     wrapper1.unmount();
 
-    // Re-enter /panel/hosts without query (new pinia simulates browser refresh) -> restores domains
+    // Re-enter /panel/hosts without query (new pinia simulates browser refresh) -> restores certs
     pinia = createPinia();
     setActivePinia(pinia);
     const router2 = await createTestRouter('/panel/hosts');
@@ -360,15 +366,16 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
       HostOverridesTab: true,
       GlobalOutboundsTab: true,
       RoutingProfilesTab: true,
+      BalancersPanel: true,
     });
     await flushPromises();
 
-    expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'domains' } });
-    expect(router2.currentRoute.value.query.tab).toBe('domains');
+    expect(replaceSpy).toHaveBeenCalledWith({ query: { tab: 'certs' } });
+    expect(router2.currentRoute.value.query.tab).toBe('certs');
     expect(wrapper2.find('[data-testid="stub-domains-certs"]').exists()).toBe(true);
     wrapper2.unmount();
 
-    // Explicit ?tab=inbounds overrides remembered domains tab
+    // Explicit ?tab=inbounds overrides remembered certs tab
     pinia = createPinia();
     setActivePinia(pinia);
     const router3 = await createTestRouter('/panel/hosts?tab=inbounds');
@@ -381,6 +388,7 @@ describe('Unified Strategy A workspace tab memory (URL sync + sessionStorage)', 
       HostOverridesTab: true,
       GlobalOutboundsTab: true,
       RoutingProfilesTab: true,
+      BalancersPanel: true,
     });
     await flushPromises();
 

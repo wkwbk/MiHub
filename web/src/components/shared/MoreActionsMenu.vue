@@ -8,11 +8,13 @@ withDefaults(
   defineProps<{
     menuWidthClass?: string;
     triggerClass?: string;
+    triggerTestId?: string;
     ariaLabel?: string;
   }>(),
   {
     menuWidthClass: 'w-36',
     triggerClass: 'h-8 w-8 border-line',
+    triggerTestId: '',
     ariaLabel: '',
   },
 );
@@ -30,6 +32,7 @@ withDefaults(
               triggerClass,
             )
           "
+          :data-testid="triggerTestId || undefined"
           :title="ariaLabel || t('actions.bulkActions')"
           type="button"
           @click.stop

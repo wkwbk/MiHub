@@ -7,6 +7,7 @@ import {
   fetchAgentObservatory,
   fetchAgentOutbounds,
   fetchAgentRoutingProfiles,
+  fetchAgentUsers,
   fetchAgentWorkerOutbounds,
   fetchAgentWorkers,
 } from '@/lib/agent-api.js';
@@ -20,12 +21,14 @@ import type {
   ObservatoryConfig,
   OutboundSpec,
   RoutingProfileSpec,
+  UserSpec,
   WorkerInfo,
 } from '@/core/agent-types.js';
 
 export type AgentRefreshDomain =
   | 'workers'
   | 'inbounds'
+  | 'users'
   | 'hosts'
   | 'outbounds'
   | 'routing'
@@ -39,10 +42,13 @@ export type AgentTableDomain = Exclude<AgentRefreshDomain, 'workerOutbounds'>;
 export const AGENT_TAB_DOMAINS: Record<AgentMainTab, readonly AgentTableDomain[]> = {
   hosts: [],
   inbounds: ['inbounds'],
+  users: ['inbounds', 'hosts', 'users'],
   endpoints: ['inbounds', 'hosts'],
   outbounds: ['outbounds'],
-  routing: ['routing', 'balancers', 'observatory'],
-  domains: [],
+  routing: ['routing', 'balancers'],
+  balancers: ['balancers', 'observatory'],
+  certs: [],
+  dns: [],
 };
 
 export const HOST_DETAIL_DOMAINS: readonly AgentTableDomain[] = ['inbounds', 'routing'];
@@ -73,6 +79,7 @@ export interface UseAgentHubDataOptions {
   workersLoaded?: Ref<boolean>;
   workerTags: Ref<string[]>;
   inbounds: Ref<InboundSpec[]>;
+  users: Ref<UserSpec[]>;
   hostOverrides: Ref<HostOverrideSpec[]>;
   globalOutbounds: Ref<GlobalOutboundSpec[]>;
   routingProfiles: Ref<RoutingProfileSpec[]>;
@@ -162,6 +169,7 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
   const ALL_REFRESH_DOMAINS: AgentTableDomain[] = [
     'workers',
     'inbounds',
+    'users',
     'hosts',
     'outbounds',
     'routing',
@@ -196,6 +204,13 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       apply: (raw) => {
         const res = raw as { inbounds?: InboundSpec[] };
         options.inbounds.value = Array.isArray(res.inbounds) ? res.inbounds : [];
+      },
+    },
+    users: {
+      fetch: (signal) => fetchAgentUsers<{ success: boolean; users?: UserSpec[] }>(signal).catch(() => null),
+      apply: (raw) => {
+        const res = raw as { users?: UserSpec[] };
+        if (Array.isArray(res.users)) options.users.value = res.users;
       },
     },
     hosts: {
@@ -324,7 +339,7 @@ export function useAgentHubData(options: UseAgentHubDataOptions) {
       domains.push('workerOutbounds');
     }
     await refreshDomains(domains, { showMainLoading: true });
-    if (options.activeMainTab.value === 'domains') {
+    if (options.activeMainTab.value === 'certs' || options.activeMainTab.value === 'dns') {
       await options.refreshDomainsTab();
     }
     if (!options.isUnmounted()) {

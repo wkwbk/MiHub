@@ -133,7 +133,7 @@ describe('logout and 401 full memory and query cache cleanup', () => {
 
     sessionStorage.setItem(DASHBOARD_ACTIVE_TAB_STORAGE_KEY, 'analytics');
     sessionStorage.setItem(SUBSCRIPTION_HUB_ACTIVE_TAB_STORAGE_KEY, 'profiles');
-    sessionStorage.setItem(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, 'domains');
+    sessionStorage.setItem(AGENT_HUB_ACTIVE_TAB_STORAGE_KEY, 'certs');
     sessionStorage.setItem(LOGS_CENTER_ACTIVE_TAB_STORAGE_KEY, 'audit');
     sessionStorage.setItem(SETTINGS_ACTIVE_TAB_STORAGE_KEY, 'system');
 

@@ -3,16 +3,20 @@ import { defineAsyncPanel } from '@/utils/async-panel.js';
 
 const loadHostDetailPanel = () => import('@/components/agents/HostDetailPanel.vue');
 const loadInboundListTab = () => import('@/components/agents/InboundListTab.vue');
+const loadUsersListTab = () => import('@/components/agents/UsersListTab.vue');
 const loadDomainsCertsTab = () => import('@/components/agents/DomainsCertsTab.vue');
 const loadHostOverridesTab = () => import('@/components/agents/HostOverridesTab.vue');
 const loadGlobalOutboundsTab = () => import('@/components/agents/GlobalOutboundsTab.vue');
 const loadRoutingProfilesTab = () => import('@/components/agents/RoutingProfilesTab.vue');
+const loadBalancersPanel = () => import('@/components/agents/BalancersPanel.vue');
 
 const HostDetailPanel = defineAsyncPanel(loadHostDetailPanel, { skeleton: 'overview' });
 const InboundListTab = defineAsyncPanel(loadInboundListTab, { skeleton: 'table' });
+const UsersListTab = defineAsyncPanel(loadUsersListTab, { skeleton: 'table' });
 const HostOverridesTab = defineAsyncPanel(loadHostOverridesTab, { skeleton: 'table' });
 const GlobalOutboundsTab = defineAsyncPanel(loadGlobalOutboundsTab, { skeleton: 'table' });
 const RoutingProfilesTab = defineAsyncPanel(loadRoutingProfilesTab, { skeleton: 'table' });
+const BalancersPanel = defineAsyncPanel(loadBalancersPanel, { skeleton: 'table' });
 const DomainsCertsTab = defineAsyncPanel(loadDomainsCertsTab, { skeleton: 'table' });
 </script>
 
@@ -26,7 +30,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Globe,
+  Cloud,
+  GitFork,
   Globe2,
   Layers,
   Loader2,
@@ -34,6 +39,8 @@ import {
   RefreshCw,
   Route,
   Server,
+  ShieldCheck,
+  Users,
   Wifi,
   WifiOff,
 } from '@lucide/vue';
@@ -86,6 +93,9 @@ const loadWorkerLogsModal = () => import('@/components/agents/modals/WorkerLogsM
 const loadMasterOpsModals = () => import('@/components/agents/modals/MasterOpsModals.vue');
 const loadDeleteWorkerModal = () => import('@/components/agents/modals/DeleteWorkerModal.vue');
 const loadQuickBindDnsModal = () => import('@/components/agents/modals/QuickBindDnsModal.vue');
+const loadAgentUserEditorModal = () => import('@/components/agents/modals/AgentUserEditorModal.vue');
+const loadAgentUserLinksModal = () => import('@/components/agents/modals/AgentUserLinksModal.vue');
+const loadAgentUserTrafficModal = () => import('@/components/agents/modals/AgentUserTrafficModal.vue');
 
 const QRCodeModal = defineAsyncComponent(loadQRCodeModal);
 const InboundEditorModal = defineAsyncComponent(loadInboundEditorModal);
@@ -100,13 +110,19 @@ const WorkerLogsModal = defineAsyncComponent(loadWorkerLogsModal);
 const MasterOpsModals = defineAsyncComponent(loadMasterOpsModals);
 const DeleteWorkerModal = defineAsyncComponent(loadDeleteWorkerModal);
 const QuickBindDnsModal = defineAsyncComponent(loadQuickBindDnsModal);
+const AgentUserEditorModal = defineAsyncComponent(loadAgentUserEditorModal);
+const AgentUserLinksModal = defineAsyncComponent(loadAgentUserLinksModal);
+const AgentUserTrafficModal = defineAsyncComponent(loadAgentUserTrafficModal);
 
 const MAIN_TAB_PREFETCH_LOADERS: Partial<Record<AgentMainTab, PrefetchLoader>> = {
   inbounds: loadInboundListTab,
+  users: loadUsersListTab,
   endpoints: loadHostOverridesTab,
   outbounds: loadGlobalOutboundsTab,
   routing: loadRoutingProfilesTab,
-  domains: loadDomainsCertsTab,
+  balancers: loadBalancersPanel,
+  certs: loadDomainsCertsTab,
+  dns: loadDomainsCertsTab,
 };
 const {
   endpoint,
@@ -124,8 +140,8 @@ const {
   selectedWorkerId,
   hostDetailOpen,
   activeMainTab,
-  activeDomainsSubTab,
   inbounds,
+  users: agentUsers,
   hostOverrides,
   globalOutbounds,
   routingProfiles,
@@ -150,7 +166,7 @@ const {
   updateScrollHints: updateTabsScrollHints,
   syncTabToRoute: syncMainTabToRoute,
 } = useWorkspaceTabs<AgentMainTab>({
-  tabs: ['hosts', 'inbounds', 'endpoints', 'outbounds', 'routing', 'domains'],
+  tabs: ['hosts', 'inbounds', 'users', 'endpoints', 'outbounds', 'routing', 'balancers', 'certs', 'dns'],
   defaultTab: 'hosts',
   storageKey: AGENT_HUB_ACTIVE_TAB_STORAGE_KEY,
   activeTabRef: activeMainTab,
@@ -160,10 +176,13 @@ const inboundFilterWorkerId = ref('');
 const mainTabs = computed<Array<{ id: AgentMainTab; label: string; icon: Component }>>(() => [
   { id: 'hosts', label: t('agents.hub.tabHosts'), icon: Server },
   { id: 'inbounds', label: t('agents.hub.tabInbounds'), icon: Layers },
+  { id: 'users', label: t('agents.hub.tabUsers'), icon: Users },
   { id: 'endpoints', label: t('agents.hub.tabEndpoints'), icon: Network },
   { id: 'outbounds', label: t('agents.hub.tabOutbounds'), icon: Globe2 },
   { id: 'routing', label: t('agents.hub.tabRouting'), icon: Route },
-  { id: 'domains', label: t('agents.hub.domainCerts'), icon: Globe },
+  { id: 'balancers', label: t('agents.hub.tabBalancers'), icon: GitFork },
+  { id: 'certs', label: t('agents.hub.tabCerts'), icon: ShieldCheck },
+  { id: 'dns', label: t('agents.hub.tabDns'), icon: Cloud },
 ]);
 
 const domainsTabRef = ref<{ refresh: () => Promise<void>; refreshDnsRecords?: () => Promise<void> } | null>(null);
@@ -204,6 +223,12 @@ const {
   deleteTargetWorker,
   quickBindModalOpen,
   quickBindTargetWorkerId,
+  agentUserModalOpen,
+  editingAgentUser,
+  agentUserLinksModalOpen,
+  linksTargetAgentUser,
+  agentUserTrafficModalOpen,
+  trafficTargetAgentUser,
   lazyModals,
   anyModalOpen,
   handleHostQuickBindDns,
@@ -224,6 +249,10 @@ const {
   openNewOnboardModal,
   openEditDialWorker,
   openDeleteWorkerModal,
+  openCreateAgentUser,
+  openEditAgentUser,
+  openAgentUserLinks,
+  openAgentUserTraffic,
 } = useAgentHubModals({ selectedWorker });
 
 const hidePublicIp = ref(readRawPreference(HIDE_IP_STORAGE_KEY) === '1');
@@ -282,7 +311,7 @@ watch(activeMainTab, (tab) => {
   if (tab !== 'hosts') {
     hostDetailOpen.value = false;
   }
-  if (tab === 'domains') {
+  if (tab === 'certs' || tab === 'dns') {
     abortInFlightResourceRefresh();
     return;
   }
@@ -350,6 +379,7 @@ const {
   workersLoaded,
   workerTags,
   inbounds,
+  users: agentUsers,
   hostOverrides,
   globalOutbounds,
   routingProfiles,
@@ -366,7 +396,7 @@ const {
   handleQuickBindSaved,
   selectWorker,
   handleInboundSaved,
-  jumpToProfile,
+  handleAgentUserSaved,
   jumpToInboundsForWorker,
   handleTemplateDeployed,
   handleHostOverrideSaved,
@@ -448,6 +478,7 @@ function scheduleModalPrefetchIfMounted() {
     loadHostOverridesTab,
     loadGlobalOutboundsTab,
     loadRoutingProfilesTab,
+    loadBalancersPanel,
     loadDomainsCertsTab,
   ]);
 }
@@ -519,6 +550,7 @@ onMounted(async () => {
       agentStore.markDomainsLoaded([
         'workers',
         'inbounds',
+        'users',
         'hosts',
         'outbounds',
         'routing',
@@ -956,14 +988,29 @@ onUnmounted(() => {
             @create="openCreateInbound"
             @edit="openEditInbound"
             @flash="setFlash"
-            @open-profile="jumpToProfile"
-            @refresh="refreshDomains(['workers', 'inbounds'])"
+            @refresh="refreshDomains(['workers', 'inbounds', 'users'])"
             @update:filter-worker-id="
               (id) => {
                 inboundFilterWorkerId = id;
               }
             "
             @deploy-template="openDeployTemplate(inboundFilterWorkerId || undefined)"
+          />
+        </section>
+
+        <!-- 2b. Self-Hosted Proxy Users -->
+        <section v-else-if="activeMainTab === 'users'" key="users" class="w-full">
+          <UsersListTab
+            :inbounds="inbounds"
+            :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.users)"
+            :users="agentUsers"
+            :workers="workers"
+            @create="openCreateAgentUser"
+            @edit="openEditAgentUser"
+            @flash="setFlash"
+            @links="openAgentUserLinks"
+            @refresh="refreshDomains(['workers', 'inbounds', 'users', 'health'])"
+            @traffic="openAgentUserTraffic"
           />
         </section>
 
@@ -996,32 +1043,42 @@ onUnmounted(() => {
           />
         </section>
 
-        <!-- 6. Global Routing Profiles, Balancers & Route Tester -->
+        <!-- 6. Global Routing Profiles & Route Tester -->
         <section v-else-if="activeMainTab === 'routing'" key="routing" class="w-full">
           <RoutingProfilesTab
-            :balancers="balancers"
             :inbounds="inbounds"
             :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.routing)"
-            :observatory="observatory"
             :profiles="routingProfiles"
             :workers="workers"
             @clone="openCloneRoutingProfile"
             @create="openCreateRoutingProfile"
             @edit="openEditRoutingProfile"
             @flash="setFlash"
-            @refresh="refreshDomains(['workers', 'routing', 'balancers', 'observatory'])"
-            @create-balancer="openCreateBalancer"
-            @edit-balancer="openEditBalancer"
+            @refresh="refreshDomains(['workers', 'routing', 'balancers'])"
           />
         </section>
 
-        <!-- 7. Cloudflare Domains & DNS-01 Certificates (SWR-cached) -->
-        <section v-else-if="activeMainTab === 'domains'" key="domains" class="w-full">
+        <!-- 7. Global Load Balancers & Observatory -->
+        <section v-else-if="activeMainTab === 'balancers'" key="balancers" class="w-full">
+          <BalancersPanel
+            :balancers="balancers"
+            :loading="!initialLoaded || !agentStore.areDomainsLoaded(AGENT_TAB_DOMAINS.balancers)"
+            :observatory="observatory"
+            :workers="workers"
+            @create="openCreateBalancer"
+            @edit="openEditBalancer"
+            @flash="setFlash"
+            @refresh="refreshDomains(['workers', 'routing', 'balancers', 'observatory'])"
+          />
+        </section>
+
+        <!-- 8 & 9. TLS Certificates & DNS Records (Shared SWR-cached panel) -->
+        <section v-else-if="activeMainTab === 'certs' || activeMainTab === 'dns'" key="domains-certs" class="w-full">
           <DomainsCertsTab
             ref="domainsTabRef"
-            v-model:sub-tab="activeDomainsSubTab"
             :hide-ip="hidePublicIp"
             :live-connected="isAgentStreamConnected"
+            :sub-tab="activeMainTab === 'dns' ? 'dns' : 'certs'"
             :workers="workers"
             @flash="setFlash"
             @refresh-workers="refreshDomains(['workers', 'inbounds'])"
@@ -1176,6 +1233,33 @@ onUnmounted(() => {
       @flash="setFlash"
       @manage-providers="openDnsProviderSettings"
       @saved="handleQuickBindSaved"
+    />
+    <AgentUserEditorModal
+      v-if="lazyModals.agentUser"
+      v-model:show="agentUserModalOpen"
+      :editing-user="editingAgentUser"
+      :inbounds="inbounds"
+      :workers="workers"
+      @flash="setFlash"
+      @saved="handleAgentUserSaved"
+    />
+    <AgentUserLinksModal
+      v-if="lazyModals.agentUserLinks"
+      v-model:show="agentUserLinksModalOpen"
+      :user="linksTargetAgentUser"
+      @flash="setFlash"
+      @open-qrcode="
+        (payload) => {
+          qrModalTitle = payload.title;
+          qrModalUrl = payload.url;
+          qrModalOpen = true;
+        }
+      "
+    />
+    <AgentUserTrafficModal
+      v-if="lazyModals.agentUserTraffic"
+      v-model:show="agentUserTrafficModalOpen"
+      :user="trafficTargetAgentUser"
     />
   </div>
 </template>

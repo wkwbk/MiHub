@@ -7,9 +7,9 @@ import (
 )
 
 const (
-	SelfHostedModeAll      = "all"
-	SelfHostedModeSelector = "selector"
-	SelfHostedModeManual   = "manual"
+	ScopeModeAll      = "all"
+	ScopeModeSelector = "selector"
+	ScopeModeManual   = "manual"
 
 	TagMatchModeAny = "any"
 	TagMatchModeAll = "all"
@@ -18,6 +18,37 @@ const (
 	HostOverrideModeOverrideOnly = "override_only"
 	HostOverrideModeDirectOnly   = "direct_only"
 )
+
+// InboundScope defines declarative self-hosted worker/inbound authorization & rendering rules owned by an Agent User.
+type InboundScope struct {
+	Enabled            bool     `json:"enabled"`
+	Mode               string   `json:"mode,omitempty"` // "all" | "selector" (default) | "manual"
+	WorkerIDs          []string `json:"workerIds,omitempty"`
+	Regions            []string `json:"regions,omitempty"`
+	WorkerTags         []string `json:"workerTags,omitempty"`
+	TagMatchMode       string   `json:"tagMatchMode,omitempty"` // "any" (default) | "all"
+	Protocols          []string `json:"protocols,omitempty"`
+	Cores              []string `json:"cores,omitempty"`
+	InboundTags        []string `json:"inboundTags,omitempty"`
+	InboundIDs         []string `json:"inboundIds,omitempty"`
+	ExcludeInboundIDs  []string `json:"excludeInboundIds,omitempty"`
+	SkipOfflineWorkers bool     `json:"skipOfflineWorkers,omitempty"`
+	HostOverrideMode   string   `json:"hostOverrideMode,omitempty"` // "both" (default) | "override_only" | "direct_only"
+	IncludeClientless  *bool    `json:"includeClientless,omitempty"`
+	NameTemplate       string   `json:"nameTemplate,omitempty"`
+}
+
+// DefaultInboundScope returns a safe, disabled-by-default InboundScope (never implicitly authorizes inbounds).
+func DefaultInboundScope() InboundScope {
+	defaultTrue := true
+	return InboundScope{
+		Enabled:           false,
+		Mode:              ScopeModeSelector,
+		TagMatchMode:      TagMatchModeAny,
+		HostOverrideMode:  HostOverrideModeBoth,
+		IncludeClientless: &defaultTrue,
+	}
+}
 
 // EffectiveTelemetryKey returns the immutable telemetry tracking key for a user, defaulting to ID.
 func (u UserSpec) EffectiveTelemetryKey() string {
@@ -107,24 +138,24 @@ func normalizeTrimmedIDs(raw []string) []string {
 }
 
 // EffectiveIncludeClientless returns true by default unless explicitly set to false.
-func (s ProfileSelfHostedSource) EffectiveIncludeClientless() bool {
+func (s InboundScope) EffectiveIncludeClientless() bool {
 	if s.IncludeClientless == nil {
 		return true
 	}
 	return *s.IncludeClientless
 }
 
-// Normalized validates and returns a canonical copy of ProfileSelfHostedSource.
-func (s ProfileSelfHostedSource) Normalized() (ProfileSelfHostedSource, error) {
+// Normalized validates and returns a canonical copy of InboundScope.
+func (s InboundScope) Normalized() (InboundScope, error) {
 	out := s
 	mode := strings.ToLower(strings.TrimSpace(out.Mode))
 	switch mode {
-	case "", SelfHostedModeAll:
-		out.Mode = SelfHostedModeAll
-	case SelfHostedModeSelector, SelfHostedModeManual:
+	case "", ScopeModeSelector:
+		out.Mode = ScopeModeSelector
+	case ScopeModeAll, ScopeModeManual:
 		out.Mode = mode
 	default:
-		return ProfileSelfHostedSource{}, fmt.Errorf("selfHostedSource.mode 仅支持 all、selector 或 manual")
+		return InboundScope{}, fmt.Errorf("scope.mode 仅支持 all、selector 或 manual")
 	}
 
 	tagMatch := strings.ToLower(strings.TrimSpace(out.TagMatchMode))
@@ -134,7 +165,7 @@ func (s ProfileSelfHostedSource) Normalized() (ProfileSelfHostedSource, error) {
 	case TagMatchModeAll:
 		out.TagMatchMode = TagMatchModeAll
 	default:
-		return ProfileSelfHostedSource{}, fmt.Errorf("selfHostedSource.tagMatchMode 仅支持 any 或 all")
+		return InboundScope{}, fmt.Errorf("scope.tagMatchMode 仅支持 any 或 all")
 	}
 
 	hostOverrideMode := strings.ToLower(strings.TrimSpace(out.HostOverrideMode))
@@ -144,7 +175,7 @@ func (s ProfileSelfHostedSource) Normalized() (ProfileSelfHostedSource, error) {
 	case HostOverrideModeOverrideOnly, HostOverrideModeDirectOnly:
 		out.HostOverrideMode = hostOverrideMode
 	default:
-		return ProfileSelfHostedSource{}, fmt.Errorf("selfHostedSource.hostOverrideMode 仅支持 both、override_only 或 direct_only")
+		return InboundScope{}, fmt.Errorf("scope.hostOverrideMode 仅支持 both、override_only 或 direct_only")
 	}
 
 	out.WorkerIDs = normalizeTrimmedIDs(out.WorkerIDs)
@@ -159,39 +190,54 @@ func (s ProfileSelfHostedSource) Normalized() (ProfileSelfHostedSource, error) {
 	if out.IncludeClientless == nil {
 		defaultTrue := true
 		out.IncludeClientless = &defaultTrue
+	} else {
+		v := *out.IncludeClientless
+		out.IncludeClientless = &v
 	}
 	return out, nil
 }
 
-// ParseProfileSelfHostedSource decodes a raw JSON/map representation into a validated ProfileSelfHostedSource.
-func ParseProfileSelfHostedSource(raw any) (ProfileSelfHostedSource, bool, error) {
+// NormalizeInboundScope returns a canonicalized InboundScope, falling back to safe defaults for unrecognized enums.
+func NormalizeInboundScope(in InboundScope) InboundScope {
+	out := in
+	switch strings.ToLower(strings.TrimSpace(out.Mode)) {
+	case ScopeModeAll, ScopeModeSelector, ScopeModeManual:
+		out.Mode = strings.ToLower(strings.TrimSpace(out.Mode))
+	default:
+		out.Mode = ScopeModeSelector
+	}
+	switch strings.ToLower(strings.TrimSpace(out.TagMatchMode)) {
+	case TagMatchModeAll:
+		out.TagMatchMode = TagMatchModeAll
+	default:
+		out.TagMatchMode = TagMatchModeAny
+	}
+	switch strings.ToLower(strings.TrimSpace(out.HostOverrideMode)) {
+	case HostOverrideModeOverrideOnly, HostOverrideModeDirectOnly:
+		out.HostOverrideMode = strings.ToLower(strings.TrimSpace(out.HostOverrideMode))
+	default:
+		out.HostOverrideMode = HostOverrideModeBoth
+	}
+	norm, _ := out.Normalized()
+	return norm
+}
+
+// ParseInboundScope decodes a raw JSON/map representation into a validated InboundScope.
+func ParseInboundScope(raw any) (InboundScope, bool, error) {
 	if raw == nil {
-		return ProfileSelfHostedSource{}, false, nil
+		return DefaultInboundScope(), false, nil
 	}
 	b, err := json.Marshal(raw)
 	if err != nil {
-		return ProfileSelfHostedSource{}, false, fmt.Errorf("selfHostedSource 格式错误")
+		return InboundScope{}, false, fmt.Errorf("scope 格式错误")
 	}
-	var src ProfileSelfHostedSource
-	if err := json.Unmarshal(b, &src); err != nil {
-		return ProfileSelfHostedSource{}, false, fmt.Errorf("selfHostedSource 必须为有效对象")
+	var scope InboundScope
+	if err := json.Unmarshal(b, &scope); err != nil {
+		return InboundScope{}, false, fmt.Errorf("scope 必须为有效对象")
 	}
-	norm, err := src.Normalized()
+	norm, err := scope.Normalized()
 	if err != nil {
-		return ProfileSelfHostedSource{}, false, err
+		return InboundScope{}, false, err
 	}
 	return norm, true, nil
-}
-
-// ToMap converts a ProfileSelfHostedSource into a JSON-compatible map for profile JSON persistence.
-func (s ProfileSelfHostedSource) ToMap() map[string]any {
-	b, err := json.Marshal(s)
-	if err != nil {
-		return nil
-	}
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		return nil
-	}
-	return m
 }

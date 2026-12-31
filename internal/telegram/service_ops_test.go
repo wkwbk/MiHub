@@ -208,30 +208,24 @@ func TestTelegramProfilesDualModeBadgesAndPureNodes(t *testing.T) {
 		t.Fatalf("PutManualNode: %v", err)
 	}
 	if err := data.PutProfile(ctx, map[string]any{
-		"id":      "prof-1",
-		"name":    "Family DualMode",
-		"enabled": true,
-		"selfHostedSource": map[string]any{
-			"enabled": true,
-			"mode":    "all",
-		},
+		"id":              "prof-1",
+		"name":            "Family DualMode",
+		"enabled":         true,
+		"selfHostedUsers": []string{"usr-alice"},
 	}); err != nil {
 		t.Fatalf("PutProfile: %v", err)
 	}
-	if _, err := database.Writer.ExecContext(ctx,
-		`INSERT INTO agent_users (id, kind, enabled, email, data, updated_at) VALUES (?, 'standard', 1, ?, ?, '2026-01-01T00:00:00Z')`,
-		"usr-alice", "Alice", `{"id":"usr-alice","email":"Alice","kind":"standard","enable":true,"uuid":"11111111-2222-3333-4444-555555555555","password":"pw-alice"}`,
-	); err != nil {
-		t.Fatalf("insert agent_user: %v", err)
-	}
-	if _, err := data.UpsertUserSubscription(ctx, repo.UserSubscription{
-		UserID:         "usr-alice",
+	if _, err := data.UpsertSubUser(ctx, repo.SubUser{
+		ID:             "su-alice",
+		Name:           "Alice",
+		Kind:           repo.SubUserKindStandard,
+		Enabled:        true,
 		PlanID:         "prof-1",
 		Token:          "tok-alice",
 		NotifyOnAccess: true,
 		PortalMode:     "inherit",
 	}); err != nil {
-		t.Fatalf("UpsertUserSubscription: %v", err)
+		t.Fatalf("UpsertSubUser: %v", err)
 	}
 
 	var (
@@ -301,7 +295,7 @@ func TestTelegramProfilesDualModeBadgesAndPureNodes(t *testing.T) {
 	mu.Lock()
 	joined := strings.Join(sentMsgs, "\n---\n")
 	mu.Unlock()
-	if !strings.Contains(joined, "Family DualMode") || !strings.Contains(joined, "🖥️ 自建源") || !strings.Contains(joined, "👤 1 用户") {
+	if !strings.Contains(joined, "Family DualMode") || !strings.Contains(joined, "🖥️ 1 用户") || !strings.Contains(joined, "🔗 1 订阅链接") {
 		t.Fatalf("expected /profiles output to include badges, got:\n%s", joined)
 	}
 	if !strings.Contains(joined, "Pure Manual HK") {

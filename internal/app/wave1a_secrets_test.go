@@ -83,16 +83,16 @@ func TestWave1AStartupSecretMigrationAndAtRestEncryption(t *testing.T) {
 	}
 	nowMs := time.Now().UnixMilli()
 	if _, err := seedDB.Writer.ExecContext(ctx,
-		`INSERT INTO agent_users (id, kind, enabled, email, data, updated_at) VALUES (?, 'temporary', 1, ?, ?, '2026-01-01T00:00:00Z')`,
-		"usr_1", "ShareUser1", `{"id":"usr_1","email":"ShareUser1","kind":"temporary","enable":true,"uuid":"11111111-2222-3333-4444-555555555555","password":"pw-1"}`,
+		`INSERT INTO agent_users (id, enabled, email, data, updated_at) VALUES (?, 1, ?, ?, '2026-01-01T00:00:00Z')`,
+		"usr_1", "ShareUser1", `{"id":"usr_1","email":"ShareUser1","enable":true,"uuid":"11111111-2222-3333-4444-555555555555","password":"pw-1"}`,
 	); err != nil {
 		t.Fatalf("seed agent_user: %v", err)
 	}
 	if _, err := seedDB.Writer.ExecContext(ctx,
-		`INSERT INTO user_subscriptions (user_id, token, passcode, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
-		"usr_1", "share-tok-1", plainPasscode, nowMs, nowMs,
+		`INSERT INTO sub_users (id, name, kind, enabled, token, passcode, created_at, updated_at) VALUES (?, ?, 'temporary', 1, ?, ?, ?, ?)`,
+		"su_1", "ShareUser1", "share-tok-1", plainPasscode, nowMs, nowMs,
 	); err != nil {
-		t.Fatalf("seed user_subscription: %v", err)
+		t.Fatalf("seed sub_user: %v", err)
 	}
 	if _, err := seedDB.Writer.ExecContext(ctx,
 		`INSERT INTO agent_workers (id, name, data) VALUES (?, ?, ?)`,
@@ -221,11 +221,11 @@ func TestWave1AStartupSecretMigrationAndAtRestEncryption(t *testing.T) {
 	}
 
 	var rawPasscode string
-	if err := inspectDB.Reader.QueryRowContext(ctx, `SELECT passcode FROM user_subscriptions WHERE user_id = 'usr_1'`).Scan(&rawPasscode); err != nil {
-		t.Fatalf("query raw user_subscription passcode: %v", err)
+	if err := inspectDB.Reader.QueryRowContext(ctx, `SELECT passcode FROM sub_users WHERE id = 'su_1'`).Scan(&rawPasscode); err != nil {
+		t.Fatalf("query raw sub_users passcode: %v", err)
 	}
 	if strings.Contains(rawPasscode, plainPasscode) || !secrets.IsEncrypted(rawPasscode) {
-		t.Fatalf("expected encrypted user_subscriptions.passcode, got %q", rawPasscode)
+		t.Fatalf("expected encrypted sub_users.passcode, got %q", rawPasscode)
 	}
 
 	var rawWorkerData string
@@ -317,35 +317,33 @@ func TestWave1AStartupSecretMigrationAndAtRestEncryption(t *testing.T) {
 		t.Fatalf("expected hasPassword=true and hasSecretAccessKey=true on boot 2, got wd=%+v r2=%+v", wdOut2, r2Out2)
 	}
 
-	respMembers, err := client2.Get(instance2.BaseURL() + "/api/members")
+	respMembers, err := client2.Get(instance2.BaseURL() + "/api/sub-users")
 	if err != nil {
-		t.Fatalf("GET members: %v", err)
+		t.Fatalf("GET sub-users: %v", err)
 	}
 	var membersPayload struct {
 		Data []struct {
-			Member struct {
-				ID string `json:"id"`
-			} `json:"member"`
-			Subscription *struct {
+			User struct {
+				ID       string `json:"id"`
 				Passcode string `json:"passcode"`
-			} `json:"subscription"`
+			} `json:"user"`
 		} `json:"data"`
 	}
 	if err := json.NewDecoder(respMembers.Body).Decode(&membersPayload); err != nil {
 		respMembers.Body.Close()
-		t.Fatalf("decode members: %v", err)
+		t.Fatalf("decode sub-users: %v", err)
 	}
 	_, _ = io.Copy(io.Discard, respMembers.Body)
 	respMembers.Body.Close()
 	foundUserPass := ""
 	for _, item := range membersPayload.Data {
-		if item.Member.ID == "usr_1" && item.Subscription != nil {
-			foundUserPass = item.Subscription.Passcode
+		if item.User.ID == "su_1" {
+			foundUserPass = item.User.Passcode
 			break
 		}
 	}
 	if foundUserPass != plainPasscode {
-		t.Fatalf("expected decrypted user subscription passcode %q after reload, got %q (payload=%+v)", plainPasscode, foundUserPass, membersPayload.Data)
+		t.Fatalf("expected decrypted sub_user passcode %q after reload, got %q (payload=%+v)", plainPasscode, foundUserPass, membersPayload.Data)
 	}
 }
 

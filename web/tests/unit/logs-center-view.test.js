@@ -679,8 +679,8 @@ describe('LogsCenterView', () => {
         },
         {
           id: '2',
-          category: 'members',
-          action: 'member.kick',
+          category: 'sub_users',
+          action: 'sub_user.rotate_token',
           actor: 'admin',
           status: 'success',
           timestamp: 1700000002000,
@@ -695,7 +695,8 @@ describe('LogsCenterView', () => {
     await flushPromises();
 
     const categoryValues = wrapper.findAll('[data-value]').map((el) => el.attributes('data-value'));
-    expect(categoryValues).toEqual(expect.arrayContaining(['members', 'external_api']));
+    expect(categoryValues).toEqual(expect.arrayContaining(['sub_users', 'external_api']));
+    expect(categoryValues).not.toContain('members');
     expect(categoryValues).not.toContain('profile_shares');
     expect(categoryValues).not.toContain('profile_members');
 

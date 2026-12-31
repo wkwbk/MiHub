@@ -9,7 +9,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 )
@@ -64,8 +63,7 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 	}
 
 	var (
-		user        *protocol.UserSpec
-		sub         *repo.UserSubscription
+		sub         *repo.SubUser
 		primaryPlan map[string]any
 	)
 
@@ -73,13 +71,13 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 	planIDReq := strings.TrimSpace(req.PlanID)
 
 	if uid != "" {
-		loadedSub, ok, sErr := rt.data.GetUserSubscriptionByUserID(r.Context(), uid)
+		loadedSub, ok, sErr := rt.data.GetSubUserByID(r.Context(), uid)
 		if sErr != nil {
 			writeError(w, http.StatusInternalServerError, "failed to load user subscription")
 			return
 		}
 		if !ok || loadedSub == nil {
-			loadedSub, ok, sErr = rt.data.GetUserSubscriptionByToken(r.Context(), uid)
+			loadedSub, ok, sErr = rt.data.GetSubUserByToken(r.Context(), uid)
 			if sErr != nil {
 				writeError(w, http.StatusInternalServerError, "failed to load user subscription")
 				return
@@ -90,12 +88,6 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		sub = loadedSub
-		if rt.master != nil {
-			if snap, uFound := rt.master.GetUserSnapshot(sub.UserID); uFound {
-				userCopy := snap
-				user = &userCopy
-			}
-		}
 		if pid := strings.TrimSpace(sub.PlanID); pid != "" {
 			if p, pFound, _ := rt.data.GetProfileByID(r.Context(), pid); pFound && p != nil && recordEnabledDefaultTrue(p) {
 				primaryPlan = p
@@ -126,16 +118,15 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 	isMetaCore := subscription.IsMetaCore(ua, searchParams)
 	sbVer := subscription.ParseSingboxClientVersion(ua, searchParams)
 
-	subName := resolveSubscriptionDisplayName(settingsMain, primaryPlan, user, sub)
+	subName := resolveSubscriptionDisplayName(settingsMain, primaryPlan, sub)
 
 	var sharePolicy map[string]any
 	nowMs := time.Now().UnixMilli()
 	if sub != nil {
-		userEnabled := user == nil || user.Enable
-		status := repo.ComputeUserSubStatus(sub, userEnabled, nowMs)
+		status := repo.ComputeSubUserStatus(sub, nowMs)
 		allowed := true
 		reason := ""
-		if !userEnabled {
+		if !sub.Enabled {
 			allowed = false
 			reason = "disabled"
 		} else if sub.ExpiresAt != nil && nowMs >= *sub.ExpiresAt {
@@ -181,21 +172,21 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		effectiveSettings["enableTrafficNode"] = false
 	}
 
-	identity := resolveRequestIdentity(user)
-	identity.UserSub = sub
+	resolvedUserID := ""
 	displayName := ""
-	if user != nil {
-		displayName = strings.TrimSpace(user.Email)
+	userKind := ""
+	if sub != nil {
+		resolvedUserID = sub.ID
+		displayName = strings.TrimSpace(sub.Name)
 		if displayName == "" {
-			displayName = user.ID
+			displayName = sub.ID
 		}
-	} else if identity.UserID != "" {
-		displayName = identity.UserID
+		userKind = repo.NormalizeSubUserKind(sub.Kind)
 	}
 
-	pipeline := rt.subSvc.collectAndBuildForPlan(r.Context(), primaryPlan, false, effectiveSettings, searchParams, false, identity)
+	pipeline := rt.subSvc.collectAndBuildForPlan(r.Context(), primaryPlan, false, effectiveSettings, searchParams, false, sub)
 
-	userInfoHdr := applyUserSubExpiryToUserInfo(&pipeline, user, sub, nowMs)
+	userInfoHdr := applyUserSubExpiryToUserInfo(&pipeline, sub, nowMs)
 
 	plan := subscription.ResolveEffectiveTransformPlan(primaryPlan, settingsMain, searchParams, ua)
 	multiSocks := resolveMultiSocksOptions(primaryPlan, settingsMain, searchParams)
@@ -260,11 +251,6 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 	}
 	preview, truncated := truncateUTF8Bytes(rendered.Content, maxBytes)
 
-	selfHostedSkippedReason := ""
-	if pipeline.SkippedAuthSelfHosted > 0 && identity.UserID == "" {
-		selfHostedSkippedReason = "no_user_selected"
-	}
-
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":           true,
 		"profileName":       subName,
@@ -273,20 +259,18 @@ func (rt *Router) handleSubscriptionSimulate(w http.ResponseWriter, r *http.Requ
 		"singboxVersion":    sbVer,
 		"isPortalCandidate": isPortalCandidate,
 		"resolvedIdentity": map[string]any{
-			"userId":      identity.UserID,
+			"userId":      resolvedUserID,
 			"displayName": displayName,
-			"anonymous":   identity.UserID == "",
-			"userKind":    identity.UserKind,
+			"anonymous":   sub == nil,
+			"userKind":    userKind,
 		},
-		"skippedAuthSelfHostedCount": pipeline.SkippedAuthSelfHosted,
-		"selfHostedSkippedReason":    selfHostedSkippedReason,
-		"sharePolicy":                sharePolicy,
-		"headers":                    headers,
-		"compatibility":              compat,
-		"nodeCount":                  pipeline.RealNodeCount,
-		"proxyProviderCount":         len(pipeline.ClashProxyProviders),
-		"totalBytes":                 len(rendered.Content),
-		"truncated":                  truncated,
-		"preview":                    preview,
+		"sharePolicy":        sharePolicy,
+		"headers":            headers,
+		"compatibility":      compat,
+		"nodeCount":          pipeline.RealNodeCount,
+		"proxyProviderCount": len(pipeline.ClashProxyProviders),
+		"totalBytes":         len(rendered.Content),
+		"truncated":          truncated,
+		"preview":            preview,
 	})
 }

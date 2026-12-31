@@ -9,10 +9,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
-	"github.com/wkwbk/MiHub/internal/logging"
 )
-
-const maxProfileBindingDepth = 4
 
 // memberTrafficBucketKey identifies one hourly traffic bucket in agent_member_traffic_history.
 type memberTrafficBucketKey struct {
@@ -22,75 +19,22 @@ type memberTrafficBucketKey struct {
 	Hour      string
 }
 
-func (s *MasterServer) expandProfileSourcesLocked(rootID string, nowMs int64) []protocol.ProfileSelfHostedSource {
-	if len(s.profileBindings) == 0 || strings.TrimSpace(rootID) == "" {
-		return nil
-	}
-	visited := make(map[string]bool)
-	var out []protocol.ProfileSelfHostedSource
-
-	var walk func(pid string, depth int)
-	walk = func(pid string, depth int) {
-		if depth > maxProfileBindingDepth || pid == "" || visited[pid] {
-			return
-		}
-		visited[pid] = true
-		b, ok := s.profileBindings[pid]
-		if !ok || !b.Enabled {
-			return
-		}
-		if b.SelfHostedSource.Enabled {
-			out = append(out, b.SelfHostedSource)
-		}
-		for _, childID := range b.SubProfileIDs {
-			walk(strings.TrimSpace(childID), depth+1)
-		}
-	}
-	walk(strings.TrimSpace(rootID), 0)
-	return out
-}
-
-func (s *MasterServer) profileBindingMatchesInboundLocked(rootB protocol.ProfileAuthBinding, wk *protocol.WorkerInfo, ib *protocol.InboundSpec, nowMs int64) bool {
-	if !rootB.Enabled {
-		return false
-	}
-	sources := s.expandProfileSourcesLocked(rootB.ProfileID, nowMs)
-	for _, src := range sources {
-		// Auth mode ALWAYS ignores SkipOfflineWorkers / worker online status (Constraint #4).
-		if MatchInboundBySource(wk, ib, src, InboundMatchAuth, false, nowMs) {
-			return true
-		}
-	}
-	return false
-}
-
-// authorizedUserIDsForInboundLocked computes the deduplicated set of authorized user IDs for ib
-// from active ProfileAuthBindings (with recursive SubProfileIDs expansion).
+// authorizedUserIDsForInboundLocked computes the deduplicated set of authorized Agent User IDs for ib
+// directly from each user's own InboundScope (zero Profile coupling).
 func (s *MasterServer) authorizedUserIDsForInboundLocked(ib *protocol.InboundSpec, nowMs int64) map[string]struct{} {
 	if ib == nil || isInternalRelayInbound(ib) || xraycfg.IsClientlessProtocol(ib.Protocol) {
 		return nil
 	}
 	wk := s.state.Workers[ib.WorkerID]
+	if wk == nil {
+		return nil
+	}
 	result := make(map[string]struct{})
-
-	// Profile-driven authorization matrix (supports N:M users and recursive subProfiles).
-	if wk != nil && len(s.profileBindings) > 0 {
-		for _, rootB := range s.profileBindings {
-			if !s.profileBindingMatchesInboundLocked(rootB, wk, ib, nowMs) {
-				continue
-			}
-			for _, mid := range rootB.MemberIDs {
-				mid = strings.TrimSpace(mid)
-				if mid == "" {
-					continue
-				}
-				if u, ok := s.state.Users[mid]; ok && u != nil && protocol.NormalizeUserKind(u.Kind) != protocol.UserKindPublic {
-					result[u.ID] = struct{}{}
-				}
-			}
+	for _, u := range s.state.Users {
+		if s.userAuthorizedForInboundLocked(u, ib, nowMs) {
+			result[u.ID] = struct{}{}
 		}
 	}
-
 	return result
 }
 
@@ -98,117 +42,11 @@ func (s *MasterServer) userAuthorizedForInboundLocked(u *protocol.UserSpec, ib *
 	if u == nil || ib == nil || isInternalRelayInbound(ib) || xraycfg.IsClientlessProtocol(ib.Protocol) {
 		return false
 	}
-	if protocol.NormalizeUserKind(u.Kind) == protocol.UserKindPublic {
-		return false
-	}
 	wk := s.state.Workers[ib.WorkerID]
-	if wk == nil || len(s.profileBindings) == 0 {
+	if wk == nil {
 		return false
 	}
-	for _, rootB := range s.profileBindings {
-		if !rootB.Enabled {
-			continue
-		}
-		if !containsStringExact(rootB.MemberIDs, u.ID) {
-			continue
-		}
-		if s.profileBindingMatchesInboundLocked(rootB, wk, ib, nowMs) {
-			return true
-		}
-	}
-	return false
-}
-
-// SyncProfileBindings replaces the MasterServer's in-memory ProfileAuthBinding projection,
-// computes before/after per-worker active authorization signatures, and bumps + pushes config
-// ONLY for workers whose effective authorized user set actually changed.
-//
-// Locking invariant: MUST be called outside any DataRepo SQLite transaction.
-func (s *MasterServer) SyncProfileBindings(ctx context.Context, bindings []protocol.ProfileAuthBinding) ([]string, error) {
-	nowMs := time.Now().UnixMilli()
-
-	s.mu.Lock()
-	beforeSigs := make(map[string]string, len(s.state.Workers))
-	for wkID := range s.state.Workers {
-		beforeSigs[wkID] = s.workerActiveSignatureLocked(wkID, nowMs)
-	}
-
-	nextMap := make(map[string]protocol.ProfileAuthBinding, len(bindings))
-	for _, b := range bindings {
-		pid := strings.TrimSpace(b.ProfileID)
-		if pid == "" {
-			continue
-		}
-		cp := b
-		cp.ProfileID = pid
-		if cp.SelfHostedSource.Enabled {
-			if norm, err := cp.SelfHostedSource.Normalized(); err == nil {
-				cp.SelfHostedSource = norm
-			}
-		}
-		cp.MemberIDs = protocol.NormalizeTags(cp.MemberIDs)
-		cp.SubProfileIDs = protocol.NormalizeTags(cp.SubProfileIDs)
-		nextMap[pid] = cp
-	}
-	s.profileBindings = nextMap
-
-	bumpedWorkers := make(map[string]struct{})
-	changedList := make([]string, 0)
-	for wkID := range s.state.Workers {
-		afterSig := s.workerActiveSignatureLocked(wkID, nowMs)
-		if beforeSigs[wkID] != afterSig {
-			bumpedWorkers[wkID] = struct{}{}
-			changedList = append(changedList, wkID)
-		}
-		s.activeSnapshot[wkID] = afterSig
-	}
-	slices.Sort(changedList)
-
-	if len(bumpedWorkers) > 0 {
-		s.bumpWorkersLocked(bumpedWorkers, nowMs)
-		if err := s.saveStateWithContextLocked(ctx); err != nil {
-			s.mu.Unlock()
-			return nil, err
-		}
-		logging.Module("worker").Info(
-			"profile auth bindings synced",
-			"op", "auth_matrix.sync",
-			"bindings", len(nextMap),
-			"bumped_workers", len(changedList),
-		)
-	}
-	s.mu.Unlock()
-	return changedList, nil
-}
-
-// inboundReferencingProfilesLocked returns sorted {id, name} refs of active Profiles referencing ib (directly or via subProfiles).
-func (s *MasterServer) inboundReferencingProfilesLocked(wk *protocol.WorkerInfo, ib *protocol.InboundSpec, nowMs int64) []protocol.InboundProfileRef {
-	if wk == nil || ib == nil || len(s.profileBindings) == 0 {
-		return nil
-	}
-	out := make([]protocol.InboundProfileRef, 0)
-	for _, rootB := range s.profileBindings {
-		if s.profileBindingMatchesInboundLocked(rootB, wk, ib, nowMs) {
-			name := strings.TrimSpace(rootB.ProfileName)
-			if name == "" {
-				name = rootB.ProfileID
-			}
-			out = append(out, protocol.InboundProfileRef{
-				ID:   rootB.ProfileID,
-				Name: name,
-			})
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	slices.SortFunc(out, func(a, b protocol.InboundProfileRef) int {
-		if c := cmp.Compare(a.Name, b.Name); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.ID, b.ID)
-	})
-	return out
+	return MatchInboundByScope(wk, ib, u.Scope, InboundMatchAuth, false, nowMs)
 }
 
 // buildMemberKeyIndexLocked maps immutable TelemetryKey -> *UserSpec.
@@ -252,7 +90,7 @@ func (s *MasterServer) clearOnlineUserKeysLocked(workerID string, u *protocol.Us
 	}
 }
 
-// ListHydratedMemberSnapshots returns sorted hydrated UserSpecs (with live online/IP state) for API responses.
+// ListHydratedMemberSnapshots returns sorted hydrated UserSpecs (with live online/IP state and links) for API responses.
 func (s *MasterServer) ListHydratedMemberSnapshots() []protocol.UserSpec {
 	now := time.Now()
 	s.mu.RLock()
@@ -343,7 +181,7 @@ func (s *MasterServer) kickUserOnWorkersLocked(u *protocol.UserSpec, workerIDs m
 	return kicked
 }
 
-// CreateMemberUser creates a new proxy member (immutable TelemetryKey=ID) and persists it.
+// CreateMemberUser creates a new self-hosted proxy user (immutable TelemetryKey=ID), pushes config to matched workers, and persists it.
 func (s *MasterServer) CreateMemberUser(ctx context.Context, req protocol.UpsertUserRequest) (protocol.UserSpec, error) {
 	s.mu.Lock()
 	if s.state.Users == nil {
@@ -355,18 +193,27 @@ func (s *MasterServer) CreateMemberUser(ctx context.Context, req protocol.Upsert
 		return protocol.UserSpec{}, err
 	}
 	now := time.Now()
+	nowMs := now.UnixMilli()
 	s.state.Users[u.ID] = u
+	affected := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
+	if len(affected) > 0 {
+		s.bumpWorkersLocked(affected, nowMs)
+	}
 	hydrated := s.hydrateUserLocked(u, now)
 	s.markDirtyTablesLocked(tableUsers)
 	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
+		delete(s.state.Users, u.ID)
 		s.mu.Unlock()
 		return protocol.UserSpec{}, saveErr
+	}
+	for wid := range affected {
+		s.signalWorkerSessionLocked(wid)
 	}
 	s.mu.Unlock()
 	return hydrated, nil
 }
 
-// UpdateMemberUser updates mutable fields of an existing member while preserving immutable TelemetryKey and owner safety.
+// UpdateMemberUser updates mutable fields of an existing self-hosted user while preserving immutable TelemetryKey.
 func (s *MasterServer) UpdateMemberUser(ctx context.Context, memberID string, req protocol.UpsertUserRequest) (protocol.UserSpec, bool, error) {
 	s.mu.Lock()
 	existing, ok := s.state.Users[memberID]
@@ -377,8 +224,8 @@ func (s *MasterServer) UpdateMemberUser(ctx context.Context, memberID string, re
 	now := time.Now()
 	nowMs := now.UnixMilli()
 	oldWorkers := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(existing))
+	wasActive := !isUserInactiveAt(*existing, nowMs)
 
-	// Preserve existing fields when omitted in partial patch calls.
 	if strings.TrimSpace(req.Email) == "" {
 		req.Email = existing.Email
 	}
@@ -387,9 +234,71 @@ func (s *MasterServer) UpdateMemberUser(ctx context.Context, memberID string, re
 		s.mu.Unlock()
 		return protocol.UserSpec{}, true, err
 	}
-	wasEnabled := existing.Enable
 	s.state.Users[memberID] = updated
 	newWorkers := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(updated))
+	isNowActive := !isUserInactiveAt(*updated, nowMs)
+
+	affected := make(map[string]struct{}, len(oldWorkers)+len(newWorkers))
+	for wid := range oldWorkers {
+		affected[wid] = struct{}{}
+	}
+	for wid := range newWorkers {
+		affected[wid] = struct{}{}
+	}
+	if len(affected) > 0 {
+		s.bumpWorkersLocked(affected, nowMs)
+	}
+
+	// Kick active connections on workers removed from scope, or all previously authorized workers if user became inactive.
+	kickTargets := make(map[string]struct{})
+	if wasActive && !isNowActive {
+		for wid := range oldWorkers {
+			kickTargets[wid] = struct{}{}
+		}
+	} else {
+		for wid := range oldWorkers {
+			if _, still := newWorkers[wid]; !still {
+				kickTargets[wid] = struct{}{}
+			}
+		}
+	}
+	if len(kickTargets) > 0 {
+		s.kickUserOnWorkersLocked(updated, kickTargets, "kick-update", now)
+	}
+
+	hydrated := s.hydrateUserLocked(updated, now)
+	s.markDirtyTablesLocked(tableUsers)
+	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
+		s.state.Users[memberID] = existing
+		s.mu.Unlock()
+		return protocol.UserSpec{}, true, saveErr
+	}
+	for wid := range affected {
+		s.signalWorkerSessionLocked(wid)
+	}
+	s.mu.Unlock()
+	return hydrated, true, nil
+}
+
+// SetMemberEnabled atomically updates only a user's enabled flag while preserving all quota, expiry, note, and scope fields.
+func (s *MasterServer) SetMemberEnabled(ctx context.Context, memberID string, enabled bool) (protocol.UserSpec, bool, error) {
+	s.mu.Lock()
+	existing, ok := s.state.Users[memberID]
+	if !ok || existing == nil {
+		s.mu.Unlock()
+		return protocol.UserSpec{}, false, nil
+	}
+	now := time.Now()
+	nowMs := now.UnixMilli()
+	oldWorkers := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(existing))
+
+	wasEnabled := existing.Enable
+	updated := *existing
+	updated.Enable = enabled
+	updated.UpdatedAt = now.UTC().Format(time.RFC3339)
+	s.state.Users[memberID] = &updated
+	newWorkers := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(&updated))
+
 	affected := make(map[string]struct{}, len(oldWorkers)+len(newWorkers))
 	for wid := range oldWorkers {
 		affected[wid] = struct{}{}
@@ -401,48 +310,12 @@ func (s *MasterServer) UpdateMemberUser(ctx context.Context, memberID string, re
 		s.bumpWorkersLocked(affected, nowMs)
 	}
 	if wasEnabled && !updated.Enable {
-		s.kickUserOnWorkersLocked(updated, affected, "kick-disable", now)
-	}
-	hydrated := s.hydrateUserLocked(updated, now)
-	s.markDirtyTablesLocked(tableUsers)
-	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
-		s.mu.Unlock()
-		return protocol.UserSpec{}, true, saveErr
-	}
-	for wid := range affected {
-		s.signalWorkerSessionLocked(wid)
-	}
-	s.mu.Unlock()
-	return hydrated, true, nil
-}
-
-// SetMemberEnabled atomically updates only a member's enabled flag while preserving all quota, expiry, note, and scope fields.
-func (s *MasterServer) SetMemberEnabled(ctx context.Context, memberID string, enabled bool) (protocol.UserSpec, bool, error) {
-	s.mu.Lock()
-	existing, ok := s.state.Users[memberID]
-	if !ok || existing == nil {
-		s.mu.Unlock()
-		return protocol.UserSpec{}, false, nil
-	}
-	now := time.Now()
-	nowMs := now.UnixMilli()
-	affected := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(existing))
-
-	wasEnabled := existing.Enable
-	updated := *existing
-	updated.Enable = enabled
-	updated.UpdatedAt = now.UTC().Format(time.RFC3339)
-	s.state.Users[memberID] = &updated
-
-	if len(affected) > 0 {
-		s.bumpWorkersLocked(affected, nowMs)
-	}
-	if wasEnabled && !updated.Enable {
-		s.kickUserOnWorkersLocked(&updated, affected, "kick-disable", now)
+		s.kickUserOnWorkersLocked(&updated, oldWorkers, "kick-disable", now)
 	}
 	hydrated := s.hydrateUserLocked(&updated, now)
 	s.markDirtyTablesLocked(tableUsers)
 	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
+		s.state.Users[memberID] = existing
 		s.mu.Unlock()
 		return protocol.UserSpec{}, true, saveErr
 	}
@@ -453,7 +326,7 @@ func (s *MasterServer) SetMemberEnabled(ctx context.Context, memberID string, en
 	return hydrated, true, nil
 }
 
-// DeleteMemberUser deletes a user, bumps all affected workers, kicks active sessions, and persists state.
+// DeleteMemberUser deletes a self-hosted user, bumps all affected workers, kicks active sessions, purges traffic history, and persists state.
 func (s *MasterServer) DeleteMemberUser(ctx context.Context, memberID string) (found bool, err error) {
 	s.mu.Lock()
 	u, exists := s.state.Users[memberID]
@@ -466,62 +339,31 @@ func (s *MasterServer) DeleteMemberUser(ctx context.Context, memberID string) (f
 	affected := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
 	delete(s.state.Users, memberID)
 	delete(s.ipLimitStrikes, memberID)
+	for bk := range s.dirtyMemberTraffic {
+		if bk.MemberID == memberID {
+			delete(s.dirtyMemberTraffic, bk)
+		}
+	}
 	s.kickUserOnWorkersLocked(u, affected, "kick-del", now)
 	if len(affected) > 0 {
 		s.bumpWorkersLocked(affected, nowMs)
 	}
 	s.markDirtyTablesLocked(tableUsers)
 	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
+		s.state.Users[memberID] = u
 		s.mu.Unlock()
 		return true, saveErr
 	}
+	store := s.store
 	s.mu.Unlock()
+
+	if store != nil && store.Writer != nil {
+		_, _ = store.Writer.ExecContext(ctx, `DELETE FROM agent_member_traffic_history WHERE member_id = ?`, memberID)
+	}
 	return true, nil
 }
 
-// SyncTemporaryUserExpiry updates a temporary user's ExpiryTime (e.g. when after_first_use activates)
-// and evicts/kicks the user if already expired.
-func (s *MasterServer) SyncTemporaryUserExpiry(ctx context.Context, memberID string, expiresAtMs int64) (bool, error) {
-	memberID = strings.TrimSpace(memberID)
-	if memberID == "" || expiresAtMs <= 0 {
-		return false, nil
-	}
-	now := time.Now()
-	nowMs := now.UnixMilli()
-	s.mu.Lock()
-	u, exists := s.state.Users[memberID]
-	if !exists || u == nil {
-		s.mu.Unlock()
-		return false, nil
-	}
-	if u.ExpiryTime == expiresAtMs {
-		s.mu.Unlock()
-		return false, nil
-	}
-	u.ExpiryTime = expiresAtMs
-	u.UpdatedAt = now.UTC().Format(time.RFC3339)
-	var affected map[string]struct{}
-	if expiresAtMs <= nowMs && u.Enable {
-		u.Enable = false
-		affected = s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
-		s.kickUserOnWorkersLocked(u, affected, "kick-expire", now)
-		if len(affected) > 0 {
-			s.bumpWorkersLocked(affected, nowMs)
-		}
-	}
-	s.markDirtyTablesLocked(tableUsers)
-	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
-		s.mu.Unlock()
-		return false, saveErr
-	}
-	for wid := range affected {
-		s.signalWorkerSessionLocked(wid)
-	}
-	s.mu.Unlock()
-	return true, nil
-}
-
-// ResetMemberTraffic resets a member's Up/Down counters, clears QuotaDisabled, and re-enables if eligible.
+// ResetMemberTraffic resets a user's Up/Down counters, clears QuotaDisabled, and re-enables if eligible.
 func (s *MasterServer) ResetMemberTraffic(ctx context.Context, memberID string, reEnable bool) (protocol.UserSpec, bool, error) {
 	s.mu.Lock()
 	u, exists := s.state.Users[memberID]
@@ -531,16 +373,20 @@ func (s *MasterServer) ResetMemberTraffic(ctx context.Context, memberID string, 
 	}
 	now := time.Now()
 	nowMs := now.UnixMilli()
+	wasInactive := isUserInactiveAt(*u, nowMs)
 	u.Up = 0
 	u.Down = 0
-	wasDisabled := !u.Enable
 	u.QuotaDisabled = false
 	if u.ResetDay > 0 {
 		u.LastResetAt = nowMs
 	}
-	if reEnable && wasDisabled && (u.ExpiryTime == 0 || u.ExpiryTime > nowMs) {
+	if reEnable && !u.Enable && (u.ExpiryTime == 0 || u.ExpiryTime > nowMs) {
 		u.Enable = true
-		affected := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
+	}
+	isNowActive := !isUserInactiveAt(*u, nowMs)
+	var affected map[string]struct{}
+	if wasInactive && isNowActive {
+		affected = s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(u))
 		if len(affected) > 0 {
 			s.bumpWorkersLocked(affected, nowMs)
 		}
@@ -551,6 +397,9 @@ func (s *MasterServer) ResetMemberTraffic(ctx context.Context, memberID string, 
 	if saveErr := s.saveStateWithContextLocked(ctx); saveErr != nil {
 		s.mu.Unlock()
 		return protocol.UserSpec{}, true, saveErr
+	}
+	for wid := range affected {
+		s.signalWorkerSessionLocked(wid)
 	}
 	s.mu.Unlock()
 	return hydrated, true, nil

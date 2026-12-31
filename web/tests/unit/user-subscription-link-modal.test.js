@@ -8,7 +8,9 @@ import { DIALOG_STUBS } from '../helpers/stubs.js';
 
 const { copyMock, deleteShortLinkMock } = vi.hoisted(() => ({
   copyMock: vi.fn().mockResolvedValue(true),
-  deleteShortLinkMock: vi.fn().mockResolvedValue({ success: true, slug: 'alice-main', shortLink: 'https://s.test/alice-clash' }),
+  deleteShortLinkMock: vi
+    .fn()
+    .mockResolvedValue({ success: true, slug: 'alice-main', shortLink: 'https://s.test/alice-clash' }),
 }));
 
 vi.mock('@/utils/clipboard.js', () => ({
@@ -19,7 +21,7 @@ vi.mock('@/lib/api/members.js', async () => {
   const actual = await vi.importActual('@/lib/api/members.js');
   return {
     ...actual,
-    fetchMemberSubIPs: vi.fn().mockResolvedValue([]),
+    fetchSubUserIPs: vi.fn().mockResolvedValue([]),
     deleteUserShortLink: deleteShortLinkMock,
   };
 });
@@ -30,23 +32,19 @@ describe('UserSubscriptionLinkModal & UserTokenSecurityModal', () => {
   });
 
   const sampleItem = {
-    member: {
+    user: {
       id: 'usr-1',
-      email: 'alice@example.com',
+      name: 'alice@example.com',
       kind: 'standard',
-      enable: true,
-      up: 0,
-      down: 0,
-      totalGB: 0,
-      expiryTime: 0,
-    },
-    subscription: {
+      enabled: true,
       planId: 'p-daily',
       token: 'tok-alice',
       status: 'active',
       passcode: 'sec99',
+      shortLink: '',
     },
     plan: { planId: 'p-daily', planName: '日常主力', enabled: true },
+    shortLinks: [],
   };
 
   it('copies client-specific URLs directly and emits QR payloads without any modal tabs', async () => {
@@ -107,8 +105,8 @@ describe('UserSubscriptionLinkModal & UserTokenSecurityModal', () => {
   it('renders multiple tracked short links and deletes one via deleteUserShortLink', async () => {
     const itemWithShortLinks = {
       ...sampleItem,
-      subscription: {
-        ...sampleItem.subscription,
+      user: {
+        ...sampleItem.user,
         shortLink: 'https://s.test/alice-main',
       },
       shortLinks: [

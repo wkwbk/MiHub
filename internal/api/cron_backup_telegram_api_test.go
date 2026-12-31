@@ -718,10 +718,9 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 	}
 
 	// Create a user with subscription token "subnotifytok".
-	uResp, uBody := doReqWithHeaders(t, http.MethodPost, base+"/api/members", adminH, map[string]any{
-		"email":       "notify-user@example.com",
-		"displayName": "MySharedSub",
-		"token":       "subnotifytok",
+	uResp, uBody := doReqWithHeaders(t, http.MethodPost, base+"/api/sub-users", adminH, map[string]any{
+		"name":  "MySharedSub",
+		"token": "subnotifytok",
 	})
 	if uResp.StatusCode != http.StatusCreated {
 		t.Fatalf("create user failed: %d %s", uResp.StatusCode, string(uBody))
@@ -813,8 +812,8 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 	}
 	mutedID, _ := createdProf.Data["id"].(string)
 
-	uMutedResp, uMutedBody := doReqWithHeaders(t, http.MethodPost, base+"/api/members", adminH, map[string]any{
-		"email":          "MutedPublic",
+	uMutedResp, uMutedBody := doReqWithHeaders(t, http.MethodPost, base+"/api/sub-users", adminH, map[string]any{
+		"name":           "MutedPublic",
 		"kind":           "public",
 		"token":          "muted-prof",
 		"notifyOnAccess": false,
@@ -825,21 +824,19 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 	}
 	var createdMutedUser struct {
 		Data struct {
-			Member struct {
-				ID string `json:"id"`
-			} `json:"member"`
-			Subscription struct {
-				NotifyOnAccess bool `json:"notifyOnAccess"`
-			} `json:"subscription"`
+			User struct {
+				ID             string `json:"id"`
+				NotifyOnAccess bool   `json:"notifyOnAccess"`
+			} `json:"user"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(uMutedBody, &createdMutedUser); err != nil || createdMutedUser.Data.Member.ID == "" {
+	if err := json.Unmarshal(uMutedBody, &createdMutedUser); err != nil || createdMutedUser.Data.User.ID == "" {
 		t.Fatalf("unmarshal created muted user failed: %s", string(uMutedBody))
 	}
-	if createdMutedUser.Data.Subscription.NotifyOnAccess {
+	if createdMutedUser.Data.User.NotifyOnAccess {
 		t.Fatalf("expected created user notifyOnAccess=false, got true")
 	}
-	mutedUserID := createdMutedUser.Data.Member.ID
+	mutedUserID := createdMutedUser.Data.User.ID
 
 	reqMuted, _ := http.NewRequest(http.MethodGet, base+"/sub/muted-prof?target=clash", nil)
 	reqMuted.Header.Set("User-Agent", "ClashMeta/1.18.0")
@@ -860,7 +857,7 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 	mu.Unlock()
 
 	// Re-enabling notifyOnAccess=true on the user should resume notifications.
-	resp, body = doReqWithHeaders(t, http.MethodPatch, base+"/api/members/"+mutedUserID, adminH, map[string]any{
+	resp, body = doReqWithHeaders(t, http.MethodPatch, base+"/api/sub-users/"+mutedUserID, adminH, map[string]any{
 		"notifyOnAccess": true,
 	})
 	if resp.StatusCode != http.StatusOK {
@@ -887,7 +884,7 @@ func TestBatch4SubscriptionAccessNotification(t *testing.T) {
 		time.Sleep(25 * time.Millisecond)
 	}
 	mu.Lock()
-	if len(tgTexts) != 1 || !strings.Contains(tgTexts[0], "MutedProfile") || len(whEvents) != 1 {
+	if len(tgTexts) != 1 || !strings.Contains(tgTexts[0], "MutedPublic") || len(whEvents) != 1 {
 		mu.Unlock()
 		t.Fatalf("expected 1 notification after notifyOnAccess=true, got tg=%+v wh=%+v", tgTexts, whEvents)
 	}

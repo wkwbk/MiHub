@@ -309,11 +309,7 @@ describe('AgentHubView WS 实时推送与按需刷新逻辑', () => {
     await tabs.vm.$emit('update:modelValue', 'routing');
     await nextTick();
     expect(staleSignal.aborted).toBe(true);
-    expect(requestMock.mock.calls.map(([url]) => url)).toEqual([
-      '/api/agent/routing-profiles',
-      '/api/agent/balancers',
-      '/api/agent/observatory',
-    ]);
+    expect(requestMock.mock.calls.map(([url]) => url)).toEqual(['/api/agent/routing-profiles', '/api/agent/balancers']);
 
     firstHostsDeferred.resolve({ success: true, hosts: [{ id: 'stale-h', remark: 'stale' }] });
     await flushPromises();

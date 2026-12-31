@@ -253,7 +253,7 @@ export function getDashboardHealthItems({
       descriptionKey: 'dashboard.healthItems.agentExpiringCerts.description',
       actionLabelKey: 'dashboard.healthItems.agentExpiringCerts.action',
       actionRoute: buildPanelPath('/hosts'),
-      actionQuery: { tab: 'domains' },
+      actionQuery: { tab: 'certs' },
       count: expiringCertDomains.size,
     });
   }

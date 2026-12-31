@@ -4,8 +4,11 @@ import { Activity, GitFork, Pencil, Plus, Save, Trash2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { deleteAgentBalancer, saveAgentObservatory, toggleAgentBalancer } from '@/lib/agent-api.js';
+import { Badge } from '@/components/ui/badge/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import PanelHeaderCard from '@/components/shared/PanelHeaderCard.vue';
 import EmptyState from '@/components/ui/EmptyState.vue';
+import TabSkeleton from '@/components/ui/TabSkeleton.vue';
 import {
   Dialog,
   DialogBody,
@@ -22,8 +25,9 @@ import type { BalancerSpec, ObservatoryConfig, WorkerInfo } from './types.js';
 
 const props = defineProps<{
   balancers: BalancerSpec[];
-  observatory: ObservatoryConfig;
+  observatory?: ObservatoryConfig;
   workers: WorkerInfo[];
+  loading?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -141,230 +145,226 @@ async function deleteBalancer(b: BalancerSpec) {
     emit('flash', err instanceof Error ? err.message : String(err), true);
   }
 }
+
+defineExpose({ openObsModal });
 </script>
 
 <template>
   <div class="space-y-4 text-xs">
-    <!-- Top Bar Card (Sub-tabs + Balancers Toolbar) -->
-    <div class="bezel-card">
-      <div class="bezel-card-inner p-3.5 sm:p-4 space-y-3">
-        <div v-if="$slots.subtabs" class="border-b border-line pb-3">
-          <slot name="subtabs" />
-        </div>
+    <TabSkeleton v-if="loading" :label="t('common.loading')" data-testid="balancers-tab-loading" variant="table" />
 
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-          <div class="text-fg-muted">
-            {{ t('agents.balancers.headerTipPrefix') }}<code class="px-1 rounded-sm bg-hover">balancer:&lt;tag&gt;</code
-            >{{ t('agents.balancers.headerTipSuffix') }}
-          </div>
-          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
-            <Button
-              class="flex-1 sm:flex-none"
-              data-testid="open-observatory-modal-btn"
-              size="sm"
-              type="button"
-              variant="secondary"
-              @click="openObsModal"
-            >
-              <Activity class="h-3.5 w-3.5 shrink-0" />
-              <span>{{ t('agents.balancers.obsConfigBtn') }}</span>
-              <span
-                :class="observatory?.enabled ? 'bg-emerald-500' : 'bg-fg-subtle'"
-                class="h-1.5 w-1.5 rounded-full shrink-0"
-              />
-            </Button>
-            <Button
-              class="flex-1 sm:flex-none shrink-0"
-              size="sm"
-              type="button"
-              variant="default"
-              @click="emit('create')"
-            >
+    <template v-else>
+      <PanelHeaderCard :subtitle="t('agents.balancers.subtitle')" :title="t('agents.balancers.title')">
+        <template #meta>
+          <Badge class="px-2 font-mono" size="sm" variant="default">
+            {{ balancers.length }}
+          </Badge>
+        </template>
+
+        <template #actions>
+          <Button
+            data-testid="open-observatory-modal-btn"
+            size="sm"
+            type="button"
+            variant="secondary"
+            @click="openObsModal"
+          >
+            <Activity class="h-3.5 w-3.5 shrink-0" />
+            <span>{{ t('agents.balancers.obsConfigBtn') }}</span>
+            <span
+              :class="observatory?.enabled ? 'bg-emerald-500' : 'bg-fg-subtle'"
+              class="h-1.5 w-1.5 rounded-full shrink-0"
+            />
+          </Button>
+          <Button size="sm" type="button" variant="default" @click="emit('create')">
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('agents.balancers.createBalancer') }}
+          </Button>
+        </template>
+      </PanelHeaderCard>
+
+      <div v-if="balancers.length === 0" class="bezel-card">
+        <div class="bezel-card-inner py-2">
+          <EmptyState :title="t('agents.balancers.emptyTitle')">
+            <template #icon>
+              <GitFork class="h-5 w-5" stroke-width="1.5" />
+            </template>
+            <template #description>
+              <p class="text-xs leading-relaxed text-fg-muted">
+                {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded-sm bg-hover">hk-</code
+                >{{ t('agents.balancers.emptyDescSuffix') }}
+              </p>
+            </template>
+            <Button size="sm" type="button" variant="default" @click="emit('create')">
               <Plus class="h-3.5 w-3.5" />
               {{ t('agents.balancers.createBalancer') }}
             </Button>
-          </div>
+          </EmptyState>
         </div>
       </div>
-    </div>
 
-    <div v-if="balancers.length === 0" class="bezel-card">
-      <div class="bezel-card-inner py-2">
-        <EmptyState :title="t('agents.balancers.emptyTitle')" hide-actions>
-          <template #icon>
-            <GitFork class="h-5 w-5" stroke-width="1.5" />
-          </template>
-          <template #description>
-            <p class="text-xs leading-relaxed text-fg-muted">
-              {{ t('agents.balancers.emptyDescPrefix') }}<code class="px-1 rounded-sm bg-hover">hk-</code
-              >{{ t('agents.balancers.emptyDescSuffix') }}
-            </p>
-          </template>
-        </EmptyState>
-      </div>
-    </div>
-
-    <div v-else class="bezel-card overflow-hidden">
-      <div class="bezel-card-inner overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
-                <th class="py-2.5 px-3 font-medium">Balancer Tag</th>
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colStrategy') }}</th>
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colSelector') }}</th>
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colFallback') }}</th>
-                <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colWorkers') }}</th>
-                <th class="w-16 py-2.5 px-3 font-medium">{{ t('agents.balancers.colEnabled') }}</th>
-                <th class="py-2.5 px-3 font-medium text-right">{{ t('agents.balancers.colActions') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="b in balancers"
-                :key="b.id"
-                :class="b.enabled ? '' : 'opacity-65'"
-                class="border-b border-line-subtle last:border-b-0 hover:bg-hover/40 transition-colors"
-              >
-                <td class="py-2.5 px-3">
-                  <div class="font-mono font-semibold text-fg">{{ b.tag }}</div>
-                  <div v-if="b.remark" class="text-[11px] text-fg-muted">{{ b.remark }}</div>
-                </td>
-                <td class="py-2.5 px-3 whitespace-nowrap">
-                  <span class="px-1.5 py-0.5 rounded-sm border border-line bg-hover font-mono text-[11px] text-fg">
-                    {{ b.strategy }}
-                  </span>
-                </td>
-                <td class="py-2.5 px-3 font-mono text-[11px] text-fg-muted">
-                  <span
-                    v-for="sel in b.selector || []"
-                    :key="sel"
-                    class="mr-1 inline-flex px-1.5 py-0.5 rounded-sm border border-line bg-inset text-fg"
-                  >
-                    {{ sel }}*
-                  </span>
-                </td>
-                <td class="py-2.5 px-3 font-mono text-fg-muted">{{ b.fallbackTag || '-' }}</td>
-                <td class="py-2.5 px-3">
-                  <span
-                    v-if="b.applyAllWorkers"
-                    class="inline-flex items-center px-2 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
-                  >
-                    {{ t('agents.balancers.allWorkersCount', { count: workers.length }) }}
-                  </span>
-                  <div v-else-if="(b.workerIds || []).length > 0" class="flex flex-wrap gap-1">
-                    <span
-                      v-for="wid in b.workerIds || []"
-                      :key="wid"
-                      class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
-                    >
-                      {{ workerNameById(wid) }}
+      <div v-else class="bezel-card overflow-hidden">
+        <div class="bezel-card-inner overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                  <th class="py-2.5 px-3 font-medium">Balancer Tag</th>
+                  <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colStrategy') }}</th>
+                  <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colSelector') }}</th>
+                  <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colFallback') }}</th>
+                  <th class="py-2.5 px-3 font-medium">{{ t('agents.balancers.colWorkers') }}</th>
+                  <th class="w-16 py-2.5 px-3 font-medium">{{ t('agents.balancers.colEnabled') }}</th>
+                  <th class="py-2.5 px-3 font-medium text-right">{{ t('agents.balancers.colActions') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="b in balancers"
+                  :key="b.id"
+                  :class="b.enabled ? '' : 'opacity-65'"
+                  class="border-b border-line-subtle last:border-b-0 hover:bg-hover/40 transition-colors"
+                >
+                  <td class="py-2.5 px-3">
+                    <div class="font-mono font-semibold text-fg">{{ b.tag }}</div>
+                    <div v-if="b.remark" class="text-[11px] text-fg-muted">{{ b.remark }}</div>
+                  </td>
+                  <td class="py-2.5 px-3 whitespace-nowrap">
+                    <span class="px-1.5 py-0.5 rounded-sm border border-line bg-hover font-mono text-[11px] text-fg">
+                      {{ b.strategy }}
                     </span>
-                  </div>
-                  <span v-else class="text-fg-muted">{{ t('agents.balancers.unmounted') }}</span>
-                </td>
-                <td class="py-2.5 px-3 whitespace-nowrap align-middle">
-                  <Switch
-                    :aria-label="t('agents.balancers.toggleAria', { tag: b.tag })"
-                    :disabled="togglingId === b.id"
-                    :model-value="b.enabled"
-                    @update:model-value="toggleBalancer(b)"
-                  />
-                </td>
-                <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
-                  <button
-                    class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
-                    type="button"
-                    @click="emit('edit', b)"
-                  >
-                    <Pencil class="h-3 w-3" />
-                    {{ t('agents.balancers.edit') }}
-                  </button>
-                  <button
-                    class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
-                    type="button"
-                    @click="deleteBalancer(b)"
-                  >
-                    <Trash2 class="h-3 w-3" />
-                    {{ t('agents.balancers.delete') }}
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  </td>
+                  <td class="py-2.5 px-3 font-mono text-[11px] text-fg-muted">
+                    <span
+                      v-for="sel in b.selector || []"
+                      :key="sel"
+                      class="mr-1 inline-flex px-1.5 py-0.5 rounded-sm border border-line bg-inset text-fg"
+                    >
+                      {{ sel }}*
+                    </span>
+                  </td>
+                  <td class="py-2.5 px-3 font-mono text-fg-muted">{{ b.fallbackTag || '-' }}</td>
+                  <td class="py-2.5 px-3">
+                    <span
+                      v-if="b.applyAllWorkers"
+                      class="inline-flex items-center px-2 py-0.5 rounded-sm border border-status-success-border bg-status-success-bg text-status-success text-[11px]"
+                    >
+                      {{ t('agents.balancers.allWorkersCount', { count: workers.length }) }}
+                    </span>
+                    <div v-else-if="(b.workerIds || []).length > 0" class="flex flex-wrap gap-1">
+                      <span
+                        v-for="wid in b.workerIds || []"
+                        :key="wid"
+                        class="px-1.5 py-0.5 rounded-sm border border-line bg-inset/60 text-fg text-[11px]"
+                      >
+                        {{ workerNameById(wid) }}
+                      </span>
+                    </div>
+                    <span v-else class="text-fg-muted">{{ t('agents.balancers.unmounted') }}</span>
+                  </td>
+                  <td class="py-2.5 px-3 whitespace-nowrap align-middle">
+                    <Switch
+                      :aria-label="t('agents.balancers.toggleAria', { tag: b.tag })"
+                      :disabled="togglingId === b.id"
+                      :model-value="b.enabled"
+                      @update:model-value="toggleBalancer(b)"
+                    />
+                  </td>
+                  <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-1.5">
+                    <button
+                      class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors"
+                      type="button"
+                      @click="emit('edit', b)"
+                    >
+                      <Pencil class="h-3 w-3" />
+                      {{ t('agents.balancers.edit') }}
+                    </button>
+                    <button
+                      class="inline-flex h-7 px-2.5 items-center gap-1 rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors"
+                      type="button"
+                      @click="deleteBalancer(b)"
+                    >
+                      <Trash2 class="h-3 w-3" />
+                      {{ t('agents.balancers.delete') }}
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- Observatory Configuration Modal -->
-    <Dialog v-model:open="obsModalOpen">
-      <DialogContent :aria-describedby="undefined" size="md">
-        <DialogHeader>
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <DialogTitle class="flex items-center gap-2 text-base font-semibold text-fg">
-                <Activity class="h-4 w-4 text-fg-muted shrink-0" />
-                <span>{{ t('agents.balancers.obsTitle') }}</span>
-              </DialogTitle>
-              <p class="text-xs text-fg-muted mt-1 leading-relaxed">
-                {{ t('agents.balancers.obsDescPrefix') }}<code class="px-1 rounded-sm bg-hover">leastPing</code
-                >{{ t('agents.balancers.obsDescMid') }}<code class="px-1 rounded-sm bg-hover">leastLoad</code
-                >{{ t('agents.balancers.obsDescSuffix') }}
-              </p>
-            </div>
-            <DialogCloseButton @click="obsModalOpen = false" />
-          </div>
-        </DialogHeader>
-
-        <DialogBody class="p-0 sm:p-0">
-          <div class="bezel-sections text-xs">
-            <div class="flex items-center justify-between gap-3">
-              <span class="font-medium text-fg">{{ t('agents.balancers.obsGlobalEnable') }}</span>
-              <Switch v-model="obsForm.enabled" />
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-              <div class="sm:col-span-2 space-y-1.5">
-                <label class="block text-[11px] font-medium text-fg-muted">{{
-                  t('agents.balancers.probeUrlLabel')
-                }}</label>
-                <input
-                  v-model="obsForm.probeUrl"
-                  :placeholder="t('agents.balancers.probeUrlPlaceholder')"
-                  class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
+      <!-- Observatory Configuration Modal -->
+      <Dialog v-model:open="obsModalOpen">
+        <DialogContent :aria-describedby="undefined" size="md">
+          <DialogHeader>
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <DialogTitle class="flex items-center gap-2 text-base font-semibold text-fg">
+                  <Activity class="h-4 w-4 text-fg-muted shrink-0" />
+                  <span>{{ t('agents.balancers.obsTitle') }}</span>
+                </DialogTitle>
+                <p class="text-xs text-fg-muted mt-1 leading-relaxed">
+                  {{ t('agents.balancers.obsDescPrefix') }}<code class="px-1 rounded-sm bg-hover">leastPing</code
+                  >{{ t('agents.balancers.obsDescMid') }}<code class="px-1 rounded-sm bg-hover">leastLoad</code
+                  >{{ t('agents.balancers.obsDescSuffix') }}
+                </p>
               </div>
-              <div class="space-y-1.5">
-                <label class="block text-[11px] font-medium text-fg-muted">{{
-                  t('agents.balancers.probeIntervalLabel')
-                }}</label>
-                <input
-                  v-model="obsForm.probeInterval"
-                  :placeholder="t('agents.balancers.probeIntervalPlaceholder')"
-                  class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
-                  type="text"
-                />
+              <DialogCloseButton @click="obsModalOpen = false" />
+            </div>
+          </DialogHeader>
+
+          <DialogBody flush>
+            <div class="bezel-sections text-xs">
+              <div class="flex items-center justify-between gap-3">
+                <span class="font-medium text-fg">{{ t('agents.balancers.obsGlobalEnable') }}</span>
+                <Switch v-model="obsForm.enabled" />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                <div class="sm:col-span-2 space-y-1.5">
+                  <label class="block text-[11px] font-medium text-fg-muted">{{
+                    t('agents.balancers.probeUrlLabel')
+                  }}</label>
+                  <input
+                    v-model="obsForm.probeUrl"
+                    :placeholder="t('agents.balancers.probeUrlPlaceholder')"
+                    class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </div>
+                <div class="space-y-1.5">
+                  <label class="block text-[11px] font-medium text-fg-muted">{{
+                    t('agents.balancers.probeIntervalLabel')
+                  }}</label>
+                  <input
+                    v-model="obsForm.probeInterval"
+                    :placeholder="t('agents.balancers.probeIntervalPlaceholder')"
+                    class="w-full h-8 px-2.5 rounded-md border border-line bg-inset text-xs font-mono text-fg placeholder:text-fg-subtle focus:border-line-strong focus:outline-none"
+                    type="text"
+                  />
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-3">
+                <span class="font-medium text-fg">{{ t('agents.balancers.concurrentProbe') }}</span>
+                <Switch v-model="obsForm.enableConcurrency" />
               </div>
             </div>
+          </DialogBody>
 
-            <div class="flex items-center justify-between gap-3">
-              <span class="font-medium text-fg">{{ t('agents.balancers.concurrentProbe') }}</span>
-              <Switch v-model="obsForm.enableConcurrency" />
-            </div>
-          </div>
-        </DialogBody>
-
-        <DialogFooter>
-          <Button type="button" variant="secondary" @click="obsModalOpen = false">
-            {{ t('agents.balancers.obsCancel') }}
-          </Button>
-          <Button :disabled="savingObs" type="button" @click="saveObservatory">
-            <Save class="h-3.5 w-3.5" />
-            <span>{{ savingObs ? t('agents.balancers.saving') : t('agents.balancers.saveObsConfig') }}</span>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <DialogFooter>
+            <Button type="button" variant="secondary" @click="obsModalOpen = false">
+              {{ t('agents.balancers.obsCancel') }}
+            </Button>
+            <Button :disabled="savingObs" type="button" @click="saveObservatory">
+              <Save class="h-3.5 w-3.5" />
+              <span>{{ savingObs ? t('agents.balancers.saving') : t('agents.balancers.saveObsConfig') }}</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </template>
   </div>
 </template>

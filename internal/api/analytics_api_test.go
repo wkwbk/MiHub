@@ -98,13 +98,12 @@ func TestAnalyticsAPIEndpointsEndToEnd(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("PutProfile: %v", err)
 	}
-	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/members", map[string]any{
-		"id":     "usr-an-1",
-		"email":  "AnalyticsUser",
-		"kind":   "standard",
-		"enable": true,
-		"token":  "anlink",
-		"planId": "prof-an-1",
+	code, _ = h.doAdminJSON(t, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":    "AnalyticsUser",
+		"kind":    "standard",
+		"enabled": true,
+		"token":   "anlink",
+		"planId":  "prof-an-1",
 	})
 	if code != http.StatusCreated && code != http.StatusOK {
 		t.Fatalf("create analytics user failed: %d", code)

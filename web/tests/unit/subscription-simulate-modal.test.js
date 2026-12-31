@@ -64,19 +64,16 @@ describe('SubscriptionSimulateModal', () => {
     });
 
     const member = {
-      member: {
+      user: {
         id: 'usr-1',
-        email: 'alice@example.com',
+        name: 'VIP Sub',
         kind: 'standard',
-        enable: true,
-        up: 0,
-        down: 0,
-        totalGB: 0,
-        expiryTime: 0,
+        enabled: true,
+        token: '11111111-1111-4111-8111-111111111111',
+        status: 'active',
       },
-      subscription: { token: '11111111-1111-4111-8111-111111111111', displayName: 'VIP Sub', status: 'active' },
-      profiles: [{ profileId: 'prof-1', profileName: 'VIP Plan', planId: 'prof-1', planName: 'VIP Plan' }],
-      plans: [],
+      plan: { planId: 'prof-1', planName: 'VIP Plan', enabled: true },
+      shortLinks: [],
     };
 
     const { wrapper } = mountWithPlugins(SubscriptionSimulateModal, {
@@ -116,18 +113,17 @@ describe('SubscriptionSimulateModal', () => {
     });
 
     const member = {
-      member: {
+      user: {
         id: 'usr-sh',
-        email: 'alice@example.com',
+        name: 'alice@example.com',
         kind: 'standard',
-        enable: true,
-        up: 0,
-        down: 0,
-        totalGB: 0,
-        expiryTime: 0,
+        enabled: true,
+        planId: 'prof-a',
+        token: '22222222-2222-4222-8222-222222222222',
+        status: 'active',
       },
-      subscription: { planId: 'prof-a', token: '22222222-2222-4222-8222-222222222222', status: 'active' },
       plan: { planId: 'prof-a', planName: '方案A', enabled: true },
+      shortLinks: [],
     };
 
     const { wrapper } = mountWithPlugins(SubscriptionSimulateModal, {

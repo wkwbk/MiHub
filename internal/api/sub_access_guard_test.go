@@ -95,8 +95,8 @@ func TestSubscriptionClientWhitelistAndCnCloudBlock(t *testing.T) {
 		t.Fatalf("create profile failed: %d %+v", code, profRes)
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
-	code, guardUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "guard@example.com",
+	code, guardUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "guard@example.com",
 		"token":  "guardtok",
 		"planId": profID,
 	})

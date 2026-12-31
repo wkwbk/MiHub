@@ -115,9 +115,9 @@ func (d *DB) Migrate(ctx context.Context) error {
 				if m.version == 1 {
 					return fmt.Errorf(
 						"incompatible legacy database schema (migration 1 %s checksum mismatch: db=%s embedded=%s): "+
-							"in-place SQLite upgrade from pre-single-outlet MiHub is not supported; "+
-							"export a JSON backup in the previous version, move/remove the old mihub.db to start fresh, and import the JSON backup "+
-							"(检测到旧版数据库结构，当前版本已重置单出口架构基线，不支持直接复用旧 mihub.db 原地升级；请先在旧版导出 JSON 备份，移走旧 mihub.db 启动新库后再通过备份恢复自动迁移)",
+							"in-place SQLite upgrade from previous MiHub schema is not supported; "+
+							"export a JSON backup in the previous version, move/remove the old mihub.db to start fresh, and restore the JSON backup "+
+							"(检测到旧版数据库结构，当前版本不支持直接复用旧 mihub.db 原地升级；请先在旧版导出 JSON 备份，移走旧 mihub.db 启动新库后再通过备份恢复自动迁移)",
 						m.name,
 						existingSum,
 						m.checksum,

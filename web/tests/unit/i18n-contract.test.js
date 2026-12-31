@@ -196,7 +196,7 @@ describe('MiHub i18n contract', () => {
     setLocale('en-US');
     expect(t('app.home', {}, 'en-US')).toBe('Home');
     await ensureAdminLocaleLoaded('en-US');
-    expect(t('members.title', {}, 'en-US')).toBe('Users');
+    expect(t('members.title', {}, 'en-US')).toBe('Subscription Links');
     registerLocaleMessages('en-US', enAll);
   });
 });

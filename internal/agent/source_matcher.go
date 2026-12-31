@@ -15,7 +15,7 @@ import (
 )
 
 // InboundMatchMode separates authorization calculation (never drops offline workers)
-// from subscription rendering (honors SkipOfflineWorkers).
+// from link rendering (honors SkipOfflineWorkers and clientless inclusion).
 type InboundMatchMode int
 
 const (
@@ -23,7 +23,7 @@ const (
 	InboundMatchRender
 )
 
-// SelfHostedResolvedNode represents one dynamically materialized self-hosted node ready for subscription pipelines.
+// SelfHostedResolvedNode represents one materialized self-hosted node ready for subscription pipelines.
 type SelfHostedResolvedNode struct {
 	Key            string `json:"key"`
 	Name           string `json:"name"`
@@ -36,17 +36,23 @@ type SelfHostedResolvedNode struct {
 	IsClientless   bool   `json:"isClientless,omitempty"`
 }
 
-// SelfHostedResolveResult holds the dynamically materialized nodes and member snapshot for a ProfileSelfHostedSource.
+// SelfHostedResolveResult holds materialized nodes and telemetry for a single Agent User.
 type SelfHostedResolveResult struct {
-	MemberFound         bool
-	Member              protocol.UserSpec
-	MemberInactive      bool
-	Nodes               []SelfHostedResolvedNode
-	SkippedOffline      int
-	SkippedAuthRequired int
+	UserFound      bool
+	UserID         string
+	UserEmail      string
+	Tags           []string
+	Active         bool
+	DisableReason  string
+	Upload         int64
+	Download       int64
+	Total          int64
+	ExpiryTimeMs   int64
+	Nodes          []SelfHostedResolvedNode
+	SkippedOffline int
 }
 
-// PreviewMatchedWorker summarizes a worker matched by a draft ProfileSelfHostedSource.
+// PreviewMatchedWorker summarizes a worker matched by a draft InboundScope.
 type PreviewMatchedWorker struct {
 	ID               string   `json:"id"`
 	Name             string   `json:"name"`
@@ -57,7 +63,7 @@ type PreviewMatchedWorker struct {
 	SkippedByOffline bool     `json:"skippedByOffline,omitempty"`
 }
 
-// PreviewMatchedInbound summarizes an inbound matched by a draft ProfileSelfHostedSource.
+// PreviewMatchedInbound summarizes an inbound matched by a draft InboundScope.
 type PreviewMatchedInbound struct {
 	ID                 string   `json:"id"`
 	WorkerID           string   `json:"workerId"`
@@ -75,7 +81,7 @@ type PreviewMatchedInbound struct {
 	SkippedByOffline   bool     `json:"skippedByOffline,omitempty"`
 }
 
-// SelfHostedPreviewSummary aggregates counts for the Profile editor's live source previewer.
+// SelfHostedPreviewSummary aggregates counts for the Agent User InboundScope previewer.
 type SelfHostedPreviewSummary struct {
 	TotalWorkers           int `json:"totalWorkers"`
 	OnlineWorkers          int `json:"onlineWorkers"`
@@ -87,7 +93,7 @@ type SelfHostedPreviewSummary struct {
 	EstimatedNodeCount     int `json:"estimatedNodeCount"`
 }
 
-// SelfHostedPreviewResult is returned by PreviewSelfHostedSource for live editor previews.
+// SelfHostedPreviewResult is returned by PreviewInboundScope for live editor previews.
 type SelfHostedPreviewResult struct {
 	MatchedWorkers  []PreviewMatchedWorker   `json:"matchedWorkers"`
 	MatchedInbounds []PreviewMatchedInbound  `json:"matchedInbounds"`
@@ -135,7 +141,6 @@ func matchTagFilter(entityTags, requiredTags []string, matchMode string) bool {
 		}
 		return true
 	}
-	// Default: "any" (OR within dimension).
 	for _, req := range requiredTags {
 		if containsStringFold(entityTags, req) {
 			return true
@@ -144,18 +149,27 @@ func matchTagFilter(entityTags, requiredTags []string, matchMode string) bool {
 	return false
 }
 
-// MatchInboundBySource evaluates whether an inbound on wk matches src under the given mode.
-// - InboundMatchAuth: ALWAYS ignores src.SkipOfflineWorkers and workerOnline to prevent credential loss on transient disconnects.
-// - InboundMatchRender: honors src.SkipOfflineWorkers && !workerOnline.
-func MatchInboundBySource(
+func hasSelectorDimensions(scope protocol.InboundScope) bool {
+	return len(scope.WorkerIDs) > 0 ||
+		len(scope.Regions) > 0 ||
+		len(scope.WorkerTags) > 0 ||
+		len(scope.Protocols) > 0 ||
+		len(scope.Cores) > 0 ||
+		len(scope.InboundTags) > 0
+}
+
+// MatchInboundByScope evaluates whether an inbound on wk matches scope under the given mode.
+// - InboundMatchAuth: ignores SkipOfflineWorkers / workerOnline and rejects clientless protocols.
+// - InboundMatchRender: honors SkipOfflineWorkers && !workerOnline, and honors IncludeClientless.
+func MatchInboundByScope(
 	wk *protocol.WorkerInfo,
 	ib *protocol.InboundSpec,
-	src protocol.ProfileSelfHostedSource,
+	scope protocol.InboundScope,
 	mode InboundMatchMode,
 	workerOnline bool,
 	nowMs int64,
 ) bool {
-	if !src.Enabled || wk == nil || ib == nil {
+	if !scope.Enabled || wk == nil || ib == nil {
 		return false
 	}
 	if isInternalRelayInbound(ib) {
@@ -164,38 +178,53 @@ func MatchInboundBySource(
 	if !protocol.InboundActive(*ib, nowMs) {
 		return false
 	}
-	if xraycfg.IsClientlessProtocol(ib.Protocol) && !src.EffectiveIncludeClientless() {
+	if xraycfg.IsClientlessProtocol(ib.Protocol) {
+		if mode == InboundMatchAuth {
+			return false
+		}
+		if !scope.EffectiveIncludeClientless() {
+			return false
+		}
+	}
+	if containsStringExact(scope.ExcludeInboundIDs, ib.ID) {
 		return false
 	}
-	if containsStringExact(src.ExcludeInboundIDs, ib.ID) {
+	if mode == InboundMatchRender && scope.SkipOfflineWorkers && !workerOnline {
 		return false
 	}
-	if mode == InboundMatchRender && src.SkipOfflineWorkers && !workerOnline {
-		return false
-	}
+	return matchScopeRules(wk, ib, scope)
+}
 
-	switch strings.ToLower(strings.TrimSpace(src.Mode)) {
-	case "", protocol.SelfHostedModeAll:
+func matchScopeRules(wk *protocol.WorkerInfo, ib *protocol.InboundSpec, scope protocol.InboundScope) bool {
+	switch strings.ToLower(strings.TrimSpace(scope.Mode)) {
+	case protocol.ScopeModeAll:
 		return true
-	case protocol.SelfHostedModeManual:
-		return containsStringExact(src.InboundIDs, ib.ID)
-	case protocol.SelfHostedModeSelector:
-		if len(src.WorkerIDs) > 0 && !containsStringExact(src.WorkerIDs, wk.ID) {
+	case protocol.ScopeModeManual:
+		return containsStringExact(scope.InboundIDs, ib.ID)
+	case "", protocol.ScopeModeSelector:
+		if containsStringExact(scope.InboundIDs, ib.ID) {
+			return true
+		}
+		// Safety guard: an empty selector with no dimensions and no explicit inboundIds matches nothing.
+		if !hasSelectorDimensions(scope) {
 			return false
 		}
-		if len(src.Regions) > 0 && !containsStringFold(src.Regions, wk.Region) {
+		if len(scope.WorkerIDs) > 0 && !containsStringExact(scope.WorkerIDs, wk.ID) {
 			return false
 		}
-		if len(src.WorkerTags) > 0 && !matchTagFilter(wk.Tags, src.WorkerTags, src.TagMatchMode) {
+		if len(scope.Regions) > 0 && !containsStringFold(scope.Regions, wk.Region) {
 			return false
 		}
-		if len(src.Protocols) > 0 && !containsStringFold(src.Protocols, ib.Protocol) {
+		if len(scope.WorkerTags) > 0 && !matchTagFilter(wk.Tags, scope.WorkerTags, scope.TagMatchMode) {
 			return false
 		}
-		if len(src.Cores) > 0 && !containsStringFold(src.Cores, cores.EffectiveCore(*ib)) {
+		if len(scope.Protocols) > 0 && !containsStringFold(scope.Protocols, ib.Protocol) {
 			return false
 		}
-		if len(src.InboundTags) > 0 && !matchTagFilter(ib.Tags, src.InboundTags, src.TagMatchMode) {
+		if len(scope.Cores) > 0 && !containsStringFold(scope.Cores, cores.EffectiveCore(*ib)) {
+			return false
+		}
+		if len(scope.InboundTags) > 0 && !matchTagFilter(ib.Tags, scope.InboundTags, scope.TagMatchMode) {
 			return false
 		}
 		return true
@@ -222,6 +251,19 @@ func isUserInactiveAt(u protocol.UserSpec, nowMs int64) bool {
 		return true
 	}
 	return false
+}
+
+func userDisableReasonAt(u protocol.UserSpec, nowMs int64) string {
+	if !u.Enable {
+		return "disabled"
+	}
+	if u.ExpiryTime > 0 && u.ExpiryTime <= nowMs {
+		return "expired"
+	}
+	if u.QuotaDisabled || (u.TotalGB > 0 && u.Up+u.Down >= u.TotalGB) {
+		return "quota_exhausted"
+	}
+	return ""
 }
 
 func formatSelfHostedNodeName(
@@ -285,8 +327,6 @@ func estimateInboundNodeCount(hostOverrideMode string, variantCount int, isClien
 	}
 }
 
-// ResolveProfileNodesForMember dynamically matches workers/inbounds under RLock (minimal copy)
-// and materializes share links outside the lock so subscription traffic never contends with telemetry writes.
 func sortInboundSnapshots(snapshots []matchedInboundSnapshot) {
 	slices.SortFunc(snapshots, func(a, b matchedInboundSnapshot) int {
 		if c := cmp.Compare(strings.ToLower(a.worker.Name), strings.ToLower(b.worker.Name)); c != 0 {
@@ -299,72 +339,48 @@ func sortInboundSnapshots(snapshots []matchedInboundSnapshot) {
 	})
 }
 
-// ResolveProfileNodesForMember materializes self-hosted nodes for a concrete user.
-// When memberID is empty (anonymous/public), only clientless inbounds (e.g. WireGuard)
-// are materialized while auth-requiring inbounds are skipped cleanly and counted in SkippedAuthRequired.
-func (s *MasterServer) ResolveProfileNodesForMember(
-	ctx context.Context,
-	rawSrc protocol.ProfileSelfHostedSource,
-	memberID string,
-) (SelfHostedResolveResult, error) {
-	return s.resolveProfileNodes(ctx, rawSrc, memberID, false)
-}
-
-// ResolveProfileNodesForPreview materializes all matched self-hosted nodes for admin preview
-// using deterministic placeholder credentials so no real user secrets are exposed.
-func (s *MasterServer) ResolveProfileNodesForPreview(
-	ctx context.Context,
-	rawSrc protocol.ProfileSelfHostedSource,
-) (SelfHostedResolveResult, error) {
-	return s.resolveProfileNodes(ctx, rawSrc, "", true)
-}
-
-func (s *MasterServer) resolveProfileNodes(
-	ctx context.Context,
-	rawSrc protocol.ProfileSelfHostedSource,
-	memberID string,
-	previewPlaceholder bool,
-) (SelfHostedResolveResult, error) {
+// ResolveAgentUserNodes materializes all finished self-hosted nodes for a concrete Agent User
+// according to the user's own InboundScope, copying minimal snapshots under RLock and building links outside the lock.
+func (s *MasterServer) ResolveAgentUserNodes(ctx context.Context, userID string) (SelfHostedResolveResult, error) {
 	var res SelfHostedResolveResult
-	src, err := rawSrc.Normalized()
-	if err != nil {
-		return res, err
+	uid := strings.TrimSpace(userID)
+	if uid == "" {
+		res.DisableReason = "not_found"
+		return res, nil
 	}
 
-	memberID = strings.TrimSpace(memberID)
-	anonymous := memberID == ""
-
-	now := time.Now()
-	nowMs := now.UnixMilli()
-
-	// Phase A (under RLock): copy only matched lightweight snapshots.
-	s.mu.RLock()
-	if previewPlaceholder {
-		res.Member = protocol.UserSpec{
-			ID:       "__preview__",
-			Email:    "preview",
-			UUID:     "00000000-0000-4000-8000-000000000000",
-			Password: "preview-placeholder",
-			Flow:     "xtls-rprx-vision",
-			Enable:   true,
-		}
-	} else if !anonymous {
-		uPtr, uFound := s.state.Users[memberID]
-		if uFound && uPtr != nil {
-			if protocol.NormalizeUserKind(uPtr.Kind) == protocol.UserKindPublic {
-				anonymous = true
-			} else {
-				res.MemberFound = true
-				res.Member = *uPtr
-				res.MemberInactive = isUserInactiveAt(res.Member, nowMs)
-			}
-		} else {
-			res.MemberInactive = true
-		}
-	}
-
+	nowMs := time.Now().UnixMilli()
+	var member protocol.UserSpec
+	var scope protocol.InboundScope
 	var snapshots []matchedInboundSnapshot
-	if src.Enabled && (previewPlaceholder || anonymous || (res.MemberFound && !res.MemberInactive)) {
+
+	s.mu.RLock()
+	uPtr, found := s.state.Users[uid]
+	if !found || uPtr == nil {
+		s.mu.RUnlock()
+		res.DisableReason = "not_found"
+		return res, nil
+	}
+	member = *uPtr
+	scope = protocol.NormalizeInboundScope(member.Scope)
+	res.UserFound = true
+	res.UserID = member.ID
+	res.UserEmail = member.Email
+	res.Tags = append([]string(nil), member.Tags...)
+	res.Upload = member.Up
+	res.Download = member.Down
+	res.Total = member.TotalGB
+	res.ExpiryTimeMs = member.ExpiryTime
+
+	if reason := userDisableReasonAt(member, nowMs); reason != "" {
+		res.Active = false
+		res.DisableReason = reason
+		s.mu.RUnlock()
+		return res, nil
+	}
+	res.Active = true
+
+	if scope.Enabled {
 		snapshots = make([]matchedInboundSnapshot, 0, len(s.state.Inbounds))
 		for _, ib := range s.state.Inbounds {
 			if ib == nil {
@@ -375,25 +391,21 @@ func (s *MasterServer) resolveProfileNodes(
 				continue
 			}
 			online := s.isWorkerOnlineLocked(wk.ID)
-			if !MatchInboundBySource(wk, ib, src, InboundMatchAuth, online, nowMs) {
+			// First check eligibility ignoring online status so we can count skipped-offline inbounds accurately.
+			if !MatchInboundByScope(wk, ib, scope, InboundMatchRender, true, nowMs) {
 				continue
 			}
-			if !MatchInboundBySource(wk, ib, src, InboundMatchRender, online, nowMs) {
+			if !MatchInboundByScope(wk, ib, scope, InboundMatchRender, online, nowMs) {
 				res.SkippedOffline++
 				continue
 			}
 			isClientless := xraycfg.IsClientlessProtocol(ib.Protocol)
-			if !previewPlaceholder && anonymous && !isClientless {
-				res.SkippedAuthRequired++
-				continue
-			}
 			var hostsCopy []protocol.HostOverrideSpec
-			if !isClientless &&
-				!strings.EqualFold(src.HostOverrideMode, protocol.HostOverrideModeDirectOnly) {
+			if !isClientless && !strings.EqualFold(scope.HostOverrideMode, protocol.HostOverrideModeDirectOnly) {
 				hostsCopy = s.matchingHostsForInboundLocked(ib.ID)
 			}
 			ibCopy := *ib
-			ibCopy.Clients = nil // avoid deep copying unrelated clients
+			ibCopy.Clients = nil
 			snapshots = append(snapshots, matchedInboundSnapshot{
 				worker:  *wk,
 				online:  online,
@@ -410,7 +422,6 @@ func (s *MasterServer) resolveProfileNodes(
 
 	sortInboundSnapshots(snapshots)
 
-	member := res.Member
 	nodes := make([]SelfHostedResolvedNode, 0, len(snapshots))
 	for _, snap := range snapshots {
 		publicHost := strings.TrimSpace(snap.worker.PublicHost)
@@ -422,9 +433,9 @@ func (s *MasterServer) resolveProfileNodes(
 			if rawLink == "" {
 				continue
 			}
-			nodeName := formatSelfHostedNodeName(src.NameTemplate, snap.worker, snap.inbound, "", "")
+			nodeName := formatSelfHostedNodeName(scope.NameTemplate, snap.worker, snap.inbound, "", member.Email)
 			nodes = append(nodes, SelfHostedResolvedNode{
-				Key:          fmt.Sprintf("sh:%s:standalone", snap.inbound.ID),
+				Key:          fmt.Sprintf("sh:%s:%s:standalone", snap.inbound.ID, member.ID),
 				Name:         nodeName,
 				URL:          rawLink,
 				WorkerID:     snap.worker.ID,
@@ -437,10 +448,9 @@ func (s *MasterServer) resolveProfileNodes(
 		}
 
 		client := userToClientSpec(&member, &snap.inbound)
-		// Direct link (unless hostOverrideMode == "override_only").
-		if !strings.EqualFold(src.HostOverrideMode, protocol.HostOverrideModeOverrideOnly) {
+		if !strings.EqualFold(scope.HostOverrideMode, protocol.HostOverrideModeOverrideOnly) {
 			directClient := client
-			nodeName := formatSelfHostedNodeName(src.NameTemplate, snap.worker, snap.inbound, "", member.Email)
+			nodeName := formatSelfHostedNodeName(scope.NameTemplate, snap.worker, snap.inbound, "", member.Email)
 			directClient.Email = nodeName
 			rawLink := strings.TrimSpace(cores.BuildClientShareLink(snap.inbound, directClient, publicHost))
 			if rawLink != "" {
@@ -456,8 +466,7 @@ func (s *MasterServer) resolveProfileNodes(
 			}
 		}
 
-		// HostOverride variants (unless hostOverrideMode == "direct_only").
-		if !strings.EqualFold(src.HostOverrideMode, protocol.HostOverrideModeDirectOnly) && len(snap.hosts) > 0 {
+		if !strings.EqualFold(scope.HostOverrideMode, protocol.HostOverrideModeDirectOnly) && len(snap.hosts) > 0 {
 			for _, h := range snap.hosts {
 				addrs := expandHostAddresses(h.Address)
 				for idx, addr := range addrs {
@@ -468,7 +477,7 @@ func (s *MasterServer) resolveProfileNodes(
 					if link == "" {
 						continue
 					}
-					nodeName := formatSelfHostedNodeName(src.NameTemplate, snap.worker, snap.inbound, remarkLabel, member.Email)
+					nodeName := formatSelfHostedNodeName(scope.NameTemplate, snap.worker, snap.inbound, remarkLabel, member.Email)
 					nodes = append(nodes, SelfHostedResolvedNode{
 						Key:            fmt.Sprintf("sh:%s:%s:h:%s:%d", snap.inbound.ID, member.ID, h.ID, idx),
 						Name:           nodeName,
@@ -488,25 +497,22 @@ func (s *MasterServer) resolveProfileNodes(
 	return res, nil
 }
 
-// PreviewSelfHostedSource evaluates a draft ProfileSelfHostedSource for the Profile editor live previewer.
-// Returns both active matched inbounds and inbounds that would be skipped due to SkipOfflineWorkers.
-func (s *MasterServer) PreviewSelfHostedSource(rawSrc protocol.ProfileSelfHostedSource) (SelfHostedPreviewResult, error) {
+// PreviewInboundScope evaluates a draft InboundScope for the Agent User editor live previewer.
+func (s *MasterServer) PreviewInboundScope(rawScope protocol.InboundScope) (SelfHostedPreviewResult, error) {
 	out := SelfHostedPreviewResult{
 		MatchedWorkers:  []PreviewMatchedWorker{},
 		MatchedInbounds: []PreviewMatchedInbound{},
 	}
-	src, err := rawSrc.Normalized()
+	scope, err := rawScope.Normalized()
 	if err != nil {
 		return out, err
 	}
-	if !src.Enabled {
+	if !scope.Enabled {
 		return out, nil
 	}
 
-	now := time.Now()
-	nowMs := now.UnixMilli()
+	nowMs := time.Now().UnixMilli()
 
-	// Snapshot under RLock quickly.
 	s.mu.RLock()
 	snapshots := make([]matchedInboundSnapshot, 0, len(s.state.Inbounds))
 	for _, ib := range s.state.Inbounds {
@@ -518,12 +524,12 @@ func (s *MasterServer) PreviewSelfHostedSource(rawSrc protocol.ProfileSelfHosted
 			continue
 		}
 		online := s.isWorkerOnlineLocked(wk.ID)
-		if !MatchInboundBySource(wk, ib, src, InboundMatchAuth, online, nowMs) {
+		if !MatchInboundByScope(wk, ib, scope, InboundMatchRender, true, nowMs) {
 			continue
 		}
 		var hostsCopy []protocol.HostOverrideSpec
 		if !xraycfg.IsClientlessProtocol(ib.Protocol) &&
-			!strings.EqualFold(src.HostOverrideMode, protocol.HostOverrideModeDirectOnly) {
+			!strings.EqualFold(scope.HostOverrideMode, protocol.HostOverrideModeDirectOnly) {
 			hostsCopy = s.matchingHostsForInboundLocked(ib.ID)
 		}
 		ibCopy := *ib
@@ -543,7 +549,7 @@ func (s *MasterServer) PreviewSelfHostedSource(rawSrc protocol.ProfileSelfHosted
 	workerOrder := make([]string, 0)
 
 	for _, snap := range snapshots {
-		skipped := src.SkipOfflineWorkers && !snap.online
+		skipped := scope.SkipOfflineWorkers && !snap.online
 		isClientless := xraycfg.IsClientlessProtocol(snap.inbound.Protocol)
 		overrideCnt, variantCnt := 0, 0
 		if !isClientless {
@@ -567,7 +573,7 @@ func (s *MasterServer) PreviewSelfHostedSource(rawSrc protocol.ProfileSelfHosted
 
 		est := 0
 		if !skipped {
-			est = estimateInboundNodeCount(src.HostOverrideMode, variantCnt, isClientless)
+			est = estimateInboundNodeCount(scope.HostOverrideMode, variantCnt, isClientless)
 		}
 
 		out.MatchedInbounds = append(out.MatchedInbounds, PreviewMatchedInbound{

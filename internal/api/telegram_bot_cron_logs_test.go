@@ -173,8 +173,8 @@ func TestPhase5BackupCronAccessLogsAndTelegramBot(t *testing.T) {
 	_, _ = http.Get(base + "/cron/maintenance?secret=cron-sec-5")
 
 	// Create explicit user bound to prof-cron-1 with token "cronp".
-	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "cron-user@example.com",
+	code, userRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "cron-user@example.com",
 		"token":  "cronp",
 		"planId": "prof-cron-1",
 	})

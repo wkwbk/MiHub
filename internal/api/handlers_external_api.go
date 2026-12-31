@@ -14,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/auth"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/httpx"
@@ -237,6 +236,17 @@ func (rt *Router) buildExternalAPIMux() *http.ServeMux {
 			rt.extProfileModifyRefs(w, r, id, "manualNodes", "manualNodeIds", true)
 		case http.MethodDelete:
 			rt.extProfileModifyRefs(w, r, id, "manualNodes", "manualNodeIds", false)
+		default:
+			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
+		}
+	})
+	mux.HandleFunc("/api/ext/v1/profiles/{id}/self-hosted-users", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		switch r.Method {
+		case http.MethodPost:
+			rt.extProfileModifyRefs(w, r, id, "selfHostedUsers", "selfHostedUserIds", true)
+		case http.MethodDelete:
+			rt.extProfileModifyRefs(w, r, id, "selfHostedUsers", "selfHostedUserIds", false)
 		default:
 			writeExtError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method Not Allowed", nil)
 		}
@@ -608,19 +618,17 @@ func (rt *Router) toExtProfileDTO(ctx context.Context, item map[string]any, user
 	if userCounts != nil {
 		userCount = userCounts[pid]
 	} else if pid != "" && rt != nil && rt.data != nil {
-		if counts, err := rt.data.CountUsersByPlan(ctx); err == nil {
+		if counts, err := rt.data.CountSubUsersByPlan(ctx); err == nil {
 			userCount = counts[pid]
 		}
 	}
-	var shMap map[string]any
+	shUserIDs := dedupStringSlice(toStringSlice(item["selfHostedUsers"]), true)
+	if shUserIDs == nil {
+		shUserIDs = []string{}
+	}
 	selfHostedNodeCount := 0
-	if sh, present, parseErr := protocol.ParseProfileSelfHostedSource(item["selfHostedSource"]); parseErr == nil && present {
-		shMap = sh.ToMap()
-		if sh.Enabled && rt != nil && rt.master != nil {
-			if prev, pErr := rt.master.PreviewSelfHostedSource(sh); pErr == nil {
-				selfHostedNodeCount = prev.Summary.EstimatedNodeCount
-			}
-		}
+	if len(shUserIDs) > 0 {
+		selfHostedNodeCount = rt.countSelfHostedNodesForProfile(ctx, item)
 	}
 	return map[string]any{
 		"id":                  pid,
@@ -630,7 +638,7 @@ func (rt *Router) toExtProfileDTO(ctx context.Context, item map[string]any, user
 		"enabled":             enabled,
 		"subscriptionIds":     subIDs,
 		"manualNodeIds":       mnIDs,
-		"selfHostedSource":    shMap,
+		"selfHostedUserIds":   shUserIDs,
 		"userCount":           userCount,
 		"selfHostedNodeCount": selfHostedNodeCount,
 		"target":              target,
@@ -1102,7 +1110,7 @@ func (rt *Router) extListProfiles(w http.ResponseWriter, r *http.Request) {
 	tagQ := strings.TrimSpace(q.Get("tag"))
 	kwQ := strings.TrimSpace(q.Get("keyword"))
 
-	userCounts, _ := rt.data.CountUsersByPlan(r.Context())
+	userCounts, _ := rt.data.CountSubUsersByPlan(r.Context())
 	filtered := make([]map[string]any, 0, len(profiles))
 	for _, p := range profiles {
 		if matchesQueryFilters(p, enabledQ, tagQ, kwQ, []string{"name", "description"}) {
@@ -1302,10 +1310,13 @@ func (rt *Router) extProfileModifyRefs(w http.ResponseWriter, r *http.Request, i
 	}
 	targetIDs := dedupStringSlice(toStringSlice(body[bodyKey]), true)
 	var svcErr *serviceError
-	if field == "subscriptions" {
-		svcErr = rt.resources.validateExtProfileRefs(r.Context(), targetIDs, nil)
-	} else {
-		svcErr = rt.resources.validateExtProfileRefs(r.Context(), nil, targetIDs)
+	switch field {
+	case "subscriptions":
+		svcErr = rt.resources.validateExtProfileRefs(r.Context(), targetIDs, nil, nil)
+	case "selfHostedUsers":
+		svcErr = rt.resources.validateExtProfileRefs(r.Context(), nil, nil, targetIDs)
+	default:
+		svcErr = rt.resources.validateExtProfileRefs(r.Context(), nil, targetIDs, nil)
 	}
 	if svcErr != nil {
 		rt.writeExtServiceError(w, r, svcErr)
@@ -1362,7 +1373,7 @@ func (rt *Router) extProfileModifyRefs(w http.ResponseWriter, r *http.Request, i
 			next["subscriptions"] = kept
 		}
 	} else {
-		existing := toStringSlice(p["manualNodes"])
+		existing := toStringSlice(p[field])
 		if add {
 			existing = dedupStringSlice(append(existing, targetIDs...), true)
 		} else {
@@ -1378,7 +1389,7 @@ func (rt *Router) extProfileModifyRefs(w http.ResponseWriter, r *http.Request, i
 			}
 			existing = kept
 		}
-		next["manualNodes"] = existing
+		next[field] = existing
 	}
 	next["configVersion"] = repo.NormalizeConfigVersion(p["configVersion"]) + 1
 	next["updatedAt"] = nowISO()
@@ -1386,7 +1397,6 @@ func (rt *Router) extProfileModifyRefs(w http.ResponseWriter, r *http.Request, i
 		rt.writeInternalExtError(w, r, "external_api.internal", err, "Internal server error")
 		return
 	}
-	_, _ = rt.SyncMasterProfileBindings(r.Context())
 	invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 	writeExtSuccess(w, http.StatusOK, rt.toExtProfileDTO(r.Context(), next, nil), nil)
 }

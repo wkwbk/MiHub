@@ -102,8 +102,8 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
 
-	code, vipUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":           "MainVIP Public",
+	code, vipUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":            "MainVIP Public",
 		"kind":            "public",
 		"token":           "vip01",
 		"hideTrafficInfo": false,
@@ -112,7 +112,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create vip user failed: %d %+v", code, vipUserRes)
 	}
-	vipUserID := vipUserRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	vipUserID := vipUserRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
 	// 3. Dynamic subscription Clash YAML output + headers
 	reqClash, _ := http.NewRequest(http.MethodGet, base+"/mysub/vip01?target=clash", nil)
@@ -169,7 +169,7 @@ func TestBatch2SubscriptionPipelinePortalToolsAndPreview(t *testing.T) {
 
 	// 6. Expired user with failAction=notice_node returns fake expired Trojan node
 	pastMs := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli()
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+vipUserID, map[string]any{
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/sub-users/"+vipUserID, map[string]any{
 		"expiresAt":  pastMs,
 		"failAction": "notice_node",
 	})

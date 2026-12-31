@@ -84,7 +84,7 @@ func (rt *Router) handleOperatorsPreview(w http.ResponseWriter, r *http.Request)
 		if req.Profile != nil {
 			for _, field := range []string{
 				"id", "name", "subscriptions", "manualNodes", "subProfiles",
-				"selfHostedSource", "prefixSettings", "exclude", "include",
+				"selfHostedUsers", "prefixSettings", "exclude", "include",
 			} {
 				if v, exists := req.Profile[field]; exists {
 					draftProfile[field] = v
@@ -93,25 +93,25 @@ func (rt *Router) handleOperatorsPreview(w http.ResponseWriter, r *http.Request)
 		}
 		draftProfile["enabled"] = true
 		draftProfile["operators"] = nil
-		pipeline := rt.collectAndBuildSubscriptionWithIdentity(
+		pipeline := rt.collectAndBuildSubscriptionForSubUser(
 			r.Context(),
 			draftProfile,
 			settingsCopy,
 			map[string]string{},
 			false,
-			resolveRequestIdentity(nil),
+			nil,
 		)
 		beforeIRs = pipeline.NodeIRs
 
 	default:
 		// Global defaultOperators preview: run over all enabled resources without defaultOperators.
-		pipeline := rt.collectAndBuildSubscriptionWithIdentity(
+		pipeline := rt.collectAndBuildSubscriptionForSubUser(
 			r.Context(),
 			nil,
 			settingsCopy,
 			map[string]string{},
 			false,
-			resolveRequestIdentity(nil),
+			nil,
 		)
 		beforeIRs = pipeline.NodeIRs
 	}

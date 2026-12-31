@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,12 +18,6 @@ func normalizeUserSpec(
 	existing *protocol.UserSpec,
 	allUsers map[string]*protocol.UserSpec,
 ) (*protocol.UserSpec, error) {
-	rawKind := strings.TrimSpace(req.Kind)
-	if rawKind == "" && existing != nil {
-		rawKind = existing.Kind
-	}
-	kind := protocol.NormalizeUserKind(rawKind)
-
 	var id, createdAt string
 	if existing != nil {
 		id = existing.ID
@@ -32,14 +27,7 @@ func normalizeUserSpec(
 		if err != nil {
 			return nil, err
 		}
-		switch kind {
-		case protocol.UserKindTemporary:
-			id = "tmp-" + rawID[:8]
-		case protocol.UserKindPublic:
-			id = "pub-" + rawID[:8]
-		default:
-			id = "usr-" + rawID[:8]
-		}
+		id = "usr-" + rawID[:8]
 		createdAt = time.Now().UTC().Format(time.RFC3339)
 	}
 
@@ -48,26 +36,17 @@ func normalizeUserSpec(
 		email = existing.Email
 	}
 	if email == "" {
-		switch kind {
-		case protocol.UserKindTemporary:
-			email = "临时分享-" + strings.TrimPrefix(id, "tmp-")
-		case protocol.UserKindPublic:
-			email = "公开订阅-" + strings.TrimPrefix(id, "pub-")
-		default:
-			return nil, fmt.Errorf("用户 Email / 名称不能为空")
-		}
+		return nil, fmt.Errorf("用户名称 / Email 不能为空")
 	}
-	if kind == protocol.UserKindStandard {
-		for _, other := range allUsers {
-			if other == nil || protocol.NormalizeUserKind(other.Kind) != protocol.UserKindStandard {
-				continue
-			}
-			if existing != nil && other.ID == existing.ID {
-				continue
-			}
-			if strings.EqualFold(strings.TrimSpace(other.Email), email) {
-				return nil, fmt.Errorf("用户 Email %q 已存在", email)
-			}
+	for _, other := range allUsers {
+		if other == nil {
+			continue
+		}
+		if existing != nil && other.ID == existing.ID {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(other.Email), email) {
+			return nil, fmt.Errorf("用户名称 %q 已存在", email)
 		}
 	}
 
@@ -90,31 +69,28 @@ func normalizeUserSpec(
 		return nil, fmt.Errorf("invalid maxIpAction %q (use alert or disable)", req.MaxIPAction)
 	}
 
-	var uuidVal, passVal string
-	if kind != protocol.UserKindPublic {
-		uuidVal = strings.TrimSpace(req.UUID)
-		if uuidVal == "" && existing != nil {
-			uuidVal = existing.UUID
+	uuidVal := strings.TrimSpace(req.UUID)
+	if uuidVal == "" && existing != nil {
+		uuidVal = existing.UUID
+	}
+	if uuidVal == "" {
+		u, err := xraycfg.GenerateUUIDv4()
+		if err != nil {
+			return nil, err
 		}
-		if uuidVal == "" {
-			u, err := xraycfg.GenerateUUIDv4()
-			if err != nil {
-				return nil, err
-			}
-			uuidVal = u
-		}
+		uuidVal = u
+	}
 
-		passVal = strings.TrimSpace(req.Password)
-		if passVal == "" && existing != nil {
-			passVal = existing.Password
+	passVal := strings.TrimSpace(req.Password)
+	if passVal == "" && existing != nil {
+		passVal = existing.Password
+	}
+	if passVal == "" {
+		p, err := xraycfg.GenerateUUIDv4()
+		if err != nil {
+			return nil, err
 		}
-		if passVal == "" {
-			p, err := xraycfg.GenerateUUIDv4()
-			if err != nil {
-				return nil, err
-			}
-			passVal = p
-		}
+		passVal = p
 	}
 
 	enable := true
@@ -122,6 +98,26 @@ func normalizeUserSpec(
 		enable = *req.Enable
 	} else if existing != nil {
 		enable = existing.Enable
+	}
+
+	var scope protocol.InboundScope
+	if req.Scope != nil {
+		normScope, err := req.Scope.Normalized()
+		if err != nil {
+			return nil, err
+		}
+		scope = normScope
+	} else if existing != nil {
+		scope = protocol.NormalizeInboundScope(existing.Scope)
+	} else {
+		scope = protocol.DefaultInboundScope()
+	}
+
+	var tags []string
+	if req.Tags != nil {
+		tags = protocol.NormalizeTags(req.Tags)
+	} else if existing != nil {
+		tags = protocol.NormalizeTags(existing.Tags)
 	}
 
 	var up, down, lastResetAt int64
@@ -148,9 +144,9 @@ func normalizeUserSpec(
 	return &protocol.UserSpec{
 		ID:            id,
 		TelemetryKey:  telemetryKey,
-		Kind:          kind,
 		Email:         email,
 		Note:          strings.TrimSpace(req.Note),
+		Tags:          tags,
 		UUID:          uuidVal,
 		Password:      passVal,
 		Flow:          strings.TrimSpace(req.Flow),
@@ -162,6 +158,7 @@ func normalizeUserSpec(
 		QuotaDisabled: quotaDisabled,
 		MaxOnlineIPs:  maxOnlineIPs,
 		MaxIPAction:   maxIPAction,
+		Scope:         scope,
 		Up:            up,
 		Down:          down,
 		CreatedAt:     createdAt,
@@ -206,24 +203,247 @@ func (s *MasterServer) materializedInboundsListLocked(now time.Time, lists ...[]
 }
 
 func (s *MasterServer) handleUsers(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
+	switch r.Method {
+	case http.MethodGet:
+		list := s.ListHydratedMemberSnapshots()
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "users": list})
+
+	case http.MethodPost:
+		var req protocol.UpsertUserRequest
+		if !decodeJSON(w, r, &req) {
+			return
+		}
+		user, err := s.CreateMemberUser(r.Context(), req)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"success": true, "user": user})
+
+	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Request) {
+	rel := strings.TrimPrefix(r.URL.Path, "/api/v1/users/")
+	parts := strings.Split(strings.Trim(rel, "/"), "/")
+	if len(parts) == 0 || parts[0] == "" {
+		writeError(w, http.StatusBadRequest, "missing user id")
 		return
 	}
-	now := time.Now()
-	s.mu.RLock()
-	list := make([]protocol.UserSpec, 0, len(s.state.Users))
-	for _, u := range s.state.Users {
-		if u != nil {
-			list = append(list, s.hydrateUserLocked(u, now))
+
+	if len(parts) == 1 && parts[0] == "preview-scope" {
+		if r.Method != http.MethodPost {
+			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		var scope protocol.InboundScope
+		if !decodeJSON(w, r, &scope) {
+			return
+		}
+		preview, err := s.PreviewInboundScope(scope)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "preview": preview})
+		return
+	}
+
+	userID := parts[0]
+	if len(parts) == 2 {
+		switch parts[1] {
+		case "toggle":
+			if r.Method != http.MethodPost {
+				writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+				return
+			}
+			var body struct {
+				Enable *bool `json:"enable"`
+			}
+			_ = decodeOptionalJSON(r, &body)
+			targetEnable := false
+			if body.Enable != nil {
+				targetEnable = *body.Enable
+			} else {
+				cur, ok := s.GetUserSnapshot(userID)
+				if !ok {
+					writeError(w, http.StatusNotFound, "user not found")
+					return
+				}
+				targetEnable = !cur.Enable
+			}
+			updated, found, err := s.SetMemberEnabled(r.Context(), userID, targetEnable)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			if !found {
+				writeError(w, http.StatusNotFound, "user not found")
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"success": true, "user": updated})
+			return
+
+		case "reset-traffic":
+			if r.Method != http.MethodPost {
+				writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+				return
+			}
+			updated, found, err := s.ResetMemberTraffic(r.Context(), userID, true)
+			if err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			if !found {
+				writeError(w, http.StatusNotFound, "user not found")
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"success": true, "user": updated})
+			return
+
+		case "kick":
+			if r.Method != http.MethodPost {
+				writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+				return
+			}
+			if _, ok := s.GetUserSnapshot(userID); !ok {
+				writeError(w, http.StatusNotFound, "user not found")
+				return
+			}
+			var body struct {
+				WorkerIDs []string `json:"workerIds"`
+			}
+			_ = decodeOptionalJSON(r, &body)
+			kicked := s.KickMemberOnOnlineWorkers(userID, body.WorkerIDs)
+			writeJSON(w, http.StatusOK, map[string]any{"success": true, "kickedWorkers": kicked})
+			return
+
+		case "traffic-history":
+			if r.Method != http.MethodGet {
+				writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+				return
+			}
+			s.handleUserTrafficHistory(w, r, userID)
+			return
+		}
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+
+	if len(parts) != 1 {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+
+	switch r.Method {
+	case http.MethodGet:
+		user, found := s.GetHydratedUserSnapshot(userID)
+		if !found {
+			writeError(w, http.StatusNotFound, "user not found")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "user": user})
+
+	case http.MethodPut, http.MethodPatch:
+		var req protocol.UpsertUserRequest
+		if !decodeJSON(w, r, &req) {
+			return
+		}
+		updated, found, err := s.UpdateMemberUser(r.Context(), userID, req)
+		if !found {
+			writeError(w, http.StatusNotFound, "user not found")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "user": updated})
+
+	case http.MethodDelete:
+		found, err := s.DeleteMemberUser(r.Context(), userID)
+		if !found {
+			writeError(w, http.StatusNotFound, "user not found")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "id": userID})
+
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
+}
+
+type userTrafficHistoryPoint struct {
+	Hour string `json:"hour"`
+	Up   int64  `json:"up"`
+	Down int64  `json:"down"`
+}
+
+func (s *MasterServer) handleUserTrafficHistory(w http.ResponseWriter, r *http.Request, userID string) {
+	if _, ok := s.GetUserSnapshot(userID); !ok {
+		writeError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	hours := 24
+	if rawDays := strings.TrimSpace(r.URL.Query().Get("days")); rawDays != "" {
+		if d, err := strconv.Atoi(rawDays); err == nil && d > 0 {
+			hours = d * 24
+		}
+	} else if rawHours := strings.TrimSpace(r.URL.Query().Get("hours")); rawHours != "" {
+		if h, err := strconv.Atoi(rawHours); err == nil && h > 0 {
+			hours = h
 		}
 	}
-	s.mu.RUnlock()
-	slices.SortFunc(list, func(a, b protocol.UserSpec) int {
-		if c := cmp.Compare(b.CreatedAt, a.CreatedAt); c != 0 {
-			return c
+	if hours > 24*90 {
+		hours = 24 * 90
+	}
+	sinceHour := time.Now().UTC().Add(-time.Duration(hours) * time.Hour).Format("2006-01-02 15:00")
+
+	_ = s.FlushDirtyTelemetry()
+
+	byHour := make(map[string]*userTrafficHistoryPoint)
+	if s.store != nil && s.store.Reader != nil {
+		rows, err := s.store.Reader.QueryContext(
+			r.Context(),
+			`SELECT hour, SUM(up), SUM(down)
+			 FROM agent_member_traffic_history
+			 WHERE member_id = ? AND hour >= ?
+			 GROUP BY hour
+			 ORDER BY hour ASC`,
+			userID, sinceHour,
+		)
+		if err != nil {
+			writeInternalError(w, r, http.StatusInternalServerError, "api", "users.traffic_history", err, "failed to load traffic history")
+			return
 		}
-		return cmp.Compare(strings.ToLower(a.Email), strings.ToLower(b.Email))
+		for rows.Next() {
+			var pt userTrafficHistoryPoint
+			if scanErr := rows.Scan(&pt.Hour, &pt.Up, &pt.Down); scanErr == nil {
+				cp := pt
+				byHour[pt.Hour] = &cp
+			}
+		}
+		rows.Close()
+	}
+
+	items := make([]userTrafficHistoryPoint, 0, len(byHour))
+	for _, pt := range byHour {
+		items = append(items, *pt)
+	}
+	slices.SortFunc(items, func(a, b userTrafficHistoryPoint) int {
+		return cmp.Compare(a.Hour, b.Hour)
 	})
-	writeJSON(w, http.StatusOK, map[string]any{"success": true, "users": list})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":  true,
+		"memberId": userID,
+		"hours":    hours,
+		"items":    items,
+	})
 }

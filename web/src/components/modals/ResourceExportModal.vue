@@ -4,7 +4,7 @@ import { Switch } from '@/components/ui/switch/index.js';
 import BaseExportModal, { type BaseExportTestIds } from '@/components/modals/BaseExportModal.vue';
 import { useI18n } from '@/i18n/index.js';
 import type { StoreProfileConfig, StoreResourceItem } from '@/queries/useAppDataQueries.js';
-import type { GlobalMemberItem } from '@/lib/api/members.js';
+import type { SubUserOutletItem } from '@/lib/api/members.js';
 import { resolveScopedResources, type ResourceScope } from '@/composables/common/batch-rename-core.js';
 import { resolveInitialResourceScope } from '@/composables/common/export-utils.js';
 import {
@@ -24,8 +24,8 @@ const props = withDefaults(
     filteredSubscriptions?: StoreResourceItem[];
     profiles?: StoreProfileConfig[];
     filteredProfiles?: StoreProfileConfig[];
-    members?: GlobalMemberItem[];
-    filteredMembers?: GlobalMemberItem[];
+    members?: SubUserOutletItem[];
+    filteredMembers?: SubUserOutletItem[];
     selectedIds?: Set<string>;
     initialScope?: ResourceScope;
     hasActiveFilters?: boolean;
@@ -56,7 +56,7 @@ const selectedCount = computed(() => {
   const idSet = props.selectedIds;
   if (!idSet || idSet.size === 0) return 0;
   if (props.kind === 'member') {
-    return props.members.filter((item) => idSet.has(item.member.id)).length;
+    return props.members.filter((item) => idSet.has(item.user.id)).length;
   }
   const list = props.kind === 'subscription' ? props.subscriptions : props.profiles;
   return list.filter((item) => idSet.has(item.id)).length;
@@ -150,12 +150,12 @@ const scopedProfilesAll = computed(() =>
     : [],
 );
 
-const scopedMembersAll = computed<GlobalMemberItem[]>(() => {
+const scopedMembersAll = computed<SubUserOutletItem[]>(() => {
   if (props.kind !== 'member') return [];
   if (scope.value === 'selected') {
     const idSet = props.selectedIds;
     if (!idSet || idSet.size === 0) return [];
-    return props.members.filter((item) => idSet.has(item.member.id));
+    return props.members.filter((item) => idSet.has(item.user.id));
   }
   if (scope.value === 'filtered') {
     return props.filteredMembers;
@@ -168,7 +168,7 @@ const hasDisabledInScope = computed(() => {
     return scopedSubscriptionsAll.value.some((item) => item.enabled === false);
   }
   if (props.kind === 'member') {
-    return scopedMembersAll.value.some((item) => item.member.enable === false);
+    return scopedMembersAll.value.some((item) => item.user.enabled === false);
   }
   return scopedProfilesAll.value.some((item) => item.enabled === false);
 });
@@ -177,7 +177,7 @@ const hasShortLinkInScope = computed(
   () =>
     props.kind === 'member' &&
     (format.value === 'urls' || format.value === 'named') &&
-    scopedMembersAll.value.some((item) => Boolean(item.subscription?.shortLink?.trim())),
+    scopedMembersAll.value.some((item) => Boolean(item.user.shortLink?.trim())),
 );
 
 const exportResult = computed(() => {
@@ -189,7 +189,7 @@ const exportResult = computed(() => {
   }
   if (props.kind === 'member') {
     const items = onlyEnabled.value
-      ? scopedMembersAll.value.filter((item) => item.member.enable !== false)
+      ? scopedMembersAll.value.filter((item) => item.user.enabled !== false)
       : scopedMembersAll.value;
     return buildMembersExportPayload(items, {
       format: format.value,

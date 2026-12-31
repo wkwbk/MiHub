@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent"
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/repo"
 	"github.com/wkwbk/MiHub/internal/subscription"
 	"github.com/wkwbk/MiHub/internal/webui"
@@ -187,8 +186,7 @@ func (rt *Router) writeUserSubDeniedResponse(
 	r *http.Request,
 	settingsMain map[string]any,
 	primaryPlan map[string]any,
-	user *protocol.UserSpec,
-	sub *repo.UserSubscription,
+	sub *repo.SubUser,
 	reason, targetFormat, subName, matchFilename, routeToken, ua string,
 ) {
 	rejectReason := "share_denied:" + strings.TrimSpace(reason)
@@ -200,7 +198,7 @@ func (rt *Router) writeUserSubDeniedResponse(
 		disguise, _ := settingsMain["disguise"].(map[string]any)
 		WriteDisguiseBlockedResponse(w, r, disguise)
 		rt.recordBlockedSubscriptionAccessAsync(
-			r, settingsMain, primaryPlan, user, sub,
+			r, settingsMain, primaryPlan, sub,
 			routeToken, subName, targetFormat, ua, rejectReason,
 			resolveDisguiseHTTPStatus(r, disguise),
 		)
@@ -224,16 +222,9 @@ func (rt *Router) writeUserSubDeniedResponse(
 	for hk, hv := range rendered.Headers {
 		w.Header().Set(hk, hv)
 	}
-	if user != nil && (sub == nil || !sub.HideTrafficInfo) && (user.TotalGB > 0 || user.ExpiryTime > 0) {
+	if !sub.HideTrafficInfo && sub.ExpiresAt != nil && *sub.ExpiresAt > 0 {
 		info := map[string]int64{
-			"upload":   user.Up,
-			"download": user.Down,
-		}
-		if user.TotalGB > 0 {
-			info["total"] = user.TotalGB
-		}
-		if user.ExpiryTime > 0 {
-			info["expire"] = user.ExpiryTime / 1000
+			"expire": *sub.ExpiresAt / 1000,
 		}
 		w.Header().Set("Subscription-Userinfo", subscription.FormatUserInfoHeader(info))
 	}
@@ -246,18 +237,18 @@ func (rt *Router) writeUserSubDeniedResponse(
 		_, _ = w.Write([]byte(rendered.Content))
 	}
 	rt.recordBlockedSubscriptionAccessAsync(
-		r, settingsMain, primaryPlan, user, sub,
+		r, settingsMain, primaryPlan, sub,
 		routeToken, subName, targetFormat, ua, rejectReason,
 		http.StatusOK,
 	)
 }
 
-func buildUserSubPortalInfo(user *protocol.UserSpec, sub *repo.UserSubscription, nowMs int64, statusReason string) map[string]any {
+func buildUserSubPortalInfo(sub *repo.SubUser, nowMs int64, statusReason string) map[string]any {
 	if sub == nil {
 		return nil
 	}
 	effMax := sub.EffectiveMaxUses()
-	isTemp := user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindTemporary
+	isTemp := repo.NormalizeSubUserKind(sub.Kind) == repo.SubUserKindTemporary
 	if !isTemp && effMax == 0 && sub.ExpireMode != "after_first_use" && !sub.HideTrafficInfo && sub.LockedTarget == "" && len(sub.AllowedClients) == 0 {
 		return nil
 	}
@@ -269,8 +260,7 @@ func buildUserSubPortalInfo(user *protocol.UserSpec, sub *repo.UserSubscription,
 		}
 		remaining = rem
 	}
-	userEnabled := user == nil || user.Enable
-	status := repo.ComputeUserSubStatus(sub, userEnabled, nowMs)
+	status := repo.ComputeSubUserStatus(sub, nowMs)
 	if statusReason != "" {
 		status = statusReason
 	}

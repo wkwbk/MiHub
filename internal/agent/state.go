@@ -139,7 +139,6 @@ type MasterServer struct {
 	notifyConfigProvider    func() notify.Config
 	outboundPolicy          netutil.OutboundPolicy
 	state                   persistedState
-	profileBindings         map[string]protocol.ProfileAuthBinding
 	dirtyMemberTraffic      map[memberTrafficBucketKey]protocol.TrafficCounter
 	hub                     *wsHub
 	activeSnapshot          map[string]string // workerID -> active client signature for expiry detection
@@ -213,7 +212,6 @@ func NewMasterServerWithKeyring(database *db.DB, workerToken, probeCoreBin, data
 		certStore:               initCertStore,
 		dnsIssuer:               acmedns.NewIssuer(initCertStore),
 		notifier:                notify.NewNotifier(),
-		profileBindings:         make(map[string]protocol.ProfileAuthBinding),
 		dirtyMemberTraffic:      make(map[memberTrafficBucketKey]protocol.TrafficCounter),
 		hub:                     newWSHub(context.Background()),
 		activeSnapshot:          make(map[string]string),
@@ -746,15 +744,13 @@ func (s *MasterServer) isWorkerOnlineLocked(workerID string) bool {
 
 func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) protocol.UserSpec {
 	cp := *u
-	cp.Kind = protocol.NormalizeUserKind(cp.Kind)
+	cp.Scope = protocol.NormalizeInboundScope(u.Scope)
+	cp.Tags = protocol.NormalizeTags(u.Tags)
 	cp.Online = false
 	cp.OnlineWorkers = nil
 	cp.OnlineIPs = nil
 	if strings.TrimSpace(cp.MaxIPAction) == "" {
 		cp.MaxIPAction = "alert"
-	}
-	if cp.Kind == protocol.UserKindPublic {
-		return cp
 	}
 
 	if u.EffectiveTelemetryKey() != "" {
@@ -798,59 +794,93 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 		}
 	}
 
-	effectiveIDs := s.userAuthorizedInboundIDsLocked(u)
-	links := make([]protocol.UserInboundLink, 0, len(effectiveIDs))
-	for _, ibID := range effectiveIDs {
-		ib := s.state.Inbounds[ibID]
-		if ib == nil || isInternalRelayInbound(ib) {
-			continue
-		}
-		wk := s.state.Workers[ib.WorkerID]
-		workerName := ib.WorkerID
-		publicHost := "127.0.0.1"
-		if wk != nil {
-			if strings.TrimSpace(wk.Name) != "" {
-				workerName = wk.Name
+	nowMs := now.UnixMilli()
+	links := make([]protocol.UserInboundLink, 0)
+	if !isUserInactiveAt(cp, nowMs) && cp.Scope.Enabled {
+		for _, ib := range s.state.Inbounds {
+			if ib == nil || isInternalRelayInbound(ib) {
+				continue
 			}
-			if strings.TrimSpace(wk.PublicHost) != "" {
-				publicHost = wk.PublicHost
+			wk := s.state.Workers[ib.WorkerID]
+			if wk == nil {
+				continue
 			}
-		}
-		cs := userToClientSpec(u, ib)
-		effCore := cores.EffectiveCore(*ib)
-		link := cores.BuildClientShareLink(*ib, cs, publicHost)
-		links = append(links, protocol.UserInboundLink{
-			InboundID:  ib.ID,
-			WorkerID:   ib.WorkerID,
-			WorkerName: workerName,
-			Remark:     ib.Remark,
-			Core:       effCore,
-			Protocol:   ib.Protocol,
-			Port:       ib.Port,
-			Enabled:    ib.Enabled,
-			ShareLink:  link,
-		})
-		for _, h := range s.matchingHostsForInboundLocked(ib.ID) {
-			addrs := expandHostAddresses(h.Address)
-			for idx, addr := range addrs {
-				hLink, hRemark, effPort := buildOverriddenClientShareLink(*ib, cs, publicHost, h, addr, idx, len(addrs))
-				if strings.TrimSpace(hLink) == "" {
-					continue
+			online := s.isWorkerOnlineLocked(wk.ID)
+			if !MatchInboundByScope(wk, ib, cp.Scope, InboundMatchRender, online, nowMs) {
+				continue
+			}
+			workerName := wk.Name
+			if strings.TrimSpace(workerName) == "" {
+				workerName = ib.WorkerID
+			}
+			publicHost := strings.TrimSpace(wk.PublicHost)
+			if publicHost == "" {
+				publicHost = "127.0.0.1"
+			}
+			effCore := cores.EffectiveCore(*ib)
+			if xraycfg.IsClientlessProtocol(ib.Protocol) {
+				rawLink := strings.TrimSpace(cores.BuildStandaloneShareLink(*ib, publicHost))
+				if rawLink != "" {
+					links = append(links, protocol.UserInboundLink{
+						InboundID:  ib.ID,
+						WorkerID:   ib.WorkerID,
+						WorkerName: workerName,
+						Remark:     formatSelfHostedNodeName(cp.Scope.NameTemplate, *wk, *ib, "", cp.Email),
+						Core:       effCore,
+						Protocol:   ib.Protocol,
+						Port:       ib.Port,
+						Enabled:    ib.Enabled,
+						ShareLink:  rawLink,
+					})
 				}
-				links = append(links, protocol.UserInboundLink{
-					InboundID:      ib.ID,
-					WorkerID:       ib.WorkerID,
-					WorkerName:     workerName,
-					Remark:         ib.Remark,
-					Core:           effCore,
-					Protocol:       ib.Protocol,
-					Port:           effPort,
-					Enabled:        ib.Enabled,
-					HostOverrideID: h.ID,
-					HostRemark:     hRemark,
-					Tags:           append([]string(nil), h.Tags...),
-					ShareLink:      hLink,
-				})
+				continue
+			}
+
+			cs := userToClientSpec(&cp, ib)
+			if !strings.EqualFold(cp.Scope.HostOverrideMode, protocol.HostOverrideModeOverrideOnly) {
+				directCS := cs
+				nodeName := formatSelfHostedNodeName(cp.Scope.NameTemplate, *wk, *ib, "", cp.Email)
+				directCS.Email = nodeName
+				link := strings.TrimSpace(cores.BuildClientShareLink(*ib, directCS, publicHost))
+				if link != "" {
+					links = append(links, protocol.UserInboundLink{
+						InboundID:  ib.ID,
+						WorkerID:   ib.WorkerID,
+						WorkerName: workerName,
+						Remark:     nodeName,
+						Core:       effCore,
+						Protocol:   ib.Protocol,
+						Port:       ib.Port,
+						Enabled:    ib.Enabled,
+						ShareLink:  link,
+					})
+				}
+			}
+			if !strings.EqualFold(cp.Scope.HostOverrideMode, protocol.HostOverrideModeDirectOnly) {
+				for _, h := range s.matchingHostsForInboundLocked(ib.ID) {
+					addrs := expandHostAddresses(h.Address)
+					for idx, addr := range addrs {
+						hLink, hRemark, effPort := buildOverriddenClientShareLink(*ib, cs, publicHost, h, addr, idx, len(addrs))
+						if strings.TrimSpace(hLink) == "" {
+							continue
+						}
+						nodeName := formatSelfHostedNodeName(cp.Scope.NameTemplate, *wk, *ib, hRemark, cp.Email)
+						links = append(links, protocol.UserInboundLink{
+							InboundID:      ib.ID,
+							WorkerID:       ib.WorkerID,
+							WorkerName:     workerName,
+							Remark:         nodeName,
+							Core:           effCore,
+							Protocol:       ib.Protocol,
+							Port:           effPort,
+							Enabled:        ib.Enabled,
+							HostOverrideID: h.ID,
+							HostRemark:     hRemark,
+							Tags:           append([]string(nil), h.Tags...),
+							ShareLink:      hLink,
+						})
+					}
+				}
 			}
 		}
 	}
@@ -861,9 +891,13 @@ func (s *MasterServer) hydrateUserLocked(u *protocol.UserSpec, now time.Time) pr
 		if c := cmp.Compare(a.Port, b.Port); c != 0 {
 			return c
 		}
-		return cmp.Compare(a.InboundID, b.InboundID)
+		if c := cmp.Compare(a.InboundID, b.InboundID); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.HostOverrideID, b.HostOverrideID)
 	})
 	cp.Links = links
+	cp.NodeCount = len(links)
 	return cp
 }
 

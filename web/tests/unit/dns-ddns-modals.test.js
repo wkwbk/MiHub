@@ -630,7 +630,7 @@ describe('DNS, DDNS, and Managed Certs UI', () => {
       body: JSON.stringify({ autoRenew: false }),
     });
 
-    tab.vm.setActiveTab('dns');
+    await tab.setProps({ subTab: 'dns' });
     await flushPromises();
     expect(tab.find('[data-testid="dns-columns-trigger"]').exists()).toBe(false);
     expect(tab.get('[data-testid="dns-search-input"]').attributes('placeholder')).toBe('搜索名称或记录内容...');

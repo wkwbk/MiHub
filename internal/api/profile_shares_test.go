@@ -84,8 +84,8 @@ func TestProfileSharesCRUDValidationAndCollisions(t *testing.T) {
 	}
 
 	// Seed an existing standard user with token "globaltok" for collision testing
-	code, existingUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email": "ExistingUser",
+	code, existingUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":  "ExistingUser",
 		"token": "globaltok",
 	})
 	if code != http.StatusCreated {
@@ -95,25 +95,25 @@ func TestProfileSharesCRUDValidationAndCollisions(t *testing.T) {
 	_, profID := seedShareTestProfile(t, base, false, "")
 
 	// 1. Auto-generated token temporary user
-	code, createRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "Friend link",
+	code, createRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "Friend link",
 		"kind":   "temporary",
 		"planId": profID,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create temporary user failed: %d %+v", code, createRes)
 	}
-	sh1 := createRes["data"].(map[string]any)
-	sh1ID := sh1["member"].(map[string]any)["id"].(string)
-	sh1Tok := sh1["subscription"].(map[string]any)["token"].(string)
+	sh1 := createRes["data"].(map[string]any)["user"].(map[string]any)
+	sh1ID := sh1["id"].(string)
+	sh1Tok := sh1["token"].(string)
 	if len(sh1Tok) < 8 {
 		t.Fatalf("expected non-empty auto token, got %q", sh1Tok)
 	}
 
 	// 2. Collision & reserved token checks
 	for _, badTok := range []string{"GLOBALTOK", "api", "sub", strings.ToUpper(sh1Tok), "bad token!"} {
-		c, res := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-			"email":  "BadTok",
+		c, res := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+			"name":   "BadTok",
 			"kind":   "temporary",
 			"token":  badTok,
 			"planId": profID,
@@ -124,8 +124,8 @@ func TestProfileSharesCRUDValidationAndCollisions(t *testing.T) {
 	}
 
 	// 3. Second user with custom token and verify GET /api/data reports userCount=2
-	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "CustomShare99",
+	code, _ = doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "CustomShare99",
 		"kind":   "temporary",
 		"token":  "customshare99",
 		"planId": profID,
@@ -134,7 +134,7 @@ func TestProfileSharesCRUDValidationAndCollisions(t *testing.T) {
 		t.Fatalf("create customshare99 failed: %d", code)
 	}
 
-	code, listRes := doAdminJSON(t, base, http.MethodGet, "/api/members?kind=temporary", nil)
+	code, listRes := doAdminJSON(t, base, http.MethodGet, "/api/sub-users?kind=temporary", nil)
 	if code != http.StatusOK {
 		t.Fatalf("list temporary users failed: %d", code)
 	}
@@ -153,11 +153,11 @@ func TestProfileSharesCRUDValidationAndCollisions(t *testing.T) {
 	}
 
 	// 4. Rotate token immediately invalidates old token and activates new token
-	code, rotRes := doAdminJSON(t, base, http.MethodPost, "/api/members/"+sh1ID+"/rotate-token", nil)
+	code, rotRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users/"+sh1ID+"/rotate-token", nil)
 	if code != http.StatusOK {
 		t.Fatalf("rotate token failed: %d %+v", code, rotRes)
 	}
-	newTok := rotRes["data"].(map[string]any)["subscription"].(map[string]any)["token"].(string)
+	newTok := rotRes["data"].(map[string]any)["user"].(map[string]any)["token"].(string)
 	if newTok == sh1Tok {
 		t.Fatalf("expected rotated token to differ from %q", sh1Tok)
 	}
@@ -171,7 +171,7 @@ func TestProfileSharesCRUDValidationAndCollisions(t *testing.T) {
 	}
 
 	// 5. Delete user stops access immediately
-	code, _ = doAdminJSON(t, base, http.MethodDelete, "/api/members/"+sh1ID, nil)
+	code, _ = doAdminJSON(t, base, http.MethodDelete, "/api/sub-users/"+sh1ID, nil)
 	if code != http.StatusOK {
 		t.Fatalf("delete user failed: %d", code)
 	}
@@ -188,8 +188,8 @@ func TestProfileShareBurnAfterReadingConcurrencyAndGraceWindow(t *testing.T) {
 	_, profID := seedShareTestProfile(t, base, false, "")
 
 	// Part A: 10 parallel requests to burnAfterRead temporary user with graceSeconds=0 -> strictly 1 succeeds
-	code, burnRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":         "BurnRace",
+	code, burnRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":          "BurnRace",
 		"kind":          "temporary",
 		"token":         "burnrace1",
 		"burnAfterRead": true,
@@ -199,7 +199,7 @@ func TestProfileShareBurnAfterReadingConcurrencyAndGraceWindow(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create burn user failed: %d %+v", code, burnRes)
 	}
-	burnID := burnRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	burnID := burnRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
 	var wg sync.WaitGroup
 	var okCount atomic.Int32
@@ -223,12 +223,12 @@ func TestProfileShareBurnAfterReadingConcurrencyAndGraceWindow(t *testing.T) {
 	}
 
 	// Verify status is burned
-	_, listRes := doAdminJSON(t, base, http.MethodGet, "/api/members?kind=temporary", nil)
+	_, listRes := doAdminJSON(t, base, http.MethodGet, "/api/sub-users?kind=temporary", nil)
 	var burnedSub map[string]any
 	for _, raw := range listRes["data"].([]any) {
-		it := raw.(map[string]any)
-		if it["member"].(map[string]any)["id"] == burnID {
-			burnedSub = it["subscription"].(map[string]any)
+		u := raw.(map[string]any)["user"].(map[string]any)
+		if u["id"] == burnID {
+			burnedSub = u
 			break
 		}
 	}
@@ -237,8 +237,8 @@ func TestProfileShareBurnAfterReadingConcurrencyAndGraceWindow(t *testing.T) {
 	}
 
 	// Part B: Grace window anti-misfire + HEAD + Browser portal non-consumption
-	code, graceRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":         "BurnGrace",
+	code, graceRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":          "BurnGrace",
 		"kind":          "temporary",
 		"token":         "burngrace1",
 		"burnAfterRead": true,
@@ -248,7 +248,7 @@ func TestProfileShareBurnAfterReadingConcurrencyAndGraceWindow(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create grace user failed: %d %+v", code, graceRes)
 	}
-	graceID := graceRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	graceID := graceRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
 	// HEAD does not consume
 	headResp, _ := doShareHTTP(t, http.MethodHead, base+"/sub/burngrace1?target=nodes", "203.0.113.10", "clash-verge/v2.0.0", "", nil)
@@ -298,8 +298,8 @@ func TestProfileShareBurnAfterReadingConcurrencyAndGraceWindow(t *testing.T) {
 	}
 
 	// Reset usage invalidates prior grace cache & re-activates temporary user
-	code, resetRes := doAdminJSON(t, base, http.MethodPost, "/api/members/"+graceID+"/reset-usage", nil)
-	if code != http.StatusOK || int(resetRes["data"].(map[string]any)["subscription"].(map[string]any)["usedCount"].(float64)) != 0 {
+	code, resetRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users/"+graceID+"/reset-usage", nil)
+	if code != http.StatusOK || int(resetRes["data"].(map[string]any)["user"].(map[string]any)["usedCount"].(float64)) != 0 {
 		t.Fatalf("expected reset-usage 200 with usedCount=0, got %d %+v", code, resetRes)
 	}
 	gAfterReset, _ := doShareHTTP(t, http.MethodGet, base+"/sub/burngrace1?target=nodes", "203.0.113.10", "clash-verge/v2.0.0", "", nil)
@@ -316,8 +316,8 @@ func TestProfileShareExpiryModesAndAfterFirstUse(t *testing.T) {
 
 	// 1. Fixed past date -> immediately expired
 	pastMs := time.Now().Add(-1 * time.Hour).UnixMilli()
-	code, pastRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":      "ExpFixedPast",
+	code, pastRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":       "ExpFixedPast",
 		"kind":       "temporary",
 		"token":      "expfixedpast",
 		"expireMode": "fixed",
@@ -327,17 +327,17 @@ func TestProfileShareExpiryModesAndAfterFirstUse(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create past user failed: %d %+v", code, pastRes)
 	}
-	if pastRes["data"].(map[string]any)["subscription"].(map[string]any)["status"] != "expired" {
-		t.Fatalf("expected expired status, got %v", pastRes["data"].(map[string]any)["subscription"])
+	if pastRes["data"].(map[string]any)["user"].(map[string]any)["status"] != "expired" {
+		t.Fatalf("expected expired status, got %v", pastRes["data"].(map[string]any)["user"])
 	}
 	rPast, _ := doShareHTTP(t, http.MethodGet, base+"/sub/expfixedpast?target=nodes", "1.1.1.1", "clash-verge/v2.0.0", "", nil)
 	if rPast.StatusCode != http.StatusNotFound {
 		t.Fatalf("expected expired user 404, got %d", rPast.StatusCode)
 	}
 
-	// 2. after_first_use -> starts as pending with expiresAt == nil, activates on first real GET and syncs to MasterServer
-	code, afuRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":             "AfterFirstUse",
+	// 2. after_first_use -> starts as pending with expiresAt == nil, activates on first real GET
+	code, afuRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":              "AfterFirstUse",
 		"kind":              "temporary",
 		"token":             "afterfirst1",
 		"expireMode":        "after_first_use",
@@ -349,8 +349,8 @@ func TestProfileShareExpiryModesAndAfterFirstUse(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create after_first_use user failed: %d %+v", code, afuRes)
 	}
-	afuItem := afuRes["data"].(map[string]any)["subscription"].(map[string]any)
-	afuUserID := afuRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	afuItem := afuRes["data"].(map[string]any)["user"].(map[string]any)
+	afuUserID := afuItem["id"].(string)
 	if afuItem["status"] != "pending" || afuItem["expiresAt"] != nil {
 		t.Fatalf("expected pending subscription with nil expiresAt, got %+v", afuItem)
 	}
@@ -363,20 +363,16 @@ func TestProfileShareExpiryModesAndAfterFirstUse(t *testing.T) {
 		t.Fatalf("expected expire= in Subscription-Userinfo header, got %q", rFirst.Header.Get("Subscription-Userinfo"))
 	}
 
-	_, listAfter := doAdminJSON(t, base, http.MethodGet, "/api/members?kind=temporary", nil)
+	_, listAfter := doAdminJSON(t, base, http.MethodGet, "/api/sub-users?kind=temporary", nil)
 	var foundAfter map[string]any
-	var foundExpiryMs float64
 	for _, raw := range listAfter["data"].([]any) {
-		it := raw.(map[string]any)
-		mem := it["member"].(map[string]any)
-		sub := it["subscription"].(map[string]any)
-		if sub["token"] == "afterfirst1" && mem["id"] == afuUserID {
-			foundAfter = sub
-			foundExpiryMs, _ = mem["expiryTime"].(float64)
+		u := raw.(map[string]any)["user"].(map[string]any)
+		if u["token"] == "afterfirst1" && u["id"] == afuUserID {
+			foundAfter = u
 		}
 	}
-	if foundAfter == nil || foundAfter["status"] != "active" || foundAfter["firstUsedAt"] == nil || foundAfter["expiresAt"] == nil || foundExpiryMs <= 0 {
-		t.Fatalf("expected active after_first_use user with timestamps synced to member.expiryTime, got sub=%+v expiryTime=%v", foundAfter, foundExpiryMs)
+	if foundAfter == nil || foundAfter["status"] != "active" || foundAfter["firstUsedAt"] == nil || foundAfter["expiresAt"] == nil {
+		t.Fatalf("expected active after_first_use user with timestamps, got %+v", foundAfter)
 	}
 }
 
@@ -412,12 +408,11 @@ func TestProfileSharePasscodeOverridesIPWindowClientPolicyAndCallbackGuard(t *te
 	profID := profRes["data"].(map[string]any)["id"].(string)
 
 	// 1. Passcode + Overrides + notice_node failAction
-	code, shRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":           "LockedFriend",
+	code, shRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":            "FriendCustom",
 		"kind":            "temporary",
 		"token":           "lockedshare1",
 		"passcode":        "sec123",
-		"displayName":     "FriendCustom",
 		"lockedTarget":    "clash",
 		"hideTrafficInfo": true,
 		"failAction":      "notice_node",
@@ -497,8 +492,8 @@ func TestProfileSharePasscodeOverridesIPWindowClientPolicyAndCallbackGuard(t *te
 	}
 
 	// 2. IP window limit + clientPolicy proxy_only + allowedClients
-	code, ipRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":          "IPLimit",
+	code, ipRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":           "IPLimit",
 		"kind":           "temporary",
 		"token":          "iplimit1",
 		"maxUniqueIps":   2,
@@ -537,8 +532,8 @@ func TestProfileSharePasscodeOverridesIPWindowClientPolicyAndCallbackGuard(t *te
 	}
 
 	// 3. Exclave permitted by allowedClients for both v2ray and singbox shares
-	code, exV2Res := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":          "ExclaveV2",
+	code, exV2Res := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":           "ExclaveV2",
 		"kind":           "temporary",
 		"token":          "exclavev2",
 		"allowedClients": []string{"v2ray"},
@@ -551,8 +546,8 @@ func TestProfileSharePasscodeOverridesIPWindowClientPolicyAndCallbackGuard(t *te
 		t.Fatalf("expected Exclave allowed under allowedClients=[v2ray], got %d", exResp.StatusCode)
 	}
 
-	code, exSbRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":          "ExclaveSB",
+	code, exSbRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":           "ExclaveSB",
 		"kind":           "temporary",
 		"token":          "exclavesb",
 		"allowedClients": []string{"singbox"},
@@ -571,8 +566,8 @@ func TestProfileShareCascadeDeleteAndBackupRoundtrip(t *testing.T) {
 	base := inst.BaseURL()
 
 	_, profID := seedShareTestProfile(t, base, false, "")
-	code, shRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "PreserveMe",
+	code, shRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "PreserveMe",
 		"kind":   "temporary",
 		"token":  "backuptok1",
 		"planId": profID,
@@ -580,7 +575,7 @@ func TestProfileShareCascadeDeleteAndBackupRoundtrip(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create user failed: %d %+v", code, shRes)
 	}
-	backupUserID := shRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	backupUserID := shRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 
 	// Export backup JSON via /api/backup/export
 	code, exportRes := doAdminJSON(t, base, http.MethodPost, "/api/backup/export", map[string]any{
@@ -599,7 +594,7 @@ func TestProfileShareCascadeDeleteAndBackupRoundtrip(t *testing.T) {
 	}
 
 	// Delete user -> subscription stops serving immediately
-	code, _ = doAdminJSON(t, base, http.MethodDelete, "/api/members/"+backupUserID, nil)
+	code, _ = doAdminJSON(t, base, http.MethodDelete, "/api/sub-users/"+backupUserID, nil)
 	if code != http.StatusOK {
 		t.Fatalf("delete user failed: %d", code)
 	}
@@ -667,8 +662,8 @@ func TestProfileShareCooldownCacheIsolationGraceAndParams(t *testing.T) {
 	profID := profRes["data"].(map[string]any)["id"].(string)
 
 	// 1. Public user vs unlimited hideTrafficInfo temporary user must not collide in cooldown cache
-	code, ownerUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":           "CacheMainOwner",
+	code, ownerUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":            "CacheMainOwner",
 		"kind":            "public",
 		"token":           "cachemain",
 		"hideTrafficInfo": false,
@@ -678,11 +673,10 @@ func TestProfileShareCooldownCacheIsolationGraceAndParams(t *testing.T) {
 		t.Fatalf("create cachemain user failed: %d %+v", code, ownerUserRes)
 	}
 
-	code, shHideRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":           "ShareSecretUser",
+	code, shHideRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":            "ShareSecretName",
 		"kind":            "temporary",
 		"token":           "shhide1",
-		"displayName":     "ShareSecretName",
 		"hideTrafficInfo": true,
 		"lockedTarget":    "clash",
 		"planId":          profID,
@@ -734,8 +728,8 @@ func TestProfileShareCooldownCacheIsolationGraceAndParams(t *testing.T) {
 	}
 
 	// 3. Unlimited-use temporary user with maxUniqueIps=1 must enforce IP limit even when subFetchMinInterval > 0
-	code, shIpRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":         "ShipUser1",
+	code, shIpRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":          "ShipUser1",
 		"kind":          "temporary",
 		"token":         "ship1",
 		"maxUniqueIps":  1,
@@ -757,8 +751,8 @@ func TestProfileShareCooldownCacheIsolationGraceAndParams(t *testing.T) {
 	}
 
 	// 4. after_first_use unlimited-use temporary user activates firstUsedAt on first fetch under cooldown
-	code, shAfuRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":             "ShAfu1",
+	code, shAfuRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":              "ShAfu1",
 		"kind":              "temporary",
 		"token":             "shafu1",
 		"expireMode":        "after_first_use",
@@ -768,22 +762,20 @@ func TestProfileShareCooldownCacheIsolationGraceAndParams(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create shafu1 failed: %d %+v", code, shAfuRes)
 	}
-	shAfuID := shAfuRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	shAfuID := shAfuRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 	afuResp, _ := doShareHTTP(t, http.MethodGet, base+"/sub/shafu1?target=nodes", "10.0.0.5", "mihomo/1.19.0", "", nil)
 	if afuResp.StatusCode != http.StatusOK {
 		t.Fatalf("expected after_first_use fetch 200, got %d", afuResp.StatusCode)
 	}
-	code, listSharesRes := doAdminJSON(t, base, http.MethodGet, "/api/members?kind=temporary", nil)
+	code, listSharesRes := doAdminJSON(t, base, http.MethodGet, "/api/sub-users?kind=temporary", nil)
 	if code != http.StatusOK {
 		t.Fatalf("list temporary users failed: %d", code)
 	}
 	var afuActivated bool
 	for _, rawItem := range listSharesRes["data"].([]any) {
-		it := rawItem.(map[string]any)
-		mem := it["member"].(map[string]any)
-		sub := it["subscription"].(map[string]any)
-		if mem["id"] == shAfuID {
-			if fu, ok := sub["firstUsedAt"].(float64); ok && fu > 0 {
+		u := rawItem.(map[string]any)["user"].(map[string]any)
+		if u["id"] == shAfuID {
+			if fu, ok := u["firstUsedAt"].(float64); ok && fu > 0 {
 				afuActivated = true
 			}
 		}
@@ -793,24 +785,23 @@ func TestProfileShareCooldownCacheIsolationGraceAndParams(t *testing.T) {
 	}
 
 	// 5. Patching a user invalidates its share_grace cache immediately
-	code, shGraceRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":        "ShGrace1",
+	code, shGraceRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":         "BeforeGrace",
 		"kind":         "temporary",
 		"token":        "shgrace1",
-		"displayName":  "BeforeGrace",
 		"graceSeconds": 120,
 		"planId":       profID,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create shgrace1 failed: %d %+v", code, shGraceRes)
 	}
-	shGraceID := shGraceRes["data"].(map[string]any)["member"].(map[string]any)["id"].(string)
+	shGraceID := shGraceRes["data"].(map[string]any)["user"].(map[string]any)["id"].(string)
 	g1, _ := doShareHTTP(t, http.MethodGet, base+"/sub/shgrace1?target=clash", "10.0.0.8", "mihomo/1.19.0", "", nil)
 	if g1.StatusCode != http.StatusOK || !strings.Contains(g1.Header.Get("Content-Disposition"), "BeforeGrace") {
 		t.Fatalf("expected BeforeGrace on initial fetch, got status=%d cd=%q", g1.StatusCode, g1.Header.Get("Content-Disposition"))
 	}
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+shGraceID, map[string]any{
-		"displayName": "AfterGrace",
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/sub-users/"+shGraceID, map[string]any{
+		"name": "AfterGrace",
 	})
 	if code != http.StatusOK {
 		t.Fatalf("patch shgrace1 failed: %d", code)
@@ -821,8 +812,8 @@ func TestProfileShareCooldownCacheIsolationGraceAndParams(t *testing.T) {
 	}
 
 	// 6. lockedTarget=surge wires targetFormat into buildGeneratorOptions even for generic UA
-	code, shSurgeRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":        "ShSurge1",
+	code, shSurgeRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":         "ShSurge1",
 		"kind":         "temporary",
 		"token":        "shsurge1",
 		"lockedTarget": "surge",

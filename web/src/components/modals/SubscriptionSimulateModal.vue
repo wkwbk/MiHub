@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue';
 import { AlertTriangle, Check, CheckCircle2, Copy, Loader2, Play, ShieldAlert } from '@lucide/vue';
-import type { GlobalMemberItem } from '@/lib/api/members.js';
+import type { SubUserOutletItem } from '@/lib/api/members.js';
 import { simulateSubscription, type SubscriptionSimulateResponse } from '@/lib/api/resources.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useI18n } from '@/i18n/index.js';
@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 const props = defineProps<{
   show: boolean;
-  member?: GlobalMemberItem | null;
+  member?: SubUserOutletItem | null;
 }>();
 
 const emit = defineEmits<{
@@ -72,9 +72,7 @@ const explicitTargetSelectValue = computed({
     void runSimulation();
   },
 });
-const memberDisplayName = computed(
-  () => props.member?.subscription?.displayName || props.member?.member.email || props.member?.member.id || '-',
-);
+const memberDisplayName = computed(() => props.member?.user.name || props.member?.user.id || '-');
 const loading = ref(false);
 const errorMsg = ref('');
 const result = ref<SubscriptionSimulateResponse | null>(null);
@@ -101,12 +99,12 @@ function handlePresetChange(presetId: string): void {
 }
 
 async function runSimulation(): Promise<void> {
-  if (!props.show || !props.member?.member.id) return;
+  if (!props.show || !props.member?.user.id) return;
   loading.value = true;
   errorMsg.value = '';
   try {
     const res = await simulateSubscription({
-      userId: props.member.member.id,
+      userId: props.member.user.id,
       userAgent: customUa.value.trim(),
       ...(explicitTarget.value ? { target: explicitTarget.value } : {}),
       ...(selectedPreset.value === 'safari' ? { accept: 'text/html' } : {}),
@@ -126,7 +124,7 @@ async function copyPreview(): Promise<void> {
 }
 
 watch(
-  () => [props.show, props.member?.member.id] as const,
+  () => [props.show, props.member?.user.id] as const,
   ([open]) => {
     if (open) {
       previewCopied.value = false;

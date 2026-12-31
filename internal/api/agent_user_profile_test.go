@@ -11,11 +11,11 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
 
-func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
+func TestMode2AgentUserSubscriptionAndCredentialRotation(t *testing.T) {
 	inst := startTestMaster(t)
 	base := inst.BaseURL()
 
-	// 1. Register a real Worker via WebSocket + create Inbound
+	// 1. Register a real Worker via WebSocket + create Inbound (zero default clients!)
 	const wkID = "wk-jp-vip"
 	rec := connectRecordingWorker(t, base, wkID, "Tokyo-Edge", "JP", "jp.example.com")
 
@@ -33,6 +33,10 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("create inbound failed: %d %+v", code, ibRes)
+	}
+	ibObj := ibRes["inbound"].(map[string]any)
+	if clients, _ := ibObj["clients"].([]any); len(clients) != 0 {
+		t.Fatalf("expected 0 default clients on newly created inbound, got %+v", clients)
 	}
 
 	// 2. Manual nodes table stays clean and allows normal CRUD without agent:* blocks.
@@ -53,37 +57,57 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 		t.Fatalf("expected only manualNodeID %q deleted, got %+v", manualNodeID, deletedIDs)
 	}
 
-	// 4. Create Profile with selfHostedSource + add distribution member
-	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
-		"name":             "VIP Dual-Mode",
-		"enabled":          true,
-		"isPublic":         false,
-		"fetchMinInterval": 10,
-		"selfHostedSource": map[string]any{
+	// 3. Create Self-Hosted Agent User with explicit Scope -> immediately materializes finished node & pushes to Worker.
+	expMs := time.Now().Add(48 * time.Hour).Truncate(time.Second).UnixMilli()
+	totalBytes := int64(10 * 1024 * 1024 * 1024)
+	code, agentUserRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
+		"email":      "vip-alice@example.com",
+		"totalGB":    totalBytes,
+		"expiryTime": expMs,
+		"enable":     true,
+		"scope": map[string]any{
 			"enabled": true,
 			"mode":    "all",
 		},
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("create profile failed: %d %+v", code, profRes)
+		t.Fatalf("create agent user failed: %d %+v", code, agentUserRes)
 	}
-	profData := profRes["data"].(map[string]any)
-	profileID := profData["id"].(string)
+	agentUserObj := agentUserRes["user"].(map[string]any)
+	agentUserID := agentUserObj["id"].(string)
+	initialUUID := agentUserObj["uuid"].(string)
+	if agentUserObj["nodeCount"] != float64(1) {
+		t.Fatalf("expected agent user nodeCount=1, got %+v", agentUserObj["nodeCount"])
+	}
 
-	expMs := time.Now().Add(48 * time.Hour).Truncate(time.Second).UnixMilli()
-	totalBytes := int64(10 * 1024 * 1024 * 1024)
-	code, addMemRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":      "vip-alice@example.com",
-		"totalGB":    totalBytes,
-		"expiryTime": expMs,
-		"planId":     profileID,
+	waitUntil(t, 3*time.Second, func() bool {
+		push, has := rec.latestPush()
+		return has && strings.Contains(push.XrayConfig, initialUUID)
+	}, "worker config push with initial agent user UUID")
+
+	// 4. Create Plan referencing selfHostedUsers + create decoupled Subscription User
+	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name":             "VIP Mode2",
+		"enabled":          true,
+		"fetchMinInterval": 10,
+		"selfHostedUsers":  []string{agentUserID},
 	})
 	if code != http.StatusCreated {
-		t.Fatalf("add member failed: %d %+v", code, addMemRes)
+		t.Fatalf("create profile failed: %d %+v", code, profRes)
 	}
-	memData := addMemRes["data"].(map[string]any)
-	memberID := memData["member"].(map[string]any)["id"].(string)
-	memberToken := memData["subscription"].(map[string]any)["token"].(string)
+	profileID := profRes["data"].(map[string]any)["id"].(string)
+
+	code, subUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "Alice Subscription",
+		"kind":   "standard",
+		"planId": profileID,
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create sub-user failed: %d %+v", code, subUserRes)
+	}
+	subUserData := subUserRes["data"].(map[string]any)["user"].(map[string]any)
+	subUserID := subUserData["id"].(string)
+	subToken := subUserData["token"].(string)
 
 	// Verify /api/data reports userCount=1 and selfHostedNodeCount=1
 	code, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
@@ -101,75 +125,59 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 		t.Fatalf("expected userCount=1 & selfHostedNodeCount=1 in /api/data, got %+v", enrichedProf)
 	}
 
-	// 5. Verify public user skips auth-requiring self-hosted nodes (no hidden default identity),
-	// while bound member credential rotation pushes new UUID to online Worker and invalidates member caches!
-	code, pubUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "public-anon-showcase",
-		"kind":   "public",
-		"planId": profileID,
-	})
-	if code != http.StatusCreated {
-		t.Fatalf("create public user failed: %d %+v", code, pubUserRes)
-	}
-	pubToken := pubUserRes["data"].(map[string]any)["subscription"].(map[string]any)["token"].(string)
-
-	memberBefore, ok := inst.Master().GetUserSnapshot(memberID)
-	if !ok || memberBefore.UUID == "" {
-		t.Fatalf("expected member snapshot")
+	// 5. Populate subscription cache, then rotate self-hosted user UUID via PUT /api/agent/users/{id}.
+	memResp1, memBody1 := doShareHTTP(t, http.MethodGet, base+"/sub/"+subToken+"?target=nodes", "198.51.100.39", "v2rayN/7.0", "", nil)
+	if memResp1.StatusCode != http.StatusOK || !strings.Contains(memBody1, initialUUID) {
+		t.Fatalf("expected sub to contain initial UUID %s, got status=%d body:\n%s", initialUUID, memResp1.StatusCode, memBody1)
 	}
 
-	// Public user subscription must skip auth-requiring self-hosted inbound cleanly.
-	pubResp, pubBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+pubToken+"?target=nodes", "198.51.100.41", "v2rayN/7.0", "", nil)
-	if pubResp.StatusCode != http.StatusOK || strings.Contains(pubBody, "jp.example.com:24443") {
-		t.Fatalf("expected public user to skip auth self-hosted node, got status=%d body:\n%s", pubResp.StatusCode, pubBody)
-	}
-
-	// Populate member subscription cache before rotating UUID.
-	memResp1, memBody1 := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.39", "v2rayN/7.0", "", nil)
-	if memResp1.StatusCode != http.StatusOK || !strings.Contains(memBody1, memberBefore.UUID) {
-		t.Fatalf("expected member sub to contain initial UUID %s, got status=%d body:\n%s", memberBefore.UUID, memResp1.StatusCode, memBody1)
-	}
-
-	// Rotate bound member UUID & password via PATCH /api/members/{memberID}.
-	const rotatedMemberUUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
-	code, rotRes := doAdminJSON(t, base, http.MethodPatch, "/api/members/"+memberID, map[string]any{
-		"uuid":     rotatedMemberUUID,
-		"password": "rotated-member-password-2026",
+	const rotatedUUID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+	code, rotRes := doAdminJSON(t, base, http.MethodPut, "/api/agent/users/"+agentUserID, map[string]any{
+		"email":      "vip-alice@example.com",
+		"uuid":       rotatedUUID,
+		"password":   "rotated-member-password-2026",
+		"totalGB":    totalBytes,
+		"expiryTime": expMs,
+		"enable":     true,
+		"scope": map[string]any{
+			"enabled": true,
+			"mode":    "all",
+		},
 	})
 	if code != http.StatusOK {
-		t.Fatalf("rotate member credentials failed: %d %+v", code, rotRes)
+		t.Fatalf("rotate agent user credentials failed: %d %+v", code, rotRes)
 	}
 
-	// Assert online Worker immediately received a WS config push containing the new member UUID.
+	// Online Worker immediately gets rotated UUID push.
 	waitUntil(t, 3*time.Second, func() bool {
 		push, has := rec.latestPush()
-		return has && strings.Contains(push.XrayConfig, rotatedMemberUUID) && !strings.Contains(push.XrayConfig, memberBefore.UUID)
-	}, "worker config push with rotated member UUID")
+		return has && strings.Contains(push.XrayConfig, rotatedUUID) && !strings.Contains(push.XrayConfig, initialUUID)
+	}, "worker config push with rotated UUID")
 
-	// Assert member link (previously in share grace / resp cache) immediately serves the rotated UUID!
-	memResp2, memBody2 := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.39", "v2rayN/7.0", "", nil)
-	if memResp2.StatusCode != http.StatusOK || !strings.Contains(memBody2, rotatedMemberUUID) || strings.Contains(memBody2, memberBefore.UUID) {
-		t.Fatalf("expected rotated member UUID immediately, got:\n%s", memBody2)
+	// Subscription link immediately serves rotated UUID (cache invalidated on agent user mutation).
+	memResp2, memBody2 := doShareHTTP(t, http.MethodGet, base+"/sub/"+subToken+"?target=nodes", "198.51.100.39", "v2rayN/7.0", "", nil)
+	if memResp2.StatusCode != http.StatusOK || !strings.Contains(memBody2, rotatedUUID) || strings.Contains(memBody2, initialUUID) {
+		t.Fatalf("expected rotated UUID immediately, got:\n%s", memBody2)
 	}
 
-	// 6. Verify member subscription includes live Subscription-Userinfo & disables cleanly
+	// 6. Verify subscription includes live Subscription-Userinfo from referenced agent user & sub-user disable blocks cleanly.
 	if err := protocol.WriteWSMessage(context.Background(), rec.conn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
 		ID: wkID,
 		Traffic: &protocol.TrafficReport{
 			Users: map[string]protocol.TrafficCounter{
-				memberID: {Up: 4096, Down: 12345},
+				agentUserID: {Up: 4096, Down: 12345},
 			},
 		},
 	}); err != nil {
 		t.Fatalf("send telemetry failed: %v", err)
 	}
 	waitUntil(t, 2*time.Second, func() bool {
-		snap, found := inst.Master().GetUserSnapshot(memberID)
+		snap, found := inst.Master().GetUserSnapshot(agentUserID)
 		return found && snap.Down >= 12345
-	}, "member telemetry ingested")
-	subResp, subBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.30", "v2rayN/7.0", "", nil)
+	}, "agent user telemetry ingested")
+	subResp, subBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+subToken+"?target=nodes", "198.51.100.30", "v2rayN/7.0", "", nil)
 	if subResp.StatusCode != http.StatusOK || !strings.Contains(subBody, "jp.example.com:24443") {
-		t.Fatalf("expected member sub 200 with self-hosted node, got status=%d body:\n%s", subResp.StatusCode, subBody)
+		t.Fatalf("expected sub 200 with self-hosted node, got status=%d body:\n%s", subResp.StatusCode, subBody)
 	}
 	userInfo := subResp.Header.Get("Subscription-Userinfo")
 	wantExp := fmt.Sprintf("expire=%d", expMs/1000)
@@ -179,13 +187,16 @@ func TestDualModeMemberSubscriptionAndOwnerCredentialRotation(t *testing.T) {
 		t.Fatalf("expected Subscription-Userinfo with live usage + total + expire sec, got %q", userInfo)
 	}
 
-	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/members/"+memberID, map[string]any{"enable": false})
+	// Disabling sub-user blocks subscription delivery WITHOUT affecting agent user on Worker!
+	code, _ = doAdminJSON(t, base, http.MethodPatch, "/api/sub-users/"+subUserID, map[string]any{"enabled": false})
 	if code != http.StatusOK {
-		t.Fatalf("disable member failed: %d", code)
+		t.Fatalf("disable sub-user failed: %d", code)
 	}
-	disResp, disBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+memberToken+"?target=nodes", "198.51.100.32", "v2rayN/7.0", "", nil)
+	disResp, disBody := doShareHTTP(t, http.MethodGet, base+"/sub/"+subToken+"?target=nodes", "198.51.100.32", "v2rayN/7.0", "", nil)
 	if disResp.StatusCode != http.StatusOK || strings.Contains(disBody, "jp.example.com:24443") || !strings.Contains(disBody, "127.0.0.1:443") {
-		t.Fatalf("expected disabled member to return notice node, got:\n%s", disBody)
+		t.Fatalf("expected disabled sub-user to return notice node, got:\n%s", disBody)
 	}
-	_ = context.Background()
+	if snap, ok := inst.Master().GetUserSnapshot(agentUserID); !ok || !snap.Enable {
+		t.Fatalf("disabling sub-user must NOT disable agent user: ok=%v snap=%+v", ok, snap)
+	}
 }

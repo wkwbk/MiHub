@@ -1,5 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue';
-import { readPreference, writePreference } from '@/utils/local-preference.js';
+import { readPreference, readRawPreference, writePreference, writeRawPreference } from '@/utils/local-preference.js';
 import type { DnsRecord } from '../types.js';
 
 export type DnsTypeFilter = 'all' | 'A' | 'AAAA' | 'CNAME' | 'TXT';
@@ -7,6 +7,17 @@ export type DnsProxyFilter = 'all' | 'proxied' | 'dns-only';
 export type DnsSortKey = 'name' | 'type' | 'content' | 'proxied' | 'ttl' | 'comment' | 'createdOn' | 'modifiedOn';
 export type DnsOptionalColumn = 'tags' | 'comment' | 'createdOn' | 'modifiedOn';
 export type DnsVisibleColumns = Record<DnsOptionalColumn, boolean>;
+
+export const DNS_PAGE_SIZE_OPTIONS = [25, 50, 100] as const;
+export const DEFAULT_DNS_PAGE_SIZE = 25;
+const DNS_PAGE_SIZE_PREF_KEY = 'mihub_cf_dns_page_size';
+
+function parseDnsPageSize(raw: unknown): number {
+  const parsed = typeof raw === 'number' ? raw : parseInt(String(raw ?? ''), 10);
+  return DNS_PAGE_SIZE_OPTIONS.includes(parsed as (typeof DNS_PAGE_SIZE_OPTIONS)[number])
+    ? parsed
+    : DEFAULT_DNS_PAGE_SIZE;
+}
 
 export const PROXYABLE_DNS_TYPES = new Set(['A', 'AAAA', 'CNAME']);
 const DNS_NATURAL_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -88,6 +99,8 @@ export function useDnsRecordsTable(records: Ref<DnsRecord[]>, batchBusy: Ref<boo
   const dnsVisibleColumns = ref<DnsVisibleColumns>(
     readPreference(DNS_COLUMNS_PREF_KEY, parseDnsVisibleColumns, { ...DEFAULT_DNS_VISIBLE_COLUMNS }),
   );
+  const dnsCurrentPage = ref(1);
+  const dnsPageSize = ref<number>(parseDnsPageSize(readRawPreference(DNS_PAGE_SIZE_PREF_KEY)));
 
   const hasActiveDnsFilter = computed(
     () => Boolean(dnsSearchQuery.value.trim()) || dnsTypeFilter.value !== 'all' || dnsProxyFilter.value !== 'all',
@@ -138,7 +151,18 @@ export function useDnsRecordsTable(records: Ref<DnsRecord[]>, batchBusy: Ref<boo
     return [...matched].sort((a, b) => compareDnsRecords(a, b, sortKey, sortDir));
   });
 
-  const selectableDnsIds = computed(() => filteredDnsRecords.value.map((r) => String(r.id || '')).filter(Boolean));
+  const dnsTotalPages = computed(() => Math.max(1, Math.ceil(filteredDnsRecords.value.length / dnsPageSize.value)));
+
+  const paginatedDnsRecords = computed<DnsRecord[]>(() => {
+    const safePage = Math.min(Math.max(dnsCurrentPage.value, 1), dnsTotalPages.value);
+    const start = (safePage - 1) * dnsPageSize.value;
+    return filteredDnsRecords.value.slice(start, start + dnsPageSize.value);
+  });
+
+  const allFilteredSelectableIds = computed(() =>
+    filteredDnsRecords.value.map((r) => String(r.id || '')).filter(Boolean),
+  );
+  const selectableDnsIds = computed(() => paginatedDnsRecords.value.map((r) => String(r.id || '')).filter(Boolean));
   const selectedDnsIdSet = computed(() => new Set(selectedDnsIds.value));
   const selectedDnsRecords = computed(() =>
     filteredDnsRecords.value.filter((r) => r.id && selectedDnsIdSet.value.has(r.id)),
@@ -146,14 +170,32 @@ export function useDnsRecordsTable(records: Ref<DnsRecord[]>, batchBusy: Ref<boo
   const allDnsSelected = computed(
     () => selectableDnsIds.value.length > 0 && selectableDnsIds.value.every((id) => selectedDnsIdSet.value.has(id)),
   );
-  const someDnsSelected = computed(() => selectedDnsIds.value.length > 0 && !allDnsSelected.value);
+  const someDnsSelected = computed(
+    () => selectableDnsIds.value.some((id) => selectedDnsIdSet.value.has(id)) && !allDnsSelected.value,
+  );
+
+  function setDnsPage(page: number) {
+    const clamped = Math.min(Math.max(Math.trunc(page) || 1, 1), dnsTotalPages.value);
+    if (clamped !== dnsCurrentPage.value) {
+      dnsCurrentPage.value = clamped;
+      lastClickedDnsIndex.value = null;
+    }
+  }
+
+  function setDnsPageSize(size: number) {
+    const normalized = parseDnsPageSize(size);
+    dnsPageSize.value = normalized;
+    writeRawPreference(DNS_PAGE_SIZE_PREF_KEY, String(normalized));
+    dnsCurrentPage.value = 1;
+    lastClickedDnsIndex.value = null;
+  }
 
   function pruneDnsSelection() {
-    const valid = new Set(selectableDnsIds.value);
+    const valid = new Set(allFilteredSelectableIds.value);
     selectedDnsIds.value = selectedDnsIds.value.filter((id) => valid.has(id));
     if (
-      filteredDnsRecords.value.length === 0 ||
-      (lastClickedDnsIndex.value !== null && lastClickedDnsIndex.value >= filteredDnsRecords.value.length)
+      paginatedDnsRecords.value.length === 0 ||
+      (lastClickedDnsIndex.value !== null && lastClickedDnsIndex.value >= paginatedDnsRecords.value.length)
     ) {
       lastClickedDnsIndex.value = null;
     }
@@ -168,6 +210,7 @@ export function useDnsRecordsTable(records: Ref<DnsRecord[]>, batchBusy: Ref<boo
     dnsSearchQuery.value = '';
     dnsTypeFilter.value = 'all';
     dnsProxyFilter.value = 'all';
+    dnsCurrentPage.value = 1;
   }
 
   function toggleDnsSort(key: DnsSortKey) {
@@ -214,7 +257,17 @@ export function useDnsRecordsTable(records: Ref<DnsRecord[]>, batchBusy: Ref<boo
   }
 
   function toggleSelectAllDns() {
-    selectedDnsIds.value = allDnsSelected.value ? [] : [...selectableDnsIds.value];
+    const pageIds = selectableDnsIds.value;
+    if (allDnsSelected.value) {
+      const pageSet = new Set(pageIds);
+      selectedDnsIds.value = selectedDnsIds.value.filter((id) => !pageSet.has(id));
+    } else {
+      const next = new Set(selectedDnsIds.value);
+      for (const id of pageIds) {
+        next.add(id);
+      }
+      selectedDnsIds.value = [...next];
+    }
     lastClickedDnsIndex.value = null;
   }
 
@@ -222,7 +275,7 @@ export function useDnsRecordsTable(records: Ref<DnsRecord[]>, batchBusy: Ref<boo
     const rowId = String(rec.id || '');
     if (!rowId) return;
 
-    const list = filteredDnsRecords.value;
+    const list = paginatedDnsRecords.value;
     const nextSet = new Set(selectedDnsIds.value);
     const anchorIdx = lastClickedDnsIndex.value;
     if (shiftKey && anchorIdx !== null && anchorIdx >= 0 && anchorIdx < list.length) {
@@ -260,8 +313,15 @@ export function useDnsRecordsTable(records: Ref<DnsRecord[]>, batchBusy: Ref<boo
   }
 
   watch([dnsSearchQuery, dnsTypeFilter, dnsProxyFilter], () => {
+    dnsCurrentPage.value = 1;
     pruneDnsSelection();
     lastClickedDnsIndex.value = null;
+  });
+
+  watch(dnsTotalPages, (nextTotal) => {
+    if (dnsCurrentPage.value > nextTotal) {
+      dnsCurrentPage.value = nextTotal;
+    }
   });
 
   watch([dnsSortKey, dnsSortDir], () => {
@@ -276,13 +336,19 @@ export function useDnsRecordsTable(records: Ref<DnsRecord[]>, batchBusy: Ref<boo
     dnsSortKey,
     dnsSortDir,
     dnsVisibleColumns,
+    dnsCurrentPage,
+    dnsPageSize,
+    dnsTotalPages,
     hasActiveDnsFilter,
     dnsTypeCounts,
     filteredDnsRecords,
+    paginatedDnsRecords,
     selectableDnsIds,
     selectedDnsRecords,
     allDnsSelected,
     someDnsSelected,
+    setDnsPage,
+    setDnsPageSize,
     pruneDnsSelection,
     clearDnsSelection,
     resetDnsFilters,

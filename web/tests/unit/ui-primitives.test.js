@@ -114,12 +114,25 @@ describe('Core UI primitives', () => {
 
     const input = wrapper.get('[data-testid="node-search-input"]');
     expect(input.attributes('data-corner')).toBe('control');
+    expect(input.classes()).toContain('pr-20');
     await input.setValue('sg');
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['sg']);
 
     await wrapper.get('[data-testid="node-search-clear"]').trigger('click');
     expect(wrapper.emitted('update:modelValue')?.[1]).toEqual(['']);
     expect(wrapper.emitted('clear')).toHaveLength(1);
+
+    const emptyWithCount = mount(SearchInput, {
+      props: {
+        modelValue: '',
+        countText: '0/10',
+        placeholder: 'Search nodes',
+        inputTestId: 'empty-search-input',
+      },
+    });
+    const emptyInput = emptyWithCount.get('[data-testid="empty-search-input"]');
+    expect(emptyInput.classes()).toContain('pr-3');
+    expect(emptyInput.classes()).not.toContain('pr-20');
 
     for (const [size, heightClass] of [
       ['xs', 'h-7'],

@@ -3,7 +3,6 @@ import { storeToRefs } from 'pinia';
 import type { MutationResult, ResourceRenameUpdate } from '@/stores/data-store/types.js';
 import { useDataStore } from '@/stores/useDataStore.js';
 import { useToastStore } from '@/stores/useToastStore.js';
-import type { ProfileSelfHostedSource } from '@/core/types.js';
 import type { StoreProfileConfig } from '@/queries/useAppDataQueries.js';
 import { useResourceTags } from '@/composables/useResourceTags.js';
 import { type RecordConflictState, useRecordConflict } from '@/composables/useRecordConflict.js';
@@ -22,7 +21,7 @@ export interface EditableProfile {
   subscriptions?: StoreProfileConfig['subscriptions'];
   manualNodes?: string[];
   subProfiles?: string[];
-  selfHostedSource?: ProfileSelfHostedSource | null;
+  selfHostedUsers?: string[];
   userCount?: number;
   selfHostedNodeCount?: number;
   tags?: string[];

@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// UserShortLinkRecord tracks a Sink short link associated with a user subscription outlet.
-type UserShortLinkRecord struct {
+// SubUserShortLinkRecord tracks a Sink short link associated with a subscription user outlet.
+type SubUserShortLinkRecord struct {
 	ID        int64  `json:"id,omitempty"`
 	UserID    string `json:"userId"`
 	Slug      string `json:"slug"`
@@ -20,8 +20,8 @@ type UserShortLinkRecord struct {
 	UpdatedAt string `json:"updatedAt,omitempty"`
 }
 
-// UpsertUserShortLink records or updates a short link associated with a user.
-func (r *DataRepo) UpsertUserShortLink(ctx context.Context, rec UserShortLinkRecord) error {
+// UpsertSubUserShortLink records or updates a short link associated with a subscription user.
+func (r *DataRepo) UpsertSubUserShortLink(ctx context.Context, rec SubUserShortLinkRecord) error {
 	rec.UserID = strings.TrimSpace(rec.UserID)
 	rec.Slug = strings.TrimSpace(rec.Slug)
 	rec.ShortURL = strings.TrimSpace(rec.ShortURL)
@@ -33,7 +33,7 @@ func (r *DataRepo) UpsertUserShortLink(ctx context.Context, rec UserShortLinkRec
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(
 			txCtx,
-			`INSERT INTO user_short_links (user_id, slug, short_url, target_url, api_url, created_at, updated_at)
+			`INSERT INTO sub_user_short_links (user_id, slug, short_url, target_url, api_url, created_at, updated_at)
 			 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 			 ON CONFLICT(api_url, slug) DO UPDATE SET
 			   user_id = excluded.user_id,
@@ -46,8 +46,8 @@ func (r *DataRepo) UpsertUserShortLink(ctx context.Context, rec UserShortLinkRec
 	})
 }
 
-// ListUserShortLinksByUserIDs returns all tracked short links for the given user IDs.
-func (r *DataRepo) ListUserShortLinksByUserIDs(ctx context.Context, userIDs []string) ([]UserShortLinkRecord, error) {
+// ListSubUserShortLinksByUserIDs returns all tracked short links for the given subscription user IDs.
+func (r *DataRepo) ListSubUserShortLinksByUserIDs(ctx context.Context, userIDs []string) ([]SubUserShortLinkRecord, error) {
 	cleaned := make([]string, 0, len(userIDs))
 	seen := make(map[string]struct{}, len(userIDs))
 	for _, id := range userIDs {
@@ -64,47 +64,47 @@ func (r *DataRepo) ListUserShortLinksByUserIDs(ctx context.Context, userIDs []st
 	if len(cleaned) == 0 {
 		return nil, nil
 	}
-	var out []UserShortLinkRecord
+	var out []SubUserShortLinkRecord
 	for _, chunk := range chunkStrings(cleaned, defaultSQLInChunkSize) {
 		placeholders, args := sqlInClause(nil, chunk)
 		query := `SELECT id, user_id, slug, short_url, target_url, api_url, COALESCE(created_at, ''), COALESCE(updated_at, '')
-			FROM user_short_links
+			FROM sub_user_short_links
 			WHERE user_id IN (` + placeholders + `)
 			ORDER BY id ASC`
 		rows, err := r.db.Reader.QueryContext(ctx, query, args...)
 		if err != nil {
 			return nil, err
 		}
-		chunkRows, scanErr := scanUserShortLinkRows(rows)
+		chunkRows, scanErr := scanSubUserShortLinkRows(rows)
 		_ = rows.Close()
 		if scanErr != nil {
 			return nil, scanErr
 		}
 		out = append(out, chunkRows...)
 	}
-	slices.SortFunc(out, func(a, b UserShortLinkRecord) int {
+	slices.SortFunc(out, func(a, b SubUserShortLinkRecord) int {
 		return cmp.Compare(a.ID, b.ID)
 	})
 	return out, nil
 }
 
-// ListAllUserShortLinks returns all tracked user short links.
-func (r *DataRepo) ListAllUserShortLinks(ctx context.Context) ([]UserShortLinkRecord, error) {
+// ListAllSubUserShortLinks returns all tracked subscription user short links.
+func (r *DataRepo) ListAllSubUserShortLinks(ctx context.Context) ([]SubUserShortLinkRecord, error) {
 	rows, err := r.db.Reader.QueryContext(
 		ctx,
 		`SELECT id, user_id, slug, short_url, target_url, api_url, COALESCE(created_at, ''), COALESCE(updated_at, '')
-		 FROM user_short_links
+		 FROM sub_user_short_links
 		 ORDER BY id ASC`,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	return scanUserShortLinkRows(rows)
+	return scanSubUserShortLinkRows(rows)
 }
 
-// UpdateUserShortLinkTargetURL updates the stored target URL for a tracked short link.
-func (r *DataRepo) UpdateUserShortLinkTargetURL(ctx context.Context, apiURL, slug, targetURL string) error {
+// UpdateSubUserShortLinkTargetURL updates the stored target URL for a tracked short link.
+func (r *DataRepo) UpdateSubUserShortLinkTargetURL(ctx context.Context, apiURL, slug, targetURL string) error {
 	apiURL = strings.TrimRight(strings.TrimSpace(apiURL), "/")
 	slug = strings.TrimSpace(slug)
 	targetURL = strings.TrimSpace(targetURL)
@@ -114,7 +114,7 @@ func (r *DataRepo) UpdateUserShortLinkTargetURL(ctx context.Context, apiURL, slu
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(
 			txCtx,
-			`UPDATE user_short_links
+			`UPDATE sub_user_short_links
 			 SET target_url = ?, updated_at = CURRENT_TIMESTAMP
 			 WHERE api_url = ? AND slug = ?`,
 			targetURL, apiURL, slug,
@@ -123,8 +123,8 @@ func (r *DataRepo) UpdateUserShortLinkTargetURL(ctx context.Context, apiURL, slu
 	})
 }
 
-// DeleteUserShortLinkBySlug deletes a tracked short link by api_url and slug.
-func (r *DataRepo) DeleteUserShortLinkBySlug(ctx context.Context, apiURL, slug string) error {
+// DeleteSubUserShortLinkBySlug deletes a tracked short link by api_url and slug.
+func (r *DataRepo) DeleteSubUserShortLinkBySlug(ctx context.Context, apiURL, slug string) error {
 	apiURL = strings.TrimRight(strings.TrimSpace(apiURL), "/")
 	slug = strings.TrimSpace(slug)
 	if slug == "" {
@@ -133,16 +133,16 @@ func (r *DataRepo) DeleteUserShortLinkBySlug(ctx context.Context, apiURL, slug s
 	return r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(
 			txCtx,
-			`DELETE FROM user_short_links WHERE api_url = ? AND slug = ?`,
+			`DELETE FROM sub_user_short_links WHERE api_url = ? AND slug = ?`,
 			apiURL, slug,
 		)
 		return err
 	})
 }
 
-// ReplaceAllUserShortLinksInTx atomically replaces all rows in user_short_links within an existing transaction.
-func (r *DataRepo) ReplaceAllUserShortLinksInTx(ctx context.Context, tx *sql.Tx, records []UserShortLinkRecord) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM user_short_links`); err != nil {
+// ReplaceAllSubUserShortLinksInTx atomically replaces all rows in sub_user_short_links within an existing transaction.
+func (r *DataRepo) ReplaceAllSubUserShortLinksInTx(ctx context.Context, tx *sql.Tx, records []SubUserShortLinkRecord) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sub_user_short_links`); err != nil {
 		return err
 	}
 	for _, rec := range records {
@@ -156,7 +156,7 @@ func (r *DataRepo) ReplaceAllUserShortLinksInTx(ctx context.Context, tx *sql.Tx,
 		}
 		if _, err := tx.ExecContext(
 			ctx,
-			`INSERT INTO user_short_links (user_id, slug, short_url, target_url, api_url, created_at, updated_at)
+			`INSERT INTO sub_user_short_links (user_id, slug, short_url, target_url, api_url, created_at, updated_at)
 			 VALUES (?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), CURRENT_TIMESTAMP), COALESCE(NULLIF(?, ''), CURRENT_TIMESTAMP))
 			 ON CONFLICT(api_url, slug) DO UPDATE SET
 			   user_id = excluded.user_id,
@@ -171,10 +171,10 @@ func (r *DataRepo) ReplaceAllUserShortLinksInTx(ctx context.Context, tx *sql.Tx,
 	return nil
 }
 
-func scanUserShortLinkRows(rows *sql.Rows) ([]UserShortLinkRecord, error) {
-	var out []UserShortLinkRecord
+func scanSubUserShortLinkRows(rows *sql.Rows) ([]SubUserShortLinkRecord, error) {
+	var out []SubUserShortLinkRecord
 	for rows.Next() {
-		var rec UserShortLinkRecord
+		var rec SubUserShortLinkRecord
 		if err := rows.Scan(
 			&rec.ID,
 			&rec.UserID,

@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/wkwbk/MiHub/internal/agent"
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -174,11 +173,10 @@ func extResourceOpts(cfg resourceConfig) resourceMutationOpts {
 }
 
 type resourceServiceDeps struct {
-	data             *repo.DataRepo
-	cache            *repo.CacheRepo
-	settings         *repo.SettingsRepo
-	master           *agent.MasterServer
-	syncAuthBindings func(ctx context.Context) ([]string, error)
+	data     *repo.DataRepo
+	cache    *repo.CacheRepo
+	settings *repo.SettingsRepo
+	master   *agent.MasterServer
 }
 
 type resourceService struct {
@@ -187,12 +185,6 @@ type resourceService struct {
 
 func newResourceService(deps resourceServiceDeps) *resourceService {
 	return &resourceService{deps: deps}
-}
-
-func (s *resourceService) syncBindings(ctx context.Context) {
-	if s != nil && s.deps.syncAuthBindings != nil {
-		_, _ = s.deps.syncAuthBindings(ctx)
-	}
 }
 
 func (s *resourceService) listPeersByKind(ctx context.Context, cfg resourceConfig) ([]map[string]any, error) {
@@ -649,7 +641,6 @@ func (s *resourceService) deleteResource(ctx context.Context, cfg resourceConfig
 	if err != nil && !opts.ignorePruneErr {
 		return nil, internalServiceError(err)
 	}
-	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
 	return updatedProfiles, nil
 }
@@ -719,7 +710,6 @@ func (s *resourceService) batchDeleteResources(ctx context.Context, cfg resource
 	if err != nil {
 		return nil, nil, internalServiceError(err)
 	}
-	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
 	return deletedIDs, updatedProfiles, nil
 }
@@ -775,31 +765,37 @@ func extProfileOpts() profileMutationOpts {
 	}
 }
 
-func (s *resourceService) validateExtProfileRefs(ctx context.Context, subIDs, nodeIDs []string) *serviceError {
-	if len(subIDs) == 0 && len(nodeIDs) == 0 {
-		return nil
-	}
-	allResources, err := s.deps.data.ListResources(ctx)
-	if err != nil {
-		return internalServiceError(err)
-	}
-	byID := indexByID(allResources)
-	for _, sid := range subIDs {
-		item := byID[sid]
-		if item == nil {
-			return &serviceError{status: http.StatusBadRequest, code: "subscription_id_not_found", message: fmt.Sprintf("Subscription %s not found", sid)}
+func (s *resourceService) validateExtProfileRefs(ctx context.Context, subIDs, nodeIDs, shUserIDs []string) *serviceError {
+	if len(subIDs) > 0 || len(nodeIDs) > 0 {
+		allResources, err := s.deps.data.ListResources(ctx)
+		if err != nil {
+			return internalServiceError(err)
 		}
-		if !repo.IsSubscriptionRecord(item) {
-			return &serviceError{status: http.StatusBadRequest, code: "invalid_profile_reference", message: fmt.Sprintf("ID %s is not a subscription", sid)}
+		byID := indexByID(allResources)
+		for _, sid := range subIDs {
+			item := byID[sid]
+			if item == nil {
+				return &serviceError{status: http.StatusBadRequest, code: "subscription_id_not_found", message: fmt.Sprintf("Subscription %s not found", sid)}
+			}
+			if !repo.IsSubscriptionRecord(item) {
+				return &serviceError{status: http.StatusBadRequest, code: "invalid_profile_reference", message: fmt.Sprintf("ID %s is not a subscription", sid)}
+			}
+		}
+		for _, nid := range nodeIDs {
+			item := byID[nid]
+			if item == nil {
+				return &serviceError{status: http.StatusBadRequest, code: "manual_node_id_not_found", message: fmt.Sprintf("Manual node %s not found", nid)}
+			}
+			if !repo.IsManualNodeRecord(item) {
+				return &serviceError{status: http.StatusBadRequest, code: "invalid_profile_reference", message: fmt.Sprintf("ID %s is not a manual node", nid)}
+			}
 		}
 	}
-	for _, nid := range nodeIDs {
-		item := byID[nid]
-		if item == nil {
-			return &serviceError{status: http.StatusBadRequest, code: "manual_node_id_not_found", message: fmt.Sprintf("Manual node %s not found", nid)}
-		}
-		if !repo.IsManualNodeRecord(item) {
-			return &serviceError{status: http.StatusBadRequest, code: "invalid_profile_reference", message: fmt.Sprintf("ID %s is not a manual node", nid)}
+	if len(shUserIDs) > 0 && s.deps.master != nil {
+		for _, uid := range shUserIDs {
+			if _, ok := s.deps.master.GetUserSnapshot(uid); !ok {
+				return &serviceError{status: http.StatusBadRequest, code: "self_hosted_user_not_found", message: fmt.Sprintf("Self-hosted user %s not found", uid)}
+			}
 		}
 	}
 	return nil
@@ -810,12 +806,13 @@ func (s *resourceService) createProfile(ctx context.Context, body map[string]any
 		return nil, &serviceError{status: http.StatusBadRequest, code: opts.nameRequiredCode, message: opts.nameRequiredMsg}
 	}
 
-	var subIDs, mnIDs []string
+	var subIDs, mnIDs, shUserIDs []string
 	if opts.extDTOInputs {
 		subIDs = dedupStringSlice(toStringSlice(body["subscriptionIds"]), true)
 		mnIDs = dedupStringSlice(toStringSlice(body["manualNodeIds"]), true)
+		shUserIDs = dedupStringSlice(toStringSlice(body["selfHostedUserIds"]), true)
 		if opts.validateRefs {
-			if svcErr := s.validateExtProfileRefs(ctx, subIDs, mnIDs); svcErr != nil {
+			if svcErr := s.validateExtProfileRefs(ctx, subIDs, mnIDs, shUserIDs); svcErr != nil {
 				return nil, svcErr
 			}
 		}
@@ -845,28 +842,20 @@ func (s *resourceService) createProfile(ctx context.Context, body map[string]any
 			target = "clash"
 		}
 		next = map[string]any{
-			"id":            id,
-			"name":          trimmedStr(body, "name"),
-			"description":   strVal(body, "description"),
-			"tags":          repo.NormalizeTagArray(body["tags"]),
-			"enabled":       enabled,
-			"subscriptions": subIDs,
-			"manualNodes":   mnIDs,
-			"subProfiles":   []any{},
-			"target":        target,
-			"sortIndex":     computeNewSortIndex(allProfiles, body, opts.sortMode),
-			"configVersion": int64(1),
-			"createdAt":     now,
-			"updatedAt":     now,
-		}
-		if rawSH, has := body["selfHostedSource"]; has && rawSH != nil {
-			sh, present, parseErr := protocol.ParseProfileSelfHostedSource(rawSH)
-			if parseErr != nil {
-				return nil, &serviceError{status: http.StatusBadRequest, code: "invalid_self_hosted_source", message: parseErr.Error()}
-			}
-			if present {
-				next["selfHostedSource"] = sh.ToMap()
-			}
+			"id":              id,
+			"name":            trimmedStr(body, "name"),
+			"description":     strVal(body, "description"),
+			"tags":            repo.NormalizeTagArray(body["tags"]),
+			"enabled":         enabled,
+			"subscriptions":   subIDs,
+			"manualNodes":     mnIDs,
+			"selfHostedUsers": shUserIDs,
+			"subProfiles":     []any{},
+			"target":          target,
+			"sortIndex":       computeNewSortIndex(allProfiles, body, opts.sortMode),
+			"configVersion":   int64(1),
+			"createdAt":       now,
+			"updatedAt":       now,
 		}
 	} else {
 		base := map[string]any{
@@ -886,7 +875,6 @@ func (s *resourceService) createProfile(ctx context.Context, body map[string]any
 	if err := s.deps.data.PutProfile(ctx, next); err != nil {
 		return nil, internalServiceError(err)
 	}
-	s.syncBindings(ctx)
 	return next, nil
 }
 
@@ -932,9 +920,10 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 		if si, ok := repo.ToFloat64(body["sortIndex"]); ok && !math.IsNaN(si) && !math.IsInf(si, 0) {
 			next["sortIndex"] = si
 		}
-		var checkSubs, checkNodes []string
+		var checkSubs, checkNodes, checkSHUsers []string
 		hasSubUpdate := false
 		hasNodeUpdate := false
+		hasSHUpdate := false
 		if _, has := body["subscriptionIds"]; has {
 			checkSubs = dedupStringSlice(toStringSlice(body["subscriptionIds"]), true)
 			next["subscriptions"] = checkSubs
@@ -945,24 +934,14 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 			next["manualNodes"] = checkNodes
 			hasNodeUpdate = true
 		}
-		if opts.validateRefs && (hasSubUpdate || hasNodeUpdate) {
-			if svcErr := s.validateExtProfileRefs(ctx, checkSubs, checkNodes); svcErr != nil {
-				return nil, svcErr
-			}
+		if _, has := body["selfHostedUserIds"]; has {
+			checkSHUsers = dedupStringSlice(toStringSlice(body["selfHostedUserIds"]), true)
+			next["selfHostedUsers"] = checkSHUsers
+			hasSHUpdate = true
 		}
-		if rawSH, has := body["selfHostedSource"]; has {
-			if rawSH == nil {
-				delete(next, "selfHostedSource")
-			} else {
-				sh, present, parseErr := protocol.ParseProfileSelfHostedSource(rawSH)
-				if parseErr != nil {
-					return nil, &serviceError{status: http.StatusBadRequest, code: "invalid_self_hosted_source", message: parseErr.Error()}
-				}
-				if present {
-					next["selfHostedSource"] = sh.ToMap()
-				} else {
-					delete(next, "selfHostedSource")
-				}
+		if opts.validateRefs && (hasSubUpdate || hasNodeUpdate || hasSHUpdate) {
+			if svcErr := s.validateExtProfileRefs(ctx, checkSubs, checkNodes, checkSHUsers); svcErr != nil {
+				return nil, svcErr
 			}
 		}
 	} else {
@@ -1012,7 +991,6 @@ func (s *resourceService) patchProfile(ctx context.Context, id string, body map[
 		saved = next
 	}
 
-	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
 	return saved, nil
 }
@@ -1041,7 +1019,6 @@ func (s *resourceService) deleteProfile(ctx context.Context, id string, opts pro
 	if err != nil && !opts.ignorePruneErr {
 		return "", nil, internalServiceError(err)
 	}
-	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
 	return realID, updatedProfiles, nil
 }
@@ -1067,7 +1044,6 @@ func (s *resourceService) batchDeleteProfiles(ctx context.Context, targetAll boo
 	if err != nil {
 		return nil, nil, internalServiceError(err)
 	}
-	s.syncBindings(ctx)
 	invalidateNodeCaches(ctx, s.deps.cache, s.deps.data)
 	return deletedIDs, updatedProfiles, nil
 }

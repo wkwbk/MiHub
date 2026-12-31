@@ -187,47 +187,43 @@ func dialTestWorkerWS(ctx context.Context, baseURL, token, headerWorkerID string
 	return conn, resp, err
 }
 
-func testBindUsersToSource(t *testing.T, srv *MasterServer, profileID string, src protocol.ProfileSelfHostedSource, userIDs ...string) {
+func testBindUsersToScope(t *testing.T, srv *MasterServer, scope protocol.InboundScope, userIDs ...string) {
 	t.Helper()
-	if strings.TrimSpace(profileID) == "" {
-		profileID = "test-prof-all"
-	}
-	src.Enabled = true
-	norm, err := src.Normalized()
+	scope.Enabled = true
+	norm, err := scope.Normalized()
 	if err != nil {
-		t.Fatalf("normalize selfHostedSource: %v", err)
+		t.Fatalf("normalize scope: %v", err)
 	}
-	srv.mu.RLock()
-	existing := make([]protocol.ProfileAuthBinding, 0, len(srv.profileBindings)+1)
-	replaced := false
-	for _, b := range srv.profileBindings {
-		if b.ProfileID == profileID {
-			b.Enabled = true
-			b.SelfHostedSource = norm
-			b.MemberIDs = append([]string(nil), userIDs...)
-			replaced = true
+	for _, uid := range userIDs {
+		cur, ok := srv.GetUserSnapshot(uid)
+		if !ok {
+			t.Fatalf("user %q not found for scope binding", uid)
 		}
-		existing = append(existing, b)
-	}
-	if !replaced {
-		existing = append(existing, protocol.ProfileAuthBinding{
-			ProfileID:        profileID,
-			ProfileName:      profileID,
-			Enabled:          true,
-			SelfHostedSource: norm,
-			MemberIDs:        append([]string(nil), userIDs...),
-		})
-	}
-	srv.mu.RUnlock()
-	if _, err := srv.SyncProfileBindings(context.Background(), existing); err != nil {
-		t.Fatalf("SyncProfileBindings: %v", err)
+		en := cur.Enable
+		if _, found, err := srv.UpdateMemberUser(context.Background(), uid, protocol.UpsertUserRequest{
+			Email:        cur.Email,
+			Note:         cur.Note,
+			Tags:         cur.Tags,
+			UUID:         cur.UUID,
+			Password:     cur.Password,
+			Flow:         cur.Flow,
+			Enable:       &en,
+			ExpiryTime:   cur.ExpiryTime,
+			TotalGB:      cur.TotalGB,
+			ResetDay:     cur.ResetDay,
+			MaxOnlineIPs: cur.MaxOnlineIPs,
+			MaxIPAction:  cur.MaxIPAction,
+			Scope:        &norm,
+		}); err != nil || !found {
+			t.Fatalf("UpdateMemberUser(%s) scope failed: found=%v err=%v", uid, found, err)
+		}
 	}
 }
 
 func testBindUsersToAllInbounds(t *testing.T, srv *MasterServer, userIDs ...string) {
 	t.Helper()
-	testBindUsersToSource(t, srv, "test-prof-all", protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv, protocol.InboundScope{
 		Enabled: true,
-		Mode:    protocol.SelfHostedModeAll,
+		Mode:    protocol.ScopeModeAll,
 	}, userIDs...)
 }

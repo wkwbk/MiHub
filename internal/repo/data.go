@@ -20,15 +20,15 @@ type SubscriptionCatalog struct {
 	Generation   uint64
 }
 
-// PendingUserSubUsage tracks unflushed write-behind usage increments for an unconstrained user subscription.
-type PendingUserSubUsage struct {
+// PendingSubUserUsage tracks unflushed write-behind usage increments for an unconstrained subscription user.
+type PendingSubUserUsage struct {
 	Delta      int64
 	LastUsedAt int64
 	LastIP     string
 	LastUA     string
 }
 
-// DataRepo provides read/write helpers for subscriptions, nodes, route plans, and user subscriptions.
+// DataRepo provides read/write helpers for subscriptions, nodes, route plans, and subscription users.
 type DataRepo struct {
 	db        *db.DB
 	keyring   *secrets.Keyring
@@ -42,7 +42,7 @@ func NewDataRepo(database *db.DB) *DataRepo {
 	}
 }
 
-// SetKeyring configures field-level encryption for sensitive columns such as user_subscriptions.passcode.
+// SetKeyring configures field-level encryption for sensitive columns such as sub_users.passcode.
 func (r *DataRepo) SetKeyring(k *secrets.Keyring) {
 	if r == nil {
 		return
@@ -88,15 +88,15 @@ func (r *DataRepo) GetSubscriptionCatalog(ctx context.Context) (*SubscriptionCat
 	})
 }
 
-// RecordUnlimitedUserSubUsePending buffers usage stats for an unconstrained user subscription in memory for write-behind flushing.
-func (r *DataRepo) RecordUnlimitedUserSubUsePending(in ConsumeUserSubInput) {
+// RecordUnlimitedSubUserUsePending buffers usage stats for an unconstrained subscription user in memory for write-behind flushing.
+func (r *DataRepo) RecordUnlimitedSubUserUsePending(in ConsumeSubUserInput) {
 	if r == nil {
 		return
 	}
-	r.telemetry.RecordUserSubUse(in)
+	r.telemetry.RecordSubUserUse(in)
 }
 
-// FlushTelemetry atomically persists buffered unconstrained user subscription usages in one SQLite tx.
+// FlushTelemetry atomically persists buffered unconstrained subscription user usages in one SQLite tx.
 // On failure, swapped deltas are merged back so counters are never lost.
 func (r *DataRepo) FlushTelemetry(ctx context.Context) error {
 	if r == nil || r.db == nil {
@@ -110,13 +110,13 @@ func (r *DataRepo) FlushTelemetry(ctx context.Context) error {
 	err := r.db.WithTx(ctx, func(txCtx context.Context, tx *sql.Tx) error {
 		stmt, prepErr := tx.PrepareContext(
 			txCtx,
-			`UPDATE user_subscriptions
+			`UPDATE sub_users
 			 SET used_count = used_count + ?,
 			     last_used_at = CASE WHEN ? > COALESCE(last_used_at, 0) THEN ? ELSE last_used_at END,
 			     last_used_ip = CASE WHEN ? <> '' AND ? >= COALESCE(last_used_at, 0) THEN ? ELSE last_used_ip END,
 			     last_used_ua = CASE WHEN ? <> '' AND ? >= COALESCE(last_used_at, 0) THEN ? ELSE last_used_ua END,
 			     updated_at = CASE WHEN ? > updated_at THEN ? ELSE updated_at END
-			 WHERE user_id = ?`,
+			 WHERE id = ?`,
 		)
 		if prepErr != nil {
 			return prepErr
@@ -147,11 +147,11 @@ func (r *DataRepo) FlushTelemetry(ctx context.Context) error {
 	return nil
 }
 
-func (r *DataRepo) overlayUserSubUsage(sub *UserSubscription) {
-	if r == nil || sub == nil || sub.UserID == "" {
+func (r *DataRepo) overlaySubUserUsage(sub *SubUser) {
+	if r == nil || sub == nil || sub.ID == "" {
 		return
 	}
-	u, ok := r.telemetry.UserSubDelta(sub.UserID)
+	u, ok := r.telemetry.SubUserDelta(sub.ID)
 	if !ok || u.Delta <= 0 {
 		return
 	}
@@ -168,12 +168,12 @@ func (r *DataRepo) overlayUserSubUsage(sub *UserSubscription) {
 	}
 }
 
-// ClearPendingUserSubUses discards buffered usage counters for the given user IDs.
-func (r *DataRepo) ClearPendingUserSubUses(userIDs ...string) {
+// ClearPendingSubUserUses discards buffered usage counters for the given subscription user IDs.
+func (r *DataRepo) ClearPendingSubUserUses(userIDs ...string) {
 	if r == nil {
 		return
 	}
-	r.telemetry.ClearUserSubUses(userIDs...)
+	r.telemetry.ClearSubUserUses(userIDs...)
 }
 
 // ClearPendingTelemetry discards any buffered unflushed usage counters.

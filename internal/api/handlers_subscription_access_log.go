@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/events"
 	"github.com/wkwbk/MiHub/internal/geoip"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -60,8 +59,7 @@ func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 	r *http.Request,
 	settingsMain map[string]any,
 	primaryPlan map[string]any,
-	user *protocol.UserSpec,
-	sub *repo.UserSubscription,
+	sub *repo.SubUser,
 	routeToken string,
 	subName, targetFormat, ua string,
 	nodeCount, sourceCount, failedSources int,
@@ -95,20 +93,12 @@ func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 		accessStatus = "partial"
 	}
 
-	expireStatus, expireTime := formatSubNotifyExpire(user, sub, aggUserInfo, isExpired)
+	expireStatus, expireTime := formatSubNotifyExpire(sub, aggUserInfo, isExpired)
 	var userID, userName, shareUsageText string
-	isTempUser := user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindTemporary
-	if user != nil {
-		userID = user.ID
-		userName = user.Email
-	}
+	isTempUser := sub != nil && repo.NormalizeSubUserKind(sub.Kind) == repo.SubUserKindTemporary
 	if sub != nil {
-		if userID == "" {
-			userID = sub.UserID
-		}
-		if userName == "" {
-			userName = sub.DisplayName
-		}
+		userID = sub.ID
+		userName = sub.Name
 		effMax := sub.EffectiveMaxUses()
 		if effMax > 0 {
 			shareUsageText = fmt.Sprintf("%d/%d", sub.UsedCount, effMax)
@@ -134,9 +124,9 @@ func (rt *Router) recordSubscriptionAccessWithMetricsAsync(
 		displayCity := geoip.FormatCityDisplay(geo)
 
 		logType := "user"
-		if user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindTemporary {
+		if sub != nil && repo.NormalizeSubUserKind(sub.Kind) == repo.SubUserKindTemporary {
 			logType = "share"
-		} else if user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindPublic {
+		} else if sub != nil && repo.NormalizeSubUserKind(sub.Kind) == repo.SubUserKindPublic {
 			logType = "public"
 		}
 
@@ -276,8 +266,7 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 	r *http.Request,
 	settingsMain map[string]any,
 	primaryPlan map[string]any,
-	user *protocol.UserSpec,
-	sub *repo.UserSubscription,
+	sub *repo.SubUser,
 	routeToken, subName, targetFormat, ua, reason string,
 	httpStatus int,
 ) {
@@ -300,26 +289,18 @@ func (rt *Router) recordBlockedSubscriptionAccessAsync(
 	}
 
 	var userID, userName string
-	if user != nil {
-		userID = user.ID
-		userName = user.Email
-	}
 	if sub != nil {
-		if userID == "" {
-			userID = sub.UserID
-		}
-		if userName == "" {
-			userName = sub.DisplayName
-		}
+		userID = sub.ID
+		userName = sub.Name
 	}
 
 	logType := "unknown"
 	switch {
-	case user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindTemporary:
+	case sub != nil && repo.NormalizeSubUserKind(sub.Kind) == repo.SubUserKindTemporary:
 		logType = "share"
-	case user != nil && protocol.NormalizeUserKind(user.Kind) == protocol.UserKindPublic:
+	case sub != nil && repo.NormalizeSubUserKind(sub.Kind) == repo.SubUserKindPublic:
 		logType = "public"
-	case user != nil || sub != nil:
+	case sub != nil:
 		logType = "user"
 	case routeToken != "" && reason != "user_not_found":
 		logType = "token"
@@ -356,8 +337,7 @@ func (rt *Router) recordPortalAccessAsync(
 	r *http.Request,
 	settingsMain map[string]any,
 	primaryPlan map[string]any,
-	user *protocol.UserSpec,
-	sub *repo.UserSubscription,
+	sub *repo.SubUser,
 	routeToken, subName, ua string,
 	nodeCount int,
 	durationMs int64,
@@ -375,17 +355,9 @@ func (rt *Router) recordPortalAccessAsync(
 		profileName = trimmedStr(primaryPlan, "name")
 	}
 	var userID, userName string
-	if user != nil {
-		userID = user.ID
-		userName = user.Email
-	}
 	if sub != nil {
-		if userID == "" {
-			userID = sub.UserID
-		}
-		if userName == "" {
-			userName = sub.DisplayName
-		}
+		userID = sub.ID
+		userName = sub.Name
 	}
 	tsMs := time.Now().UnixMilli()
 	_ = routeToken

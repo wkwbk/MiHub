@@ -1,6 +1,7 @@
 import { AGENT_PATHS, API_ENDPOINTS } from '@/constants/api-endpoints.js';
 import type {
   AgentConfig,
+  AgentUserTrafficHistoryPoint,
   BalancerSpec,
   DnsRecord,
   DnsZone,
@@ -10,6 +11,8 @@ import type {
   GlobalOutboundSpec,
   HealthInfo,
   HostOverrideSpec,
+  InboundScope,
+  InboundScopePreviewResult,
   InboundSpec,
   ManagedCertInfo,
   MetricsSample,
@@ -26,6 +29,8 @@ import type {
   RouteTestRequest,
   RouteTestResponse,
   RoutingProfileSpec,
+  UpsertAgentUserPayload,
+  UserSpec,
   WorkerDDNSConfig,
   WorkerInfo,
   WorkerLogsMeta,
@@ -256,6 +261,73 @@ export function deployAgentInboundTemplate<
   T = AgentSuccessResponse & { createdInbounds?: InboundSpec[]; skipped?: string[] },
 >(payload: unknown): Promise<T> {
   return postJSON<T>(API_ENDPOINTS.AGENT_INBOUNDS_DEPLOY_TEMPLATE, payload);
+}
+
+// Self-Hosted Users (Agent Users)
+export function fetchAgentUsers<T = AgentSuccessResponse & { users?: UserSpec[] }>(signal?: AbortSignal): Promise<T> {
+  return getWithOptionalSignal<T>(API_ENDPOINTS.AGENT_USERS, signal);
+}
+
+export function fetchAgentUser<T = AgentSuccessResponse & { user?: UserSpec }>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.user(id));
+}
+
+export function saveAgentUser<T = AgentSuccessResponse & { user?: UserSpec }>(
+  editId: string | undefined | null,
+  payload: UpsertAgentUserPayload,
+): Promise<T> {
+  return saveResource<T>(API_ENDPOINTS.AGENT_USERS, editId ? AGENT_PATHS.user(editId) : null, payload);
+}
+
+export function deleteAgentUser<T = AgentSuccessResponse & { id?: string }>(id: string): Promise<T> {
+  return request<T>(AGENT_PATHS.user(id), { method: 'DELETE' });
+}
+
+export function toggleAgentUser<T = AgentSuccessResponse & { user?: UserSpec }>(
+  id: string,
+  enable: boolean,
+): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.userToggle(id), { enable });
+}
+
+export function resetAgentUserTraffic<T = AgentSuccessResponse & { user?: UserSpec }>(id: string): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.userResetTraffic(id), {});
+}
+
+export function kickAgentUser<T = AgentSuccessResponse & { kickedWorkers?: number }>(
+  id: string,
+  workerIds?: string[],
+): Promise<T> {
+  return postJSON<T>(AGENT_PATHS.userKick(id), workerIds && workerIds.length > 0 ? { workerIds } : {});
+}
+
+export function fetchAgentUserTrafficHistory<
+  T = AgentSuccessResponse & { memberId?: string; hours?: number; items?: AgentUserTrafficHistoryPoint[] },
+>(id: string, hours = 24): Promise<T> {
+  return request<T>(AGENT_PATHS.userTrafficHistory(id, hours));
+}
+
+export async function previewAgentInboundScope(scope: InboundScope): Promise<InboundScopePreviewResult> {
+  const res = await postJSON<AgentSuccessResponse & { preview?: InboundScopePreviewResult }>(
+    API_ENDPOINTS.AGENT_USERS_PREVIEW_SCOPE,
+    scope,
+  );
+  return (
+    res.preview ?? {
+      matchedWorkers: [],
+      matchedInbounds: [],
+      summary: {
+        totalWorkers: 0,
+        onlineWorkers: 0,
+        offlineWorkers: 0,
+        totalInbounds: 0,
+        activeInbounds: 0,
+        skippedOfflineInbounds: 0,
+        totalVariants: 0,
+        estimatedNodeCount: 0,
+      },
+    }
+  );
 }
 
 // Host Overrides

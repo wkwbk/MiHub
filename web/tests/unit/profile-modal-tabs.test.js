@@ -9,10 +9,8 @@ import { createI18n, setLocale } from '@/i18n/index.js';
 import { useToastStore } from '@/stores/useToastStore.js';
 import { TeleportStub } from '../helpers/stubs.js';
 
-const { mockFetchAgentWorkers, mockFetchAgentInbounds, mockPreviewSelfHostedSource } = vi.hoisted(() => ({
-  mockFetchAgentWorkers: vi.fn(),
-  mockFetchAgentInbounds: vi.fn(),
-  mockPreviewSelfHostedSource: vi.fn(),
+const { mockFetchAgentUsers } = vi.hoisted(() => ({
+  mockFetchAgentUsers: vi.fn(),
 }));
 
 vi.mock('@/composables/useManualNodes.js', () => ({
@@ -23,16 +21,7 @@ vi.mock('@/lib/agent-api.js', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
-    fetchAgentWorkers: (...args) => mockFetchAgentWorkers(...args),
-    fetchAgentInbounds: (...args) => mockFetchAgentInbounds(...args),
-  };
-});
-
-vi.mock('@/lib/api/resources.js', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    previewSelfHostedSource: (...args) => mockPreviewSelfHostedSource(...args),
+    fetchAgentUsers: (...args) => mockFetchAgentUsers(...args),
   };
 });
 
@@ -55,20 +44,7 @@ describe('ProfileModal 4-tab editor', () => {
     pinia = createPinia();
     setActivePinia(pinia);
     setLocale('zh-CN');
-    mockFetchAgentWorkers.mockResolvedValue({ success: true, workers: [] });
-    mockFetchAgentInbounds.mockResolvedValue({ success: true, inbounds: [] });
-    mockPreviewSelfHostedSource.mockResolvedValue({
-      matchedWorkers: [],
-      matchedInbounds: [],
-      summary: {
-        totalWorkers: 1,
-        onlineWorkers: 1,
-        offlineWorkers: 0,
-        totalInbounds: 1,
-        skippedOfflineInbounds: 0,
-        estimatedNodeCount: 1,
-      },
-    });
+    mockFetchAgentUsers.mockResolvedValue({ success: true, users: [] });
   });
 
   afterEach(() => {
@@ -259,19 +235,12 @@ describe('ProfileModal 4-tab editor', () => {
     expect(wrapper.get('[data-testid="profile-tab-basic"]').attributes('data-state')).toBe('active');
   });
 
-  it('unifies resource accordions, syncs self-hosted badge text, and auto-derives selfHostedSource.enabled', async () => {
-    mockFetchAgentWorkers.mockResolvedValue({
+  it('unifies resource accordions and selects selfHostedUsers cleanly without selfHostedSource', async () => {
+    mockFetchAgentUsers.mockResolvedValue({
       success: true,
-      workers: [
-        { id: 'wk-1', name: 'Tokyo-1', online: true, region: 'JP', tags: ['edge'] },
-        { id: 'wk-2', name: 'SG-1', online: true, region: 'SG', tags: ['core'] },
-      ],
-    });
-    mockFetchAgentInbounds.mockResolvedValue({
-      success: true,
-      inbounds: [
-        { id: 'ib-1', workerId: 'wk-1', tag: 'vless-443', remark: 'JP-VLESS', protocol: 'vless', enabled: true },
-        { id: 'ib-2', workerId: 'wk-2', tag: 'hy2-8443', remark: 'SG-HY2', protocol: 'hysteria2', enabled: true },
+      users: [
+        { id: 'u-1', email: 'alice@home', enable: true, nodeCount: 3, scope: { enabled: true, mode: 'all' } },
+        { id: 'u-2', email: 'bob@home', enable: true, nodeCount: 1, scope: { enabled: true, mode: 'selector' } },
       ],
     });
 
@@ -308,22 +277,15 @@ describe('ProfileModal 4-tab editor', () => {
       'profile-source-card-sub-profiles',
     ]);
 
-    expect(wrapper.find('[data-testid="self-hosted-source-enable-switch"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="profile-source-toggle-self-hosted"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="profile-source-toggle-nodes"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="profile-source-toggle-subscriptions"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="self-hosted-source-selector"]').isVisible()).toBe(true);
-    expect(isVisibleSection(wrapper.get('[data-testid="profile-source-card-nodes"] > div.border-t'))).toBe(false);
-    expect(isVisibleSection(wrapper.get('[data-testid="profile-source-card-subscriptions"] > div.border-t'))).toBe(
-      false,
-    );
-    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 0 / 共 2 台');
+    expect(wrapper.find('[data-testid="self-hosted-user-selector"]').isVisible()).toBe(true);
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 0 / 共 2 位用户');
     expect(wrapper.get('[data-testid="profile-resources-summary"]').text()).toContain('暂未选择任何节点来源');
 
-    await wrapper.get('[data-testid="self-hosted-worker-checkbox-wk-1"]').trigger('click');
+    await wrapper.findAll('[data-testid="self-hosted-user-option"]')[0].trigger('click');
     await flushPromises();
-    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 1 / 共 2 台');
-    expect(wrapper.get('[data-testid="profile-resources-summary"]').text()).toContain('自建节点');
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 1 / 共 2 位用户');
+    expect(wrapper.get('[data-testid="profile-resources-summary"]').text()).toContain('自建节点 (1 用户)');
 
     await wrapper.get('[data-testid="profile-source-toggle-nodes"]').trigger('click');
     await flushPromises();
@@ -342,32 +304,11 @@ describe('ProfileModal 4-tab editor', () => {
       .trigger('click');
     await flushPromises();
     expect(wrapper.get('[data-testid="profile-resources-summary"]').text()).toBe(
-      '已选来源自建节点 · 独立节点 1 · 机场订阅 1',
+      '已选来源自建节点 (1 用户) · 独立节点 1 · 机场订阅 1',
     );
-
-    await wrapper.get('[data-testid="self-hosted-worker-checkbox-wk-1"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 0 / 共 2 台');
-
-    await wrapper.get('[data-testid="self-hosted-all-servers-toggle"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('全部服务器 · 共 2 台');
-
-    await wrapper.get('[data-testid="self-hosted-all-servers-toggle"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 0 / 共 2 台');
-
-    await wrapper.get('[data-testid="self-hosted-advanced-toggle"]').trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().trim().toLowerCase() === 'vless')
-      .trigger('click');
-    await flushPromises();
-    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('规则筛选 · 命中 1 入站');
   });
 
-  it('flattens resource selection without 2nd-level tabs, shows empty quick-jumps, and preserves selector state on save', async () => {
+  it('flattens resource selection without 2nd-level tabs, shows empty quick-jumps, and preserves selfHostedUsers on save', async () => {
     wrapper = mount(ProfileModal, {
       props: { show: true, isNew: true, profile: null, allManualNodes: [], allSubscriptions: [] },
       global: {
@@ -408,7 +349,7 @@ describe('ProfileModal 4-tab editor', () => {
           subscriptions: [],
           manualNodes: [],
           subProfiles: [],
-          selfHostedSource: { enabled: true, mode: 'selector', workerIds: ['wk-1'], regions: ['KR'] },
+          selfHostedUsers: ['u-1', 'u-2'],
         },
         allManualNodes: [],
         allSubscriptions: [],
@@ -430,19 +371,12 @@ describe('ProfileModal 4-tab editor', () => {
 
     await activateTab(wrapper.get('[data-testid="profile-tab-resources"]'));
     expect(wrapper.find('[data-testid="profile-source-toggle-self-hosted"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('暂无服务器');
-    expect(wrapper.find('[data-testid="self-hosted-no-workers-hint"]').isVisible()).toBe(true);
+    expect(wrapper.get('[data-testid="profile-source-self-hosted-badge"]').text()).toBe('已选 2 / 共 0 位用户');
 
     await wrapper.get('[data-testid="profile-modal-confirm"]').trigger('click');
     await flushPromises();
     const saved = wrapper.emitted('save')?.[0]?.[0];
-    expect(saved?.selfHostedSource).toMatchObject({
-      enabled: true,
-      mode: 'selector',
-      workerIds: ['wk-1'],
-      regions: ['KR'],
-    });
-    expect(saved?.selfHostedSource).not.toHaveProperty('workerRegions');
+    expect(saved?.selfHostedUsers).toEqual(['u-1', 'u-2']);
   });
 
   it('uses 4xl dialog sizing with horizontal viewport margin and without forced min-height', async () => {
@@ -489,14 +423,14 @@ describe('ProfileCard switches', () => {
       manualNodes: ['n1'],
       subProfiles: [],
       tags: ['主力'],
-      selfHostedSource: { enabled: true, mode: 'all' },
+      selfHostedUsers: ['u-1'],
       selfHostedNodeCount: 4,
     };
     const personal = mount(ProfileCard, {
       props: { profile: { ...base, id: 'p-personal', name: '自用订阅', userCount: 0 } },
       global: { plugins: [pinia, createI18n({ initialLocale: 'zh-CN' })] },
     });
-    expect(personal.get('[data-testid="profile-member-count-badge"]').text()).toContain('用户 0');
+    expect(personal.get('[data-testid="profile-member-count-badge"]').text()).toContain('链接 0');
     expect(personal.find('[data-testid="profile-self-hosted-badge"]').exists()).toBe(false);
     expect(personal.get('[data-testid="profile-resource-counts"]').text()).toBe('4 个自建，1 个订阅，1 个节点');
     expect(personal.get('[data-testid="profile-tag-badge"]').classes()).toContain('rounded-sm');
@@ -510,7 +444,7 @@ describe('ProfileCard switches', () => {
         provide: { [routerKey]: { push: pushMock } },
       },
     });
-    expect(team.get('[data-testid="profile-member-count-badge"]').text()).toContain('用户 3');
+    expect(team.get('[data-testid="profile-member-count-badge"]').text()).toContain('链接 3');
     expect(team.get('[data-testid="profile-member-count-badge"]').classes()).toContain('rounded-sm');
     await team.get('[data-testid="profile-member-count-badge"]').trigger('click');
     expect(pushMock).toHaveBeenCalledWith({

@@ -39,12 +39,11 @@ export const API_ENDPOINTS = {
   NODES_REORDER: '/api/nodes/reorder',
 
   PROFILES: '/api/profiles',
-  PROFILES_PREVIEW_SELF_HOSTED_SOURCE: '/api/profiles/preview-self-hosted-source',
   PROFILES_BATCH_DELETE: '/api/profiles/batch-delete',
   PROFILES_BATCH_TAGS: '/api/profiles/batch-tags',
   PROFILES_BATCH_RENAME: '/api/profiles/batch-rename',
   PROFILES_REORDER: '/api/profiles/reorder',
-  MEMBERS: '/api/members',
+  SUB_USERS: '/api/sub-users',
 
   // 订阅与节点相关
   SUB_NODES: '/api/subscription-nodes',
@@ -124,6 +123,8 @@ export const API_ENDPOINTS = {
   AGENT_INBOUNDS: '/api/agent/inbounds',
   AGENT_INBOUNDS_BATCH: '/api/agent/inbounds/batch',
   AGENT_INBOUNDS_DEPLOY_TEMPLATE: '/api/agent/inbounds/deploy-template',
+  AGENT_USERS: '/api/agent/users',
+  AGENT_USERS_PREVIEW_SCOPE: '/api/agent/users/preview-scope',
   AGENT_HOSTS: '/api/agent/hosts',
   AGENT_OUTBOUNDS: '/api/agent/outbounds',
   AGENT_OUTBOUNDS_TEST: '/api/agent/outbounds/test',
@@ -167,6 +168,13 @@ export const AGENT_PATHS = {
   inboundToggle: (id: string) => `${API_ENDPOINTS.AGENT_INBOUNDS}/${encodeURIComponent(id)}/toggle`,
   inboundResetTraffic: (id: string) => `${API_ENDPOINTS.AGENT_INBOUNDS}/${encodeURIComponent(id)}/reset-traffic`,
 
+  user: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}`,
+  userToggle: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/toggle`,
+  userResetTraffic: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/reset-traffic`,
+  userKick: (id: string) => `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/kick`,
+  userTrafficHistory: (id: string, hours = 24) =>
+    `${API_ENDPOINTS.AGENT_USERS}/${encodeURIComponent(id)}/traffic-history?hours=${encodeURIComponent(String(hours))}`,
+
   host: (id: string) => `${API_ENDPOINTS.AGENT_HOSTS}/${encodeURIComponent(id)}`,
   hostToggle: (id: string) => `${API_ENDPOINTS.AGENT_HOSTS}/${encodeURIComponent(id)}/toggle`,
 
@@ -198,16 +206,12 @@ export const AGENT_PATHS = {
   dnsProviderTest: (id: string) => `${API_ENDPOINTS.AGENT_DNS_PROVIDERS}/${encodeURIComponent(id)}/test`,
 } as const;
 
-export const MEMBERS_PATHS = {
+export const SUB_USERS_PATHS = {
   list: (kind?: string) =>
-    kind && kind !== 'all' ? `${API_ENDPOINTS.MEMBERS}?kind=${encodeURIComponent(kind)}` : API_ENDPOINTS.MEMBERS,
-  item: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}`,
-  rotateToken: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/rotate-token`,
-  resetUsage: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/reset-usage`,
-  resetTraffic: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/reset-traffic`,
-  kick: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/kick`,
-  trafficHistory: (memberId: string, hours = 24) =>
-    `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/traffic-history?hours=${encodeURIComponent(String(hours))}`,
-  subIps: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/sub-ips`,
-  kickSubIp: (memberId: string) => `${API_ENDPOINTS.MEMBERS}/${encodeURIComponent(memberId)}/sub-ips/kick`,
+    kind && kind !== 'all' ? `${API_ENDPOINTS.SUB_USERS}?kind=${encodeURIComponent(kind)}` : API_ENDPOINTS.SUB_USERS,
+  item: (userId: string) => `${API_ENDPOINTS.SUB_USERS}/${encodeURIComponent(userId)}`,
+  rotateToken: (userId: string) => `${API_ENDPOINTS.SUB_USERS}/${encodeURIComponent(userId)}/rotate-token`,
+  resetUsage: (userId: string) => `${API_ENDPOINTS.SUB_USERS}/${encodeURIComponent(userId)}/reset-usage`,
+  subIps: (userId: string) => `${API_ENDPOINTS.SUB_USERS}/${encodeURIComponent(userId)}/sub-ips`,
+  kickSubIp: (userId: string) => `${API_ENDPOINTS.SUB_USERS}/${encodeURIComponent(userId)}/sub-ips/kick`,
 } as const;

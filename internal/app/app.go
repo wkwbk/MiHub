@@ -481,10 +481,6 @@ func (a *MasterApp) Start(ctx context.Context) error {
 	})
 	cronScheduler.AttachRuntimeCallbacks(router.RunScheduledNodeProbe)
 
-	if _, syncErr := router.SyncMasterProfileBindings(ctx); syncErr != nil {
-		logMgr.Module("system").Warn("initial profile auth bindings sync failed", "op", "auth_matrix.init", "err", syncErr.Error())
-	}
-
 	baseLn, err = net.Listen("tcp", opts.ListenAddr)
 	if err != nil {
 		if fb := strings.TrimSpace(opts.FallbackListenAddr); fb != "" && fb != opts.ListenAddr {

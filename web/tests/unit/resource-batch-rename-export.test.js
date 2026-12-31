@@ -130,7 +130,7 @@ describe('resource export', () => {
       tags: ['常用'],
       subscriptions: ['sub-1'],
       manualNodes: ['n-1', 'n-2'],
-      selfHostedSource: { enabled: true },
+      selfHostedUsers: ['u-1'],
       description: '自用方案',
     },
     {
@@ -145,10 +145,12 @@ describe('resource export', () => {
 
   const members = [
     {
-      member: { id: 'usr-1', email: 'alice@example.com', kind: 'standard', enable: true },
-      subscription: {
+      user: {
+        id: 'usr-1',
+        name: 'Alice 主力',
+        kind: 'standard',
+        enabled: true,
         token: 'tok-alice',
-        displayName: 'Alice 主力',
         passcode: 'sec99',
         shortLink: 'https://s.example.com/alice',
         tags: ['主力'],
@@ -157,10 +159,12 @@ describe('resource export', () => {
       shortLinks: [],
     },
     {
-      member: { id: 'usr-2', email: 'bob@example.com', kind: 'temporary', enable: true },
-      subscription: {
+      user: {
+        id: 'usr-2',
+        name: 'bob@example.com',
+        kind: 'temporary',
+        enabled: true,
         token: 'tok-bob',
-        displayName: '',
         passcode: '',
         shortLink: '',
         tags: [],
@@ -192,7 +196,9 @@ describe('resource export', () => {
     const csv = buildProfilesExportPayload(profiles, { format: 'csv' });
     expect(csv.extension).toBe('csv');
     expect(csv.exportedCount).toBe(2);
-    expect(csv.content).toContain('id,name,enabled,target,transformMode,tags,subscriptionsCount,manualNodesCount,selfHostedEnabled,description');
+    expect(csv.content).toContain(
+      'id,name,enabled,target,transformMode,tags,subscriptionsCount,manualNodesCount,selfHostedEnabled,description',
+    );
     expect(csv.content).toContain('p-1,自用组,true,clash,smart,常用,1,2,true,自用方案');
 
     const json = buildProfilesExportPayload(profiles, { format: 'json' });

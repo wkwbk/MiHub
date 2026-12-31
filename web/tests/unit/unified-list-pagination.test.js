@@ -255,4 +255,30 @@ describe('Unified list pagination across nodes, subscriptions, and profiles', ()
     items.value = [1, 2];
     expect(paginatedItems.value).toEqual([1, 2]);
   });
+
+  it('renders full-bleed divider variant without bezel-card shell and supports Cloudflare range summary', () => {
+    const wrapper = mount(PanelPagination, {
+      props: {
+        variant: 'divider',
+        currentPage: 1,
+        totalPages: 3,
+        totalItems: 70,
+        itemsPerPage: 25,
+        defaultPageSize: 25,
+        pageSizeOptions: [25, 50, 100],
+        showItemsPerPage: true,
+        showRangeSummary: true,
+      },
+      global: {
+        plugins: [createI18n({ initialLocale: 'zh-CN' })],
+      },
+    });
+
+    const root = wrapper.get('[data-testid="panel-pagination"]');
+    expect(root.classes()).toContain('border-t');
+    expect(root.classes()).not.toContain('bezel-card');
+    expect(wrapper.find('.panel-pagination-shell').exists()).toBe(false);
+    expect(wrapper.find('.bezel-card-inner').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="pagination-range-summary"]').text()).toBe('显示 1 - 25 / 共 70 条');
+  });
 });

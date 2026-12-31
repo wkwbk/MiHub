@@ -545,9 +545,9 @@ func TestSyncedAgentNodeMetadataWireguardAndUserSnapshots(t *testing.T) {
 	}
 	srv.mu.Unlock()
 
-	testBindUsersToSource(t, srv, "prof-manual", protocol.ProfileSelfHostedSource{
+	testBindUsersToScope(t, srv, protocol.InboundScope{
 		Enabled:    true,
-		Mode:       protocol.SelfHostedModeManual,
+		Mode:       protocol.ScopeModeManual,
 		InboundIDs: []string{"ib-vless", "ib-disabled"},
 	}, "usr-alice")
 
@@ -558,15 +558,19 @@ func TestSyncedAgentNodeMetadataWireguardAndUserSnapshots(t *testing.T) {
 	if len(resources) != 0 {
 		t.Fatalf("manual nodes table must stay clean, got %+v", resources)
 	}
-	// WireGuard & VLESS are resolved dynamically via ResolveProfileNodesForMember without polluting nodes table.
-	dynRes, err := srv.ResolveProfileNodesForMember(ctx, protocol.ProfileSelfHostedSource{
-		Enabled:            true,
-		Mode:               protocol.SelfHostedModeAll,
-		SkipOfflineWorkers: false,
-	}, "usr-alice")
+	// WireGuard & VLESS are resolved dynamically via ResolveAgentUserNodes when user scope is all.
+	testBindUsersToAllInbounds(t, srv, "usr-alice")
+	dynRes, err := srv.ResolveAgentUserNodes(ctx, "usr-alice")
 	if err != nil || len(dynRes.Nodes) != 2 {
 		t.Fatalf("expected 2 dynamically resolved nodes (vless + wireguard), got res=%+v err=%v", dynRes, err)
 	}
+
+	// Narrow back to manual ib-vless + ib-disabled for hydrated snapshot check.
+	testBindUsersToScope(t, srv, protocol.InboundScope{
+		Enabled:    true,
+		Mode:       protocol.ScopeModeManual,
+		InboundIDs: []string{"ib-vless", "ib-disabled"},
+	}, "usr-alice")
 
 	snap, ok := srv.GetUserSnapshot("usr-alice")
 	if !ok || snap.Email != "alice@example.com" || snap.Up != 1200 || snap.Down != 3400 {

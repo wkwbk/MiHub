@@ -1,15 +1,11 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue';
 import { type QueryClient, useQuery } from '@tanstack/vue-query';
-import { fetchMembers, type GlobalMemberItem } from '@/lib/api/members.js';
+import { fetchSubUsers, type SubUserOutletItem } from '@/lib/api/members.js';
 import { TIMING } from '@/constants/timing.js';
-import { fetchAgentInbounds, fetchAgentWorkers } from '@/lib/agent-api.js';
-import type { InboundSpec, WorkerInfo } from '@/components/agents/types.js';
 import { QUERY_KEYS, resolveComponentQueryClient } from '@/lib/query-client.js';
 
 export interface MembersCacheSnapshot {
-  items: GlobalMemberItem[];
-  workers: WorkerInfo[];
-  inbounds: InboundSpec[];
+  items: SubUserOutletItem[];
 }
 
 export interface UseMembersSnapshotQueryOptions {
@@ -19,16 +15,8 @@ export interface UseMembersSnapshotQueryOptions {
 }
 
 export async function fetchMembersSnapshotData(): Promise<MembersCacheSnapshot> {
-  const [items, wkRes, ibRes] = await Promise.all([
-    fetchMembers(),
-    fetchAgentWorkers<{ success?: boolean; workers?: WorkerInfo[] }>().catch(() => null),
-    fetchAgentInbounds<{ success?: boolean; inbounds?: InboundSpec[] }>().catch(() => null),
-  ]);
-  return {
-    items,
-    workers: wkRes?.success && Array.isArray(wkRes.workers) ? wkRes.workers : [],
-    inbounds: ibRes?.success && Array.isArray(ibRes.inbounds) ? ibRes.inbounds : [],
-  };
+  const items = await fetchSubUsers();
+  return { items };
 }
 
 export function useMembersSnapshotQuery(options: UseMembersSnapshotQueryOptions = {}) {

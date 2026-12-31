@@ -43,7 +43,8 @@ export function useAgentDnsTab(ctx: UseAgentDnsTabContext) {
   const quickBindModalOpen = ref(false);
 
   const dnsTable = useDnsRecordsTable(records, batchBusy);
-  const { dnsSortKey, pruneDnsSelection, clearDnsSelection, resetDnsFilters, selectedDnsRecords } = dnsTable;
+  const { dnsSortKey, pruneDnsSelection, clearDnsSelection, resetDnsFilters, selectedDnsRecords, setDnsPage } =
+    dnsTable;
 
   const providerOptions = computed(() =>
     dnsProviders.value.map((p) => ({
@@ -84,6 +85,7 @@ export function useAgentDnsTab(ctx: UseAgentDnsTabContext) {
     zones.value = [];
     records.value = [];
     selectedZoneId.value = '';
+    setDnsPage(1);
   }
 
   function reconcileSelectedProvider() {
@@ -217,6 +219,7 @@ export function useAgentDnsTab(ctx: UseAgentDnsTabContext) {
     records.value = [];
     clearDnsSelection();
     resetDnsFilters();
+    setDnsPage(1);
     dnsSortKey.value = null;
     void loadZones();
   }
@@ -228,6 +231,7 @@ export function useAgentDnsTab(ctx: UseAgentDnsTabContext) {
     records.value = [];
     clearDnsSelection();
     resetDnsFilters();
+    setDnsPage(1);
     dnsSortKey.value = null;
     void loadRecords(zoneId);
   }

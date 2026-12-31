@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/core"
 	"github.com/wkwbk/MiHub/internal/httpx"
 	"github.com/wkwbk/MiHub/internal/repo"
@@ -65,7 +64,7 @@ var (
 		"multiSocksPassword", "multiSocksMaxPorts", "interval",
 		"regionOverrides", "preferMrsRules", "exclude", "include",
 		"dnsMode", "customDnsOverride", "sortIndex",
-		"selfHostedSource",
+		"selfHostedUsers",
 	}
 )
 
@@ -473,18 +472,12 @@ func sanitizeProfileFields(raw map[string]any, base map[string]any) (map[string]
 			out["multiSocksMaxPorts"] = n
 		}
 	}
-	if rawSH, exists := raw["selfHostedSource"]; exists {
-		if rawSH == nil {
-			delete(out, "selfHostedSource")
-		} else {
-			parsedSH, ok, err := protocol.ParseProfileSelfHostedSource(rawSH)
-			if err != nil {
-				return nil, err
-			}
-			if ok {
-				out["selfHostedSource"] = parsedSH.ToMap()
-			}
-		}
+	if rawSHU, exists := raw["selfHostedUsers"]; exists {
+		out["selfHostedUsers"] = dedupStringSlice(toStringSlice(rawSHU), true)
+	} else if _, has := out["selfHostedUsers"]; !has || !isArray(out["selfHostedUsers"]) {
+		out["selfHostedUsers"] = []string{}
+	} else {
+		out["selfHostedUsers"] = dedupStringSlice(toStringSlice(out["selfHostedUsers"]), true)
 	}
 	return out, nil
 }
@@ -573,7 +566,6 @@ func (rt *Router) handleProfileBatch(w http.ResponseWriter, r *http.Request) {
 			rt.writeInternalFailMessage(w, r, "crud.internal", err, "操作失败，请稍后重试")
 			return
 		}
-		_, _ = rt.SyncMasterProfileBindings(r.Context())
 		invalidateNodeCaches(r.Context(), rt.cache, rt.data)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,

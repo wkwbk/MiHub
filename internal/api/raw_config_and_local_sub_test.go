@@ -164,8 +164,8 @@ func TestRawConfigParseRemoteLocalSubAndManualNodeAPI(t *testing.T) {
 	var rwProf map[string]any
 	_ = json.Unmarshal(body, &rwProf)
 	rwProfID := rwProf["data"].(map[string]any)["id"].(string)
-	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/members", adminH, map[string]any{
-		"email":  "RemoteWarpPublic",
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/sub-users", adminH, map[string]any{
+		"name":   "RemoteWarpPublic",
 		"kind":   "public",
 		"token":  "remote-warp",
 		"planId": rwProfID,
@@ -350,8 +350,8 @@ func TestRawConfigParseRemoteLocalSubAndManualNodeAPI(t *testing.T) {
 	var loProf map[string]any
 	_ = json.Unmarshal(body, &loProf)
 	loProfID := loProf["data"].(map[string]any)["id"].(string)
-	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/members", adminH, map[string]any{
-		"email":  "LocalOnlyPublic",
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/sub-users", adminH, map[string]any{
+		"name":   "LocalOnlyPublic",
 		"kind":   "public",
 		"token":  "local-warp",
 		"planId": loProfID,
@@ -443,8 +443,8 @@ func TestClashProxyProviderPassthroughEndToEnd(t *testing.T) {
 	var profResp map[string]any
 	_ = json.Unmarshal(body, &profResp)
 	profID := profResp["data"].(map[string]any)["id"].(string)
-	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/members", adminH, map[string]any{
-		"email":  "MergedWarpPublic",
+	resp, body = doReqWithHeaders(t, http.MethodPost, base+"/api/sub-users", adminH, map[string]any{
+		"name":   "MergedWarpPublic",
 		"kind":   "public",
 		"token":  "merged-warp",
 		"planId": profID,

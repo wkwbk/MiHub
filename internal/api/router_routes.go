@@ -95,7 +95,7 @@ func (rt *Router) registerAdminResourceRoutes(mux *http.ServeMux, opts RouterOpt
 	mux.HandleFunc("/api/nodes/inspect", RequireAdmin(opts.Auth, rt.handleNodesInspect))
 	rt.registerResourceCRUDRoutes(mux, opts.Auth, nodeCfg)
 	rt.registerProfileRoutes(mux, opts.Auth)
-	rt.registerMemberRoutes(mux, opts.Auth)
+	rt.registerSubUserRoutes(mux, opts.Auth)
 	mux.HandleFunc("/api/tools/subscription-simulate", RequireAdmin(opts.Auth, rt.handleSubscriptionSimulate))
 	mux.HandleFunc("/api/tools/parse-node", rt.handleToolsParseNode)
 	mux.HandleFunc("/api/tools/export-clash", RequireAdmin(opts.Auth, rt.handleToolsExportClash))

@@ -272,11 +272,10 @@ func NewRouter(opts RouterOptions) *Router {
 		streamStopCh:   make(chan struct{}),
 	}
 	rt.resources = newResourceService(resourceServiceDeps{
-		data:             opts.Data,
-		cache:            opts.Cache,
-		settings:         opts.Settings,
-		master:           opts.Master,
-		syncAuthBindings: rt.SyncMasterProfileBindings,
+		data:     opts.Data,
+		cache:    opts.Cache,
+		settings: opts.Settings,
+		master:   opts.Master,
 	})
 	rt.subSvc = newSubscriptionService(subscriptionServiceDeps{
 		data:           opts.Data,

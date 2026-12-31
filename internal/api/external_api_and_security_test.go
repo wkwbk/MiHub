@@ -59,8 +59,8 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	mainPlanID := mainPlanRes["data"].(map[string]any)["id"].(string)
 
 	// Create standard user with subscription token "maintok".
-	code, patchDefRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "main-user@example.com",
+	code, patchDefRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "main-user@example.com",
 		"token":  "maintok",
 		"planId": mainPlanID,
 	})
@@ -77,8 +77,8 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	}
 	profID := profRes["data"].(map[string]any)["id"].(string)
 
-	code, pubUserRes := doAdminJSON(t, base, http.MethodPost, "/api/members", map[string]any{
-		"email":  "VIP Public",
+	code, pubUserRes := doAdminJSON(t, base, http.MethodPost, "/api/sub-users", map[string]any{
+		"name":   "VIP Public",
 		"kind":   "public",
 		"token":  "vip1",
 		"planId": profID,
@@ -86,9 +86,9 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("create public user failed: %d %+v", code, pubUserRes)
 	}
-	pubUserData := pubUserRes["data"].(map[string]any)
-	pubUserID := pubUserData["member"].(map[string]any)["id"].(string)
-	origToken := pubUserData["subscription"].(map[string]any)["token"].(string)
+	pubUserObj := pubUserRes["data"].(map[string]any)["user"].(map[string]any)
+	pubUserID := pubUserObj["id"].(string)
+	origToken := pubUserObj["token"].(string)
 
 	// 1. Canonical /{subPath}/{defaultUserToken} works
 	reqCanon, _ := http.NewRequest(http.MethodGet, base+"/secretpath/maintok?target=nodes", nil)
@@ -176,14 +176,14 @@ func TestPhase1RoutingAccessControlAndDisguiseHardening(t *testing.T) {
 		t.Fatalf("expected 404 when allowBrowserSubAccess=false even with ?target=clash&raw=1, got %d", respBypass.StatusCode)
 	}
 
-	// 4. PATCH /api/members/:id without token preserves original token
-	code, patchUser := doAdminJSON(t, base, http.MethodPatch, "/api/members/"+pubUserID, map[string]any{
-		"displayName": "VIP-Updated",
+	// 4. PATCH /api/sub-users/:id without token preserves original token
+	code, patchUser := doAdminJSON(t, base, http.MethodPatch, "/api/sub-users/"+pubUserID, map[string]any{
+		"name": "VIP-Updated",
 	})
 	if code != http.StatusOK {
 		t.Fatalf("patch public user failed: %d %+v", code, patchUser)
 	}
-	if gotTok := patchUser["data"].(map[string]any)["subscription"].(map[string]any)["token"]; gotTok != origToken {
+	if gotTok := patchUser["data"].(map[string]any)["user"].(map[string]any)["token"]; gotTok != origToken {
 		t.Fatalf("expected token preserved (%q), got %q", origToken, gotTok)
 	}
 

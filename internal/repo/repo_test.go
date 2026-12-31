@@ -550,71 +550,70 @@ func TestPutJSONBatchGuestbookListRecentAndProfileShareCounts(t *testing.T) {
 		t.Fatalf("expected all 4 guestbook messages in List, got len=%d err=%v", len(allGB), err)
 	}
 
-	// 3. DataRepo.ListAllUserSubscriptions active IP count for both uniform and mixed windows
+	// 3. DataRepo.ListAllSubUsers active IP count for both uniform and mixed windows
 	dr := repo.NewDataRepo(database)
 	nowMs := time.Now().UnixMilli()
-	if _, err := database.Writer.ExecContext(ctx, `
-		INSERT INTO agent_users (id, kind, enabled, email, data) VALUES
-		('u-1', 'standard', 1, 'u1@example.com', '{"id":"u-1","email":"u1@example.com","kind":"standard","enable":true}'),
-		('u-2', 'standard', 1, 'u2@example.com', '{"id":"u-2","email":"u2@example.com","kind":"standard","enable":true}')
-	`); err != nil {
-		t.Fatalf("seed agent_users: %v", err)
-	}
-	if _, err := dr.UpsertUserSubscription(ctx, repo.UserSubscription{
-		UserID:        "u-1",
+	if _, err := dr.UpsertSubUser(ctx, repo.SubUser{
+		ID:            "su-1",
+		Name:          "u1",
+		Kind:          repo.SubUserKindStandard,
+		Enabled:       true,
 		Token:         "tok-u-1",
 		IPWindowHours: 24,
 	}); err != nil {
-		t.Fatalf("UpsertUserSubscription u-1: %v", err)
+		t.Fatalf("UpsertSubUser su-1: %v", err)
 	}
-	if _, err := dr.UpsertUserSubscription(ctx, repo.UserSubscription{
-		UserID:        "u-2",
+	if _, err := dr.UpsertSubUser(ctx, repo.SubUser{
+		ID:            "su-2",
+		Name:          "u2",
+		Kind:          repo.SubUserKindStandard,
+		Enabled:       true,
 		Token:         "tok-u-2",
 		IPWindowHours: 24,
 	}); err != nil {
-		t.Fatalf("UpsertUserSubscription u-2: %v", err)
+		t.Fatalf("UpsertSubUser su-2: %v", err)
 	}
 	if _, err := database.Writer.ExecContext(ctx, `
-		INSERT INTO user_sub_ips (user_id, ip_key, first_seen_at, last_seen_at, hit_count) VALUES
-		('u-1', '1.1.1.1', ?, ?, 1),
-		('u-1', '1.1.1.2', ?, ?, 1),
-		('u-2', '2.2.2.2', ?, ?, 1),
-		('u-2', '2.2.2.3', ?, ?, 1)
+		INSERT INTO sub_user_ips (user_id, ip_key, first_seen_at, last_seen_at, hit_count) VALUES
+		('su-1', '1.1.1.1', ?, ?, 1),
+		('su-1', '1.1.1.2', ?, ?, 1),
+		('su-2', '2.2.2.2', ?, ?, 1),
+		('su-2', '2.2.2.3', ?, ?, 1)
 	`,
 		nowMs-1000, nowMs-1000,
 		nowMs-2*3600*1000, nowMs-2*3600*1000,
 		nowMs-3600*1000, nowMs-3600*1000,
 		nowMs-48*3600*1000, nowMs-48*3600*1000,
 	); err != nil {
-		t.Fatalf("seed user_sub_ips: %v", err)
+		t.Fatalf("seed sub_user_ips: %v", err)
 	}
 
-	uniformSubs, err := dr.ListAllUserSubscriptions(ctx, nowMs)
+	uniformSubs, err := dr.ListAllSubUsers(ctx, nowMs)
 	if err != nil || len(uniformSubs) != 2 {
-		t.Fatalf("ListAllUserSubscriptions uniform: len=%d err=%v", len(uniformSubs), err)
+		t.Fatalf("ListAllSubUsers uniform: len=%d err=%v", len(uniformSubs), err)
 	}
 	gotUniform := map[string]int{}
 	for _, s := range uniformSubs {
-		gotUniform[s.UserID] = s.ActiveIPCount
+		gotUniform[s.ID] = s.ActiveIPCount
 	}
-	if gotUniform["u-1"] != 2 || gotUniform["u-2"] != 1 {
+	if gotUniform["su-1"] != 2 || gotUniform["su-2"] != 1 {
 		t.Fatalf("unexpected uniform active IP counts: %+v", gotUniform)
 	}
 
-	// Switch u-1 to 1h window so mixed cutoff query path runs
-	if _, err := database.Writer.ExecContext(ctx, `UPDATE user_subscriptions SET ip_window_hours = 1 WHERE user_id = 'u-1'`); err != nil {
-		t.Fatalf("update u-1 window: %v", err)
+	// Switch su-1 to 1h window so mixed cutoff query path runs
+	if _, err := database.Writer.ExecContext(ctx, `UPDATE sub_users SET ip_window_hours = 1 WHERE id = 'su-1'`); err != nil {
+		t.Fatalf("update su-1 window: %v", err)
 	}
-	mixedSubs, err := dr.ListAllUserSubscriptions(ctx, nowMs)
+	mixedSubs, err := dr.ListAllSubUsers(ctx, nowMs)
 	if err != nil || len(mixedSubs) != 2 {
-		t.Fatalf("ListAllUserSubscriptions mixed: len=%d err=%v", len(mixedSubs), err)
+		t.Fatalf("ListAllSubUsers mixed: len=%d err=%v", len(mixedSubs), err)
 	}
 	gotMixed := map[string]int{}
 	for _, s := range mixedSubs {
-		gotMixed[s.UserID] = s.ActiveIPCount
+		gotMixed[s.ID] = s.ActiveIPCount
 	}
-	if gotMixed["u-1"] != 1 || gotMixed["u-2"] != 1 {
-		t.Fatalf("unexpected mixed active IP counts (1h u-1=1, 24h u-2=1): %+v", gotMixed)
+	if gotMixed["su-1"] != 1 || gotMixed["su-2"] != 1 {
+		t.Fatalf("unexpected mixed active IP counts (1h su-1=1, 24h su-2=1): %+v", gotMixed)
 	}
 }
 

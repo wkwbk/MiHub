@@ -1,28 +1,40 @@
 <script lang="ts" setup>
+import { computed, ref } from 'vue';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, Cloud, Loader2 } from '@lucide/vue';
 import { useI18n } from '@/i18n/index.js';
 import { Checkbox } from '@/components/ui/checkbox/index.js';
 import EmptyState from '@/components/ui/EmptyState.vue';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
+import PanelPagination from '@/components/shared/PanelPagination.vue';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu/index.js';
+import { scrollToPaginationStart } from '@/utils/scroll.js';
 import { BLURRED_IP_CLASS } from '../constants.js';
 import TabSkeleton from '@/components/ui/TabSkeleton.vue';
-import type { DnsSortKey, DnsVisibleColumns } from '../composables/useDnsRecordsTable.js';
+import {
+  DEFAULT_DNS_PAGE_SIZE,
+  DNS_PAGE_SIZE_OPTIONS,
+  type DnsSortKey,
+  type DnsVisibleColumns,
+} from '../composables/useDnsRecordsTable.js';
 import type { DnsRecord } from '../types.js';
 import { isIpRecord } from './types.js';
 
-defineProps<{
+const props = defineProps<{
   hasDnsProviders: boolean;
   loadingZones: boolean;
   loadingRecords: boolean;
   records: DnsRecord[];
   filteredDnsRecords: DnsRecord[];
+  paginatedDnsRecords?: DnsRecord[];
+  dnsCurrentPage?: number;
+  dnsTotalPages?: number;
+  dnsPageSize?: number;
   selectedDnsIds: string[];
   selectableDnsIds: string[];
   allDnsSelected: boolean;
@@ -53,9 +65,18 @@ const emit = defineEmits<{
   'toggle-record-proxied': [rec: DnsRecord, nextProxied: boolean];
   'edit-record': [rec: DnsRecord];
   'delete-record': [rec: DnsRecord];
+  'change-page': [page: number];
+  'update:page-size': [size: number];
 }>();
 
 const { t } = useI18n();
+const tableStartRef = ref<HTMLElement | null>(null);
+const visibleDnsRecords = computed(() => props.paginatedDnsRecords ?? props.filteredDnsRecords);
+
+function handlePageChange(page: number) {
+  emit('change-page', page);
+  scrollToPaginationStart(tableStartRef.value);
+}
 </script>
 
 <template>
@@ -84,7 +105,7 @@ const { t } = useI18n();
         </button>
       </div>
     </div>
-    <div v-else class="bezel-card overflow-hidden">
+    <div v-else ref="tableStartRef" class="bezel-card overflow-hidden">
       <div class="bezel-card-inner overflow-hidden">
         <div
           v-if="selectedDnsIds.length > 0"
@@ -357,7 +378,7 @@ const { t } = useI18n();
             </thead>
             <tbody>
               <tr
-                v-for="(rec, idx) in filteredDnsRecords"
+                v-for="(rec, idx) in visibleDnsRecords"
                 :key="rec.id || `${rec.type}-${rec.name}`"
                 :class="[
                   'border-b border-line-subtle last:border-b-0 transition-colors',
@@ -465,6 +486,20 @@ const { t } = useI18n();
             </tbody>
           </table>
         </div>
+
+        <PanelPagination
+          :current-page="dnsCurrentPage ?? 1"
+          :default-page-size="DEFAULT_DNS_PAGE_SIZE"
+          :items-per-page="dnsPageSize ?? DEFAULT_DNS_PAGE_SIZE"
+          :page-size-options="DNS_PAGE_SIZE_OPTIONS"
+          :total-items="filteredDnsRecords.length"
+          :total-pages="dnsTotalPages ?? 1"
+          show-items-per-page
+          show-range-summary
+          variant="divider"
+          @change-page="handlePageChange"
+          @update:items-per-page="emit('update:page-size', $event)"
+        />
       </div>
     </div>
   </div>

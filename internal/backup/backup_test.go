@@ -222,8 +222,8 @@ func TestExportRestoreWithGuestbookAgentStateAndHotBackup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Export v3: %v", err)
 	}
-	if exported.Version != 3 || len(exported.Data.Guestbook) != 1 || len(exported.Data.AgentMasterState) == 0 {
-		t.Fatalf("unexpected v3 export payload: version=%d gb=%d agentKeys=%d", exported.Version, len(exported.Data.Guestbook), len(exported.Data.AgentMasterState))
+	if exported.Version != 4 || len(exported.Data.Guestbook) != 1 || len(exported.Data.AgentMasterState) == 0 {
+		t.Fatalf("unexpected v4 export payload: version=%d gb=%d agentKeys=%d", exported.Version, len(exported.Data.Guestbook), len(exported.Data.AgentMasterState))
 	}
 
 	// Restore into a second clean service instance.
@@ -457,7 +457,7 @@ func TestWebdavUploadListPruneAndDownload(t *testing.T) {
 		t.Fatalf("expected clean path /MiHub/nested, got %q err=%v", clean, err)
 	}
 
-	for _, badVer := range []any{nil, -1, 0, 4, 99} {
+	for _, badVer := range []any{nil, -1, 0, 2, 5, 99} {
 		raw := map[string]any{
 			"app":   "MiHub",
 			"type":  "mihub-backup",
@@ -543,8 +543,8 @@ func TestV3ExportRestoreUnfilteredCredentialsAndSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Export(full): %v", err)
 	}
-	if fullExport.Version != 3 || fullExport.Scope != "full" {
-		t.Fatalf("expected v3 full export, got v=%d scope=%q", fullExport.Version, fullExport.Scope)
+	if fullExport.Version != 4 || fullExport.Scope != "full" {
+		t.Fatalf("expected v4 full export, got v=%d scope=%q", fullExport.Version, fullExport.Scope)
 	}
 	if wd, _ := fullExport.Data.Settings["webdavBackup"].(map[string]any); wd["password"] != "wd-secret-password" {
 		t.Fatalf("expected webdavBackup exported unfiltered, got %#v", fullExport.Data.Settings["webdavBackup"])
@@ -831,31 +831,35 @@ func TestRestoreRunsAfterRestoreHookWithV3Settings(t *testing.T) {
 	}
 }
 
-func TestBackupExportAndRestoreUserShortLinks(t *testing.T) {
+func TestBackupExportAndRestoreSubUserShortLinks(t *testing.T) {
 	ctx := context.Background()
-	svc, db1, _, _, data, _, _ := setupBackupService(t)
+	svc, _, _, _, data, _, _ := setupBackupService(t)
 
-	if _, err := db1.Writer.ExecContext(ctx,
-		`INSERT INTO agent_users (id, kind, enabled, email, data) VALUES ('usr-sl-1', 'standard', 1, 'sl@example.com', '{"id":"usr-sl-1","email":"sl@example.com","kind":"standard","enable":true}')`,
-	); err != nil {
-		t.Fatalf("seed agent_users: %v", err)
+	if _, err := data.UpsertSubUser(ctx, repo.SubUser{
+		ID:      "su-sl-1",
+		Name:    "SL User",
+		Kind:    repo.SubUserKindStandard,
+		Enabled: true,
+		Token:   "tok-sl-1",
+	}); err != nil {
+		t.Fatalf("UpsertSubUser: %v", err)
 	}
-	if err := data.UpsertUserShortLink(ctx, repo.UserShortLinkRecord{
-		UserID:    "usr-sl-1",
+	if err := data.UpsertSubUserShortLink(ctx, repo.SubUserShortLinkRecord{
+		UserID:    "su-sl-1",
 		Slug:      "vip-demo",
 		ShortURL:  "https://s.example.com/vip-demo",
 		TargetURL: "https://panel.example.com/sub/tok-sl-1",
 		APIURL:    "https://s.example.com",
 	}); err != nil {
-		t.Fatalf("UpsertUserShortLink: %v", err)
+		t.Fatalf("UpsertSubUserShortLink: %v", err)
 	}
 
 	exported, err := svc.Export(ctx, backup.ExportOptions{Scope: "dataOnly"})
 	if err != nil {
 		t.Fatalf("Export: %v", err)
 	}
-	if len(exported.Data.UserShortLinks) != 1 || exported.Data.UserShortLinks[0].Slug != "vip-demo" {
-		t.Fatalf("expected 1 exported user short link, got %+v", exported.Data.UserShortLinks)
+	if len(exported.Data.SubUserShortLinks) != 1 || exported.Data.SubUserShortLinks[0].Slug != "vip-demo" {
+		t.Fatalf("expected 1 exported sub user short link, got %+v", exported.Data.SubUserShortLinks)
 	}
 
 	rawBytes, err := json.Marshal(exported)
@@ -866,27 +870,23 @@ func TestBackupExportAndRestoreUserShortLinks(t *testing.T) {
 	if err := json.Unmarshal(rawBytes, &exportedMap); err != nil {
 		t.Fatalf("Unmarshal exported: %v", err)
 	}
-	svc2, db2, _, _, data2, _, _ := setupBackupService(t)
-	if _, err := db2.Writer.ExecContext(ctx,
-		`INSERT INTO agent_users (id, kind, enabled, email, data) VALUES ('usr-sl-1', 'standard', 1, 'sl@example.com', '{"id":"usr-sl-1","email":"sl@example.com","kind":"standard","enable":true}')`,
-	); err != nil {
-		t.Fatalf("seed agent_users db2: %v", err)
-	}
+	// Restore into a completely fresh DB with ZERO agent_users rows (proving decoupled Mode 2 restore).
+	svc2, _, _, _, data2, _, _ := setupBackupService(t)
 	if _, err := svc2.Restore(ctx, exportedMap, backup.RestoreOptions{Scope: "dataOnly"}); err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	restored, err := data2.ListAllUserShortLinks(ctx)
+	restored, err := data2.ListAllSubUserShortLinks(ctx)
 	if err != nil {
-		t.Fatalf("ListAllUserShortLinks: %v", err)
+		t.Fatalf("ListAllSubUserShortLinks: %v", err)
 	}
-	if len(restored) != 1 || restored[0].UserID != "usr-sl-1" || restored[0].Slug != "vip-demo" || restored[0].ShortURL != "https://s.example.com/vip-demo" {
-		t.Fatalf("unexpected restored user short links: %+v", restored)
+	if len(restored) != 1 || restored[0].UserID != "su-sl-1" || restored[0].Slug != "vip-demo" || restored[0].ShortURL != "https://s.example.com/vip-demo" {
+		t.Fatalf("unexpected restored sub user short links: %+v", restored)
 	}
 }
 
-func TestBackupRoundTripsUserOutletsAndClearsCaches(t *testing.T) {
+func TestBackupRoundTripsSubUsersAndClearsCaches(t *testing.T) {
 	ctx := context.Background()
-	svc, db1, _, _, data, _, _ := setupBackupService(t)
+	svc, _, _, _, data, _, _ := setupBackupService(t)
 
 	if err := data.PutManualNode(ctx, map[string]any{
 		"id":      "manual-pure-1",
@@ -897,46 +897,43 @@ func TestBackupRoundTripsUserOutletsAndClearsCaches(t *testing.T) {
 		t.Fatalf("PutManualNode: %v", err)
 	}
 	if err := data.PutProfile(ctx, map[string]any{
-		"id":      "prof-dm-1",
-		"name":    "DualMode Plan",
-		"enabled": true,
+		"id":              "prof-dm-1",
+		"name":            "DualMode Plan",
+		"enabled":         true,
+		"selfHostedUsers": []string{"usr-sh-1"},
 	}); err != nil {
 		t.Fatalf("PutProfile: %v", err)
 	}
-	if _, err := db1.Writer.ExecContext(ctx,
-		`INSERT INTO agent_users (id, kind, enabled, email, data) VALUES ('usr-alice', 'standard', 1, 'alice@example.com', '{"id":"usr-alice","email":"alice@example.com","kind":"standard","enable":true}')`,
-	); err != nil {
-		t.Fatalf("seed agent_users: %v", err)
-	}
-	if _, err := data.UpsertUserSubscription(ctx, repo.UserSubscription{
-		UserID:         "usr-alice",
+	if _, err := data.UpsertSubUser(ctx, repo.SubUser{
+		ID:             "su-alice",
+		Name:           "Alice",
+		Kind:           repo.SubUserKindStandard,
+		Enabled:        true,
 		PlanID:         "prof-dm-1",
 		Token:          "tok-member-1",
 		NotifyOnAccess: true,
 		PortalMode:     "inherit",
 	}); err != nil {
-		t.Fatalf("UpsertUserSubscription: %v", err)
+		t.Fatalf("UpsertSubUser: %v", err)
 	}
 
-	// Export must include userSubscriptions with PlanID.
+	// Export must include subUsers with PlanID.
 	exported, err := svc.Export(ctx, backup.ExportOptions{Scope: "dataOnly"})
 	if err != nil {
 		t.Fatalf("Export: %v", err)
 	}
+	if exported.Version != 4 {
+		t.Fatalf("expected v4 export, got %d", exported.Version)
+	}
 	if len(exported.Data.Subscriptions) != 1 || exported.Data.Subscriptions[0]["id"] != "manual-pure-1" {
 		t.Fatalf("expected 1 exported subscription, got %+v", exported.Data.Subscriptions)
 	}
-	if len(exported.Data.UserSubscriptions) != 1 || exported.Data.UserSubscriptions[0].Token != "tok-member-1" || exported.Data.UserSubscriptions[0].PlanID != "prof-dm-1" {
-		t.Fatalf("expected userSubscription with PlanID in export, got %+v", exported.Data.UserSubscriptions)
+	if len(exported.Data.SubUsers) != 1 || exported.Data.SubUsers[0].Token != "tok-member-1" || exported.Data.SubUsers[0].PlanID != "prof-dm-1" {
+		t.Fatalf("expected subUser with PlanID in export, got %+v", exported.Data.SubUsers)
 	}
 
-	// Restore into a second service with stale caches and verify TopicBackupRestored fires even on dataOnly.
+	// Restore into a second service with stale caches and ZERO agent_users.
 	_, db2, settings2, cache2, data2, gb2, _ := setupBackupService(t)
-	if _, err := db2.Writer.ExecContext(ctx,
-		`INSERT INTO agent_users (id, kind, enabled, email, data) VALUES ('usr-alice', 'standard', 1, 'alice@example.com', '{"id":"usr-alice","email":"alice@example.com","kind":"standard","enable":true}')`,
-	); err != nil {
-		t.Fatalf("seed agent_users db2: %v", err)
-	}
 	cache2.RuntimeSet(repo.RuntimePrefixSubResp+"stale-key", "stale-body", 0)
 	cache2.RuntimeSet(repo.RuntimePrefixShareGrace+"stale-share", "stale-grace", 0)
 	bus2 := events.NewBus(nil, 2, 16)
@@ -967,9 +964,9 @@ func TestBackupRoundTripsUserOutletsAndClearsCaches(t *testing.T) {
 	if err != nil || len(nodes2) != 1 || nodes2[0]["id"] != "manual-pure-1" {
 		t.Fatalf("expected only pure manual node after restore, got %+v err=%v", nodes2, err)
 	}
-	subs2, err := data2.ListAllUserSubscriptions(ctx, 0)
+	subs2, err := data2.ListAllSubUsers(ctx, 0)
 	if err != nil || len(subs2) != 1 || subs2[0].Token != "tok-member-1" || subs2[0].PlanID != "prof-dm-1" {
-		t.Fatalf("expected restored userSubscription with PlanID, got %+v err=%v", subs2, err)
+		t.Fatalf("expected restored subUser with PlanID, got %+v err=%v", subs2, err)
 	}
 	if _, found := cache2.RuntimeGet(repo.RuntimePrefixSubResp + "stale-key"); found {
 		t.Fatalf("expected runtime sub_resp cache cleared on restore")
@@ -1228,11 +1225,11 @@ func TestBackupRestoreSingleTransactionRollbackAtomicity(t *testing.T) {
 		t.Fatal("expected Restore to fail on invalid agentMasterState")
 	}
 
-	// Case 2: Valid agentMasterState, but a SQLite trigger aborts mid-transaction during user_subscriptions insert.
+	// Case 2: Valid agentMasterState, but a SQLite trigger aborts mid-transaction during sub_users insert.
 	// Everything written earlier in the SAME transaction (agent_users, subscriptions, profiles, settings) must roll back 100%!
 	if _, err := database.Writer.ExecContext(ctx, `
-		CREATE TRIGGER fail_user_subs_insert
-		BEFORE INSERT ON user_subscriptions
+		CREATE TRIGGER fail_sub_users_insert
+		BEFORE INSERT ON sub_users
 		BEGIN
 			SELECT RAISE(ABORT, 'simulated mid-restore failure');
 		END;
@@ -1240,11 +1237,11 @@ func TestBackupRestoreSingleTransactionRollbackAtomicity(t *testing.T) {
 		t.Fatalf("create trigger: %v", err)
 	}
 	defer func() {
-		_, _ = database.Writer.ExecContext(ctx, `DROP TRIGGER IF EXISTS fail_user_subs_insert`)
+		_, _ = database.Writer.ExecContext(ctx, `DROP TRIGGER IF EXISTS fail_sub_users_insert`)
 	}()
 
 	midFailPayload := map[string]any{
-		"version": 3,
+		"version": 4,
 		"app":     "MiHub",
 		"type":    "mihub-backup",
 		"scope":   "full",
@@ -1255,8 +1252,8 @@ func TestBackupRestoreSingleTransactionRollbackAtomicity(t *testing.T) {
 			"profiles": []any{
 				map[string]any{"id": "prof-new", "name": "NewPlan", "enabled": true},
 			},
-			"userSubscriptions": []any{
-				map[string]any{"userId": "usr-new", "planId": "prof-new", "token": "new-tok"},
+			"subUsers": []any{
+				map[string]any{"id": "su-new", "name": "NewUser", "kind": "standard", "enabled": true, "planId": "prof-new", "token": "new-tok"},
 			},
 			"ruleTemplates": []any{},
 			"settings":      map[string]any{"fileName": "MutatedMidTx"},
@@ -1270,7 +1267,7 @@ func TestBackupRestoreSingleTransactionRollbackAtomicity(t *testing.T) {
 		},
 	}
 	if _, err := svc.Restore(ctx, midFailPayload, backup.RestoreOptions{Scope: "full"}); err == nil {
-		t.Fatal("expected Restore to fail when user_subscriptions trigger aborts")
+		t.Fatal("expected Restore to fail when sub_users trigger aborts")
 	}
 
 	// Verify 100% rollback of SQLite tables AND in-memory MasterServer state!

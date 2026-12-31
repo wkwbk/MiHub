@@ -292,4 +292,47 @@ describe('Agent routing, route tester, balancers, and global outbounds', () => {
     expect(confirmActionMock).toHaveBeenCalledTimes(3);
     expect(requestMock).not.toHaveBeenCalled();
   });
+
+  it('RoutingProfilesTab renders pure PanelHeaderCard and single-layer Route Tester modal, while BalancersPanel has its own header', async () => {
+    const { wrapper } = mountWithPlugins(RoutingProfilesTab, {
+      pinia: false,
+      props: {
+        profiles: [{ id: 'rp-1', name: 'Guard', enabled: true, priority: 10, applyAllWorkers: true, rules: [] }],
+        workers: [{ id: 'wk-1', name: 'HK-01', online: true }],
+        inbounds: [],
+      },
+      stubs: { ...DIALOG_STUBS, ...MORE_ACTIONS_MENU_STUBS },
+    });
+
+    expect(wrapper.find('[data-testid="routing-subtabs"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('路由策略');
+
+    // Open Route Tester modal via top-right action button (no nested bezel-card inside DialogBody)
+    await wrapper.get('[data-testid="open-route-tester-btn"]').trigger('click');
+    await flushPromises();
+    const dialog = wrapper.get('[data-testid="route-tester-dialog"]');
+    expect(dialog.text()).toContain('在线路由模拟器');
+    expect(dialog.find('.bezel-card').exists()).toBe(false);
+
+    // BalancersPanel renders its own PanelHeaderCard with Observatory config action
+    const { wrapper: balWrapper } = mountWithPlugins(BalancersPanel, {
+      pinia: false,
+      props: {
+        balancers: [
+          {
+            id: 'bal-1',
+            tag: 'hk-pool',
+            strategy: 'leastPing',
+            selector: ['hk-'],
+            enabled: true,
+            applyAllWorkers: true,
+          },
+        ],
+        workers: [{ id: 'wk-1', name: 'HK-01', online: true }],
+      },
+      stubs: { ...DIALOG_STUBS, Switch: SwitchStub, Button: ButtonStub },
+    });
+    expect(balWrapper.text()).toContain('负载均衡');
+    expect(balWrapper.find('[data-testid="open-observatory-modal-btn"]').exists()).toBe(true);
+  });
 });
