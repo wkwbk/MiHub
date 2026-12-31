@@ -38,14 +38,67 @@ func extractInboundSNIs(ib protocol.InboundSpec) []string {
 	return out
 }
 
+const sniMuxLoopbackBasePort = 20000
+
+func enableInboundProxyProtocol(ib *protocol.InboundSpec) {
+	if ib == nil {
+		return
+	}
+	coreID := cores.EffectiveCore(*ib)
+	netType := strings.ToLower(strings.TrimSpace(ib.StreamSettings.Network))
+
+	switch coreID {
+	case cores.CoreXray:
+		alreadyEnabled := (ib.StreamSettings.TCPSettings != nil && ib.StreamSettings.TCPSettings.AcceptProxyProtocol) ||
+			(ib.StreamSettings.WSSettings != nil && ib.StreamSettings.WSSettings.AcceptProxyProtocol) ||
+			(ib.StreamSettings.HTTPUpgradeSettings != nil && ib.StreamSettings.HTTPUpgradeSettings.AcceptProxyProtocol) ||
+			(ib.StreamSettings.Sockopt != nil && ib.StreamSettings.Sockopt.Enabled && ib.StreamSettings.Sockopt.AcceptProxyProtocol)
+		if alreadyEnabled {
+			return
+		}
+		if netType == "" || netType == "tcp" {
+			tcpCfg := &protocol.TCPSettings{}
+			if ib.StreamSettings.TCPSettings != nil {
+				cp := *ib.StreamSettings.TCPSettings
+				tcpCfg = &cp
+			}
+			tcpCfg.AcceptProxyProtocol = true
+			ib.StreamSettings.TCPSettings = tcpCfg
+			return
+		}
+		sockCfg := &protocol.SockoptSettings{}
+		if ib.StreamSettings.Sockopt != nil {
+			cp := *ib.StreamSettings.Sockopt
+			sockCfg = &cp
+		}
+		sockCfg.Enabled = true
+		sockCfg.AcceptProxyProtocol = true
+		ib.StreamSettings.Sockopt = sockCfg
+
+	case cores.CoreSingbox:
+		sockCfg := &protocol.SockoptSettings{}
+		if ib.StreamSettings.Sockopt != nil {
+			cp := *ib.StreamSettings.Sockopt
+			sockCfg = &cp
+		}
+		sockCfg.Enabled = true
+		sockCfg.AcceptProxyProtocol = true
+		ib.StreamSettings.Sockopt = sockCfg
+	}
+}
+
 // planWorkerSniMux groups enabled TCP TLS/REALITY inbounds with SniMux enabled by ListenPort.
-// Matching inbounds are transparently re-bound to local loopback ports (41000+) in the returned
-// effective slice, and matching SniMuxConfig listeners are returned for Worker's snimux.Manager.
+// Matching inbounds are transparently re-bound to non-ephemeral loopback ports (20000+) with
+// PROXY Protocol enabled in the returned effective slice, and matching SniMuxConfig listeners
+// are returned for Worker's snimux.Manager.
 func planWorkerSniMux(inbounds []protocol.InboundSpec) ([]protocol.InboundSpec, []protocol.SniMuxConfig) {
 	effective := make([]protocol.InboundSpec, len(inbounds))
 	copy(effective, inbounds)
 
 	usedPorts := make(map[int]bool)
+	for p := range cores.ReservedPorts() {
+		usedPorts[p] = true
+	}
 	byPort := make(map[int][]int)
 	for i, ib := range effective {
 		usedPorts[ib.Port] = true
@@ -67,7 +120,7 @@ func planWorkerSniMux(inbounds []protocol.InboundSpec) ([]protocol.InboundSpec, 
 	}
 	slices.Sort(ports)
 
-	nextLoopbackPort := 41000
+	nextLoopbackPort := sniMuxLoopbackBasePort
 	allocPort := func() int {
 		for usedPorts[nextLoopbackPort] {
 			nextLoopbackPort++
@@ -93,6 +146,7 @@ func planWorkerSniMux(inbounds []protocol.InboundSpec) ([]protocol.InboundSpec, 
 			targetAddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(backendPort))
 			effective[idx].Listen = "127.0.0.1"
 			effective[idx].Port = backendPort
+			enableInboundProxyProtocol(&effective[idx])
 			if fallbackAddr == "" {
 				fallbackAddr = targetAddr
 			}
@@ -106,10 +160,11 @@ func planWorkerSniMux(inbounds []protocol.InboundSpec) ([]protocol.InboundSpec, 
 
 		if len(routes) > 0 || fallbackAddr != "" {
 			muxConfigs = append(muxConfigs, protocol.SniMuxConfig{
-				ListenAddr:   listenAddr,
-				ListenPort:   pubPort,
-				Routes:       routes,
-				FallbackAddr: fallbackAddr,
+				ListenAddr:    listenAddr,
+				ListenPort:    pubPort,
+				Routes:        routes,
+				FallbackAddr:  fallbackAddr,
+				ProxyProtocol: true,
 			})
 		}
 	}

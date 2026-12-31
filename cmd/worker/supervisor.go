@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 	"github.com/wkwbk/MiHub/internal/netutil"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
@@ -21,10 +22,15 @@ import (
 type XraySupervisor struct {
 	processRuntime
 	xrayAPI   string
+	certsDir  string
 	hotDiffFn func(binPath, apiAddr string, ops []XrayClientDiffOp) error
 }
 
 func newXraySupervisor(bin, configPath, xrayAPI, masterBase, workerToken string, dryRun bool, logs *sysmon.RingLog) *XraySupervisor {
+	defaultCertsDir := "./certs"
+	if strings.TrimSpace(configPath) != "" {
+		defaultCertsDir = filepath.Join(filepath.Dir(configPath), "certs")
+	}
 	return &XraySupervisor{
 		processRuntime: processRuntime{
 			bin:          bin,
@@ -40,7 +46,18 @@ func newXraySupervisor(bin, configPath, xrayAPI, masterBase, workerToken string,
 				return []string{"run", "-test", "-c", cfgPath}
 			},
 		},
-		xrayAPI: xrayAPI,
+		xrayAPI:  xrayAPI,
+		certsDir: defaultCertsDir,
+	}
+}
+
+// SetCertsDir configures the local certificates directory used for Worker-provisioned self-signed TLS certs.
+func (s *XraySupervisor) SetCertsDir(dir string) {
+	if s == nil {
+		return
+	}
+	if clean := strings.TrimSpace(dir); clean != "" {
+		s.certsDir = clean
 	}
 }
 
@@ -103,28 +120,44 @@ func (s *XraySupervisor) tryHotDiff(configJSON string) (bool, error) {
 	return true, nil
 }
 
-// PrepareConfig stages and validates candidate Xray config once without mutating the running process.
-func (s *XraySupervisor) PrepareConfig(configJSON string) (*stagedConfig, error) {
-	s.applyMu.Lock()
-	defer s.applyMu.Unlock()
-
+func (s *XraySupervisor) prepareConfigLocked(configJSON string, selfSignedDomains []string) (*stagedConfig, error) {
 	if strings.TrimSpace(configJSON) == "" {
 		return &stagedConfig{unchanged: true}, nil
 	}
+	resolved, err := selfsigned.ProvisionAndBind(configJSON, s.certsDir, selfSignedDomains)
+	if err != nil {
+		s.mu.Lock()
+		s.lastError = err.Error()
+		s.mu.Unlock()
+		appendLogLine(s.logs, "[worker] xray self-signed cert setup failed: "+err.Error())
+		return nil, err
+	}
 	isRunning, _ := s.Status()
 	if isRunning && !s.dryRun {
-		if oldBytes, readErr := os.ReadFile(s.configPath); readErr == nil && bytes.Equal(oldBytes, []byte(configJSON)) {
+		if oldBytes, readErr := os.ReadFile(s.configPath); readErr == nil && bytes.Equal(oldBytes, []byte(resolved)) {
 			s.mu.Lock()
 			s.lastError = ""
 			s.mu.Unlock()
-			return &stagedConfig{configContent: configJSON, unchanged: true}, nil
+			return &stagedConfig{configContent: resolved, unchanged: true}, nil
 		}
 	}
-	tmp, err := s.stageAndValidateConfig(configJSON)
+	tmp, err := s.stageAndValidateConfig(resolved)
 	if err != nil {
 		return nil, err
 	}
-	return &stagedConfig{tmpPath: tmp, configContent: configJSON}, nil
+	return &stagedConfig{tmpPath: tmp, configContent: resolved}, nil
+}
+
+// PrepareConfigWithSelfSigned provisions declared self-signed certs, binds placeholders, and validates candidate Xray config once.
+func (s *XraySupervisor) PrepareConfigWithSelfSigned(configJSON string, selfSignedDomains []string) (*stagedConfig, error) {
+	s.applyMu.Lock()
+	defer s.applyMu.Unlock()
+	return s.prepareConfigLocked(configJSON, selfSignedDomains)
+}
+
+// PrepareConfig stages and validates candidate Xray config once without mutating the running process.
+func (s *XraySupervisor) PrepareConfig(configJSON string) (*stagedConfig, error) {
+	return s.PrepareConfigWithSelfSigned(configJSON, nil)
 }
 
 // CommitPreparedConfig commits a previously prepared Xray config without repeating validation.
@@ -154,20 +187,33 @@ func (s *XraySupervisor) CommitPreparedConfig(sc *stagedConfig) error {
 	return s.commitStagedConfig(tmp, sc.configContent)
 }
 
-func (s *XraySupervisor) ApplyConfig(configJSON string) error {
+// ApplyConfigWithSelfSigned provisions declared self-signed certs, binds placeholders, and applies candidate Xray config.
+func (s *XraySupervisor) ApplyConfigWithSelfSigned(configJSON string, selfSignedDomains []string) error {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
 
+	resolved, err := selfsigned.ProvisionAndBind(configJSON, s.certsDir, selfSignedDomains)
+	if err != nil {
+		s.mu.Lock()
+		s.lastError = err.Error()
+		s.mu.Unlock()
+		appendLogLine(s.logs, "[worker] xray self-signed cert setup failed: "+err.Error())
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(s.configPath), 0o755); err != nil {
 		s.mu.Lock()
 		s.lastError = err.Error()
 		s.mu.Unlock()
 		return err
 	}
-	if handled, err := s.tryHotDiff(configJSON); handled {
+	if handled, err := s.tryHotDiff(resolved); handled {
 		return err
 	}
-	return s.applyValidatedConfig(configJSON)
+	return s.applyValidatedConfig(resolved)
+}
+
+func (s *XraySupervisor) ApplyConfig(configJSON string) error {
+	return s.ApplyConfigWithSelfSigned(configJSON, nil)
 }
 
 // PreflightConfig validates candidate Xray config without mutating the running process or saved files.

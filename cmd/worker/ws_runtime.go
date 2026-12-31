@@ -9,6 +9,7 @@ import (
 	"github.com/wkwbk/MiHub/internal/agent/certmgr/acmehttp"
 	"github.com/wkwbk/MiHub/internal/agent/porthop"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 	"github.com/wkwbk/MiHub/internal/agent/snimux"
 	"github.com/wkwbk/MiHub/internal/agent/stats"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
@@ -163,10 +164,23 @@ func newWorkerRuntime(
 }
 
 func (w *workerRuntime) startBackground(ctx context.Context) {
-	w.bgWG.Add(5)
+	w.bgWG.Add(6)
 	go func() {
 		defer w.bgWG.Done()
 		w.runStatsLoop(ctx)
+	}()
+	go func() {
+		defer w.bgWG.Done()
+		if w.cfg.DryRun || w.sbTracker == nil {
+			return
+		}
+		w.sbTracker.RunStream(ctx, func() bool {
+			if w.sbSupervisor == nil {
+				return false
+			}
+			running, _ := w.sbSupervisor.Status()
+			return running
+		})
 	}()
 	go func() {
 		defer w.bgWG.Done()
@@ -440,6 +454,13 @@ func (w *workerRuntime) restorePersistedState() {
 		}
 	}
 
+	if len(st.SelfSignedDomains) > 0 {
+		if _, err := selfsigned.ProvisionDomains(w.cfg.CertsDir, st.SelfSignedDomains); err != nil {
+			w.logf("[worker] persisted self-signed cert restore failed for %s: %v", shortHash, err)
+			return
+		}
+	}
+
 	if w.muxMgr != nil {
 		if err := w.muxMgr.Apply(st.SniMux); err != nil {
 			w.logf("[worker] persisted snimux restore failed for %s: %v", shortHash, err)
@@ -465,7 +486,9 @@ func (w *workerRuntime) restorePersistedState() {
 			return
 		}
 	}
-	porthop.SyncPortHopping(st.PortHopping, w.ringLog)
+	if err := porthop.SyncPortHopping(st.PortHopping, w.ringLog); err != nil {
+		logging.L(context.Background(), "worker").Warn("port hopping sync failed", "op", "worker.porthop", "err", err.Error())
+	}
 
 	w.verMu.Lock()
 	w.appliedHash = st.ConfigHash
@@ -581,12 +604,13 @@ func (w *workerRuntime) persistCurrentAppliedState(push protocol.WorkerConfigPus
 		sbHash, _ = sha256File(w.sbSupervisor.configPath)
 	}
 	st := persistedAppliedState{
-		ConfigHash:  hash,
-		XrayHash:    xrayHash,
-		SingboxHash: sbHash,
-		PortHopping: push.PortHopping,
-		SniMux:      push.SniMux,
-		AppliedAt:   time.Now().UTC(),
+		ConfigHash:        hash,
+		XrayHash:          xrayHash,
+		SingboxHash:       sbHash,
+		PortHopping:       push.PortHopping,
+		SniMux:            push.SniMux,
+		SelfSignedDomains: push.SelfSignedDomains,
+		AppliedAt:         time.Now().UTC(),
 	}
 	if err := savePersistedAppliedState(appliedStatePath(w.supervisor.configPath), st); err != nil {
 		w.logf("[worker] warn: persist applied state %s failed: %v", protocol.ShortConfigHash(hash), err)
@@ -701,7 +725,7 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 	var xrayStaged *stagedConfig
 	if push.XrayConfig != "" {
 		var err error
-		xrayStaged, err = w.supervisor.PrepareConfig(push.XrayConfig)
+		xrayStaged, err = w.supervisor.PrepareConfigWithSelfSigned(push.XrayConfig, push.SelfSignedDomains)
 		defer xrayStaged.Cleanup()
 		if err != nil {
 			w.logf("[worker] preflight xray config %s failed: %v", shortHash, err)
@@ -709,7 +733,7 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 		}
 	}
 
-	sbStaged, err := w.sbSupervisor.PrepareConfig(push.SingboxConfig)
+	sbStaged, err := w.sbSupervisor.PrepareConfigWithSelfSigned(push.SingboxConfig, push.SelfSignedDomains)
 	defer sbStaged.Cleanup()
 	if err != nil {
 		w.logf("[worker] preflight sing-box config %s failed: %v", shortHash, err)
@@ -764,7 +788,9 @@ func (w *workerRuntime) applyConfigPush(push protocol.WorkerConfigPush) protocol
 				return failAck(err)
 			}
 		}
-		porthop.SyncPortHopping(push.PortHopping, w.ringLog)
+		if err := porthop.SyncPortHopping(push.PortHopping, w.ringLog); err != nil {
+			logging.L(context.Background(), "worker").Warn("port hopping sync failed", "op", "worker.porthop", "err", err.Error())
+		}
 	}
 
 	w.persistCurrentAppliedState(push, hash)

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 	"github.com/wkwbk/MiHub/internal/agent/sysmon"
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
@@ -683,5 +685,49 @@ func TestValidateConfigTransientClassification(t *testing.T) {
 	err2 := badSup.validateConfig(os.Args[0], badCfgPath)
 	if err2 == nil || isTransientConfigError(err2) {
 		t.Fatalf("expected non-transient validation error, got %v (transient=%v)", err2, isTransientConfigError(err2))
+	}
+}
+
+func TestXraySupervisorApplyConfigWithSelfSigned(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "xray-config.json")
+	certsDir := filepath.Join(dir, "custom-certs")
+	sup := newXraySupervisor(os.Args[0], cfgPath, "", "", "", false, sysmon.NewRingLog(50))
+	sup.SetCertsDir(certsDir)
+	sup.startupGrace = 150 * time.Millisecond
+	sup.commandFn = makeHelperCommandFn(t)
+	defer sup.Stop()
+
+	rawCfg := `{"mode":"ok","inbounds":[{"streamSettings":{"tlsSettings":{"certificates":[{"certificateFile":"` +
+		selfsigned.CertPlaceholder("xray.local.test") + `","keyFile":"` + selfsigned.KeyPlaceholder("xray.local.test") + `"}]}}}]}`
+	if err := sup.ApplyConfigWithSelfSigned(rawCfg, []string{"xray.local.test"}); err != nil {
+		t.Fatalf("ApplyConfigWithSelfSigned failed: %v", err)
+	}
+
+	diskBytes, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatalf("read written xray config: %v", err)
+	}
+	if strings.Contains(string(diskBytes), "{{MIHUB_SELFSIGNED_") {
+		t.Fatalf("expected bound cert paths on disk, got:\n%s", string(diskBytes))
+	}
+	var doc struct {
+		Inbounds []struct {
+			StreamSettings struct {
+				TLSSettings struct {
+					Certificates []struct {
+						CertificateFile string `json:"certificateFile"`
+						KeyFile         string `json:"keyFile"`
+					} `json:"certificates"`
+				} `json:"tlsSettings"`
+			} `json:"streamSettings"`
+		} `json:"inbounds"`
+	}
+	if err := json.Unmarshal(diskBytes, &doc); err != nil {
+		t.Fatalf("unmarshal bound xray config: %v", err)
+	}
+	pair := doc.Inbounds[0].StreamSettings.TLSSettings.Certificates[0]
+	if _, err := tls.LoadX509KeyPair(pair.CertificateFile, pair.KeyFile); err != nil {
+		t.Fatalf("expected valid self-signed cert pair on disk (%q, %q): %v", pair.CertificateFile, pair.KeyFile, err)
 	}
 }

@@ -98,6 +98,14 @@ func (i *Issuer) IssueSANWithKeyType(ctx context.Context, rawDomains []string, e
 		return nil, err
 	}
 
+	type pendingDNSAuthz struct {
+		authzURL string
+		chalURL  string
+		ident    string
+		fqdn     string
+		txtVal   string
+	}
+	pending := make([]pendingDNSAuthz, 0, len(order.Authorizations))
 	for _, authzURL := range order.Authorizations {
 		var az acmeproto.Authz
 		if _, _, err := ac.PostJWS(ctx, authzURL, nil, false, &az); err != nil {
@@ -121,38 +129,60 @@ func (i *Issuer) IssueSANWithKeyType(ctx context.Context, rawDomains []string, e
 		if ident == "" {
 			ident = primaryDomain
 		}
-		fqdn := RecordName(ident)
-		txtVal := ChallengeValue(dnsChal.Token, thumbprint)
+		pending = append(pending, pendingDNSAuthz{
+			authzURL: authzURL,
+			chalURL:  dnsChal.URL,
+			ident:    ident,
+			fqdn:     RecordName(ident),
+			txtVal:   ChallengeValue(dnsChal.Token, thumbprint),
+		})
+	}
 
-		cleanup, err := dnsProvider.PresentTXT(ctx, ident, fqdn, txtVal)
-		if err != nil {
-			return nil, fmt.Errorf("create DNS-01 TXT record %s: %w", fqdn, err)
+	var cleanups []func()
+	defer func() {
+		for idx := len(cleanups) - 1; idx >= 0; idx-- {
+			cleanups[idx]()
 		}
-		logFn(fmt.Sprintf("dns-01 txt record created (%s)", fqdn))
+	}()
 
-		if err := func() error {
-			if cleanup != nil {
-				defer func() {
-					cleanCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-					defer cancel()
-					if cErr := cleanup(cleanCtx); cErr != nil {
-						logFn(fmt.Sprintf("dns-01 txt cleanup failed (%s): %v", fqdn, cErr))
-					} else {
-						logFn(fmt.Sprintf("dns-01 txt record cleaned (%s)", fqdn))
-					}
-				}()
-			}
+	expectedByFQDN := make(map[string][]string, len(pending))
+	fqdnOrder := make([]string, 0, len(pending))
+	for _, item := range pending {
+		cleanup, err := dnsProvider.PresentTXT(ctx, item.ident, item.fqdn, item.txtVal)
+		if err != nil {
+			return nil, fmt.Errorf("create DNS-01 TXT record %s: %w", item.fqdn, err)
+		}
+		logFn(fmt.Sprintf("dns-01 txt record created (%s)", item.fqdn))
+		if cleanup != nil {
+			fqdn := item.fqdn
+			fn := cleanup
+			cleanups = append(cleanups, func() {
+				cleanCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+				defer cancel()
+				if cErr := fn(cleanCtx); cErr != nil {
+					logFn(fmt.Sprintf("dns-01 txt cleanup failed (%s): %v", fqdn, cErr))
+				} else {
+					logFn(fmt.Sprintf("dns-01 txt record cleaned (%s)", fqdn))
+				}
+			})
+		}
+		if _, exists := expectedByFQDN[item.fqdn]; !exists {
+			fqdnOrder = append(fqdnOrder, item.fqdn)
+		}
+		expectedByFQDN[item.fqdn] = append(expectedByFQDN[item.fqdn], item.txtVal)
+	}
 
-			if err := i.waitForDNSPropagation(ctx, fqdn, txtVal, logFn); err != nil {
-				return err
-			}
+	for _, fqdn := range fqdnOrder {
+		if err := i.waitForDNSPropagationAll(ctx, fqdn, expectedByFQDN[fqdn], logFn); err != nil {
+			return nil, err
+		}
+	}
 
-			if _, _, err := ac.PostJWS(ctx, dnsChal.URL, map[string]any{}, false, nil); err != nil {
-				return fmt.Errorf("trigger dns-01 challenge: %w", err)
-			}
-
-			return ac.PollStatus(ctx, authzURL, func(s string) bool { return s == "valid" }, "authz")
-		}(); err != nil {
+	for _, item := range pending {
+		if _, _, err := ac.PostJWS(ctx, item.chalURL, map[string]any{}, false, nil); err != nil {
+			return nil, fmt.Errorf("trigger dns-01 challenge: %w", err)
+		}
+		if err := ac.PollStatus(ctx, item.authzURL, func(s string) bool { return s == "valid" }, "authz"); err != nil {
 			return nil, err
 		}
 	}
@@ -203,7 +233,11 @@ func (i *Issuer) lookupTXTRecords(ctx context.Context, fqdn string) ([]string, e
 }
 
 func (i *Issuer) waitForDNSPropagation(ctx context.Context, fqdn, expectedVal string, logFn func(string)) error {
-	if i.DNSPropagationWait < 0 {
+	return i.waitForDNSPropagationAll(ctx, fqdn, []string{expectedVal}, logFn)
+}
+
+func (i *Issuer) waitForDNSPropagationAll(ctx context.Context, fqdn string, expectedVals []string, logFn func(string)) error {
+	if i.DNSPropagationWait < 0 || len(expectedVals) == 0 {
 		return nil
 	}
 	timeout := i.DNSPropagationWait
@@ -217,7 +251,7 @@ func (i *Issuer) waitForDNSPropagation(ctx context.Context, fqdn, expectedVal st
 
 	startedAt := time.Now()
 	deadline := startedAt.Add(timeout)
-	logFn(fmt.Sprintf("waiting for dns-01 txt propagation (%s, timeout=%s)", fqdn, timeout))
+	logFn(fmt.Sprintf("waiting for dns-01 txt propagation (%s, count=%d, timeout=%s)", fqdn, len(expectedVals), timeout))
 
 	for {
 		if ctx.Err() != nil {
@@ -225,20 +259,29 @@ func (i *Issuer) waitForDNSPropagation(ctx context.Context, fqdn, expectedVal st
 		}
 		recs, err := i.lookupTXTRecords(ctx, fqdn)
 		if err == nil {
+			seen := make(map[string]struct{}, len(recs))
 			for _, rec := range recs {
-				if strings.TrimSpace(rec) == expectedVal {
-					logFn(fmt.Sprintf("dns-01 txt record propagated (%s, elapsed=%s)", fqdn, time.Since(startedAt).Round(time.Millisecond)))
-					if i.DNSLookupTXT == nil {
-						settleTimer := time.NewTimer(defaultDNSPropagationSettle)
-						select {
-						case <-ctx.Done():
-							settleTimer.Stop()
-							return ctx.Err()
-						case <-settleTimer.C:
-						}
-					}
-					return nil
+				seen[strings.TrimSpace(rec)] = struct{}{}
+			}
+			allFound := true
+			for _, want := range expectedVals {
+				if _, ok := seen[want]; !ok {
+					allFound = false
+					break
 				}
+			}
+			if allFound {
+				logFn(fmt.Sprintf("dns-01 txt record propagated (%s, count=%d, elapsed=%s)", fqdn, len(expectedVals), time.Since(startedAt).Round(time.Millisecond)))
+				if i.DNSLookupTXT == nil {
+					settleTimer := time.NewTimer(defaultDNSPropagationSettle)
+					select {
+					case <-ctx.Done():
+						settleTimer.Stop()
+						return ctx.Err()
+					case <-settleTimer.C:
+					}
+				}
+				return nil
 			}
 		}
 

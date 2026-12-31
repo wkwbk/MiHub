@@ -296,7 +296,7 @@ func (s *MasterServer) resolveWorkerDesiredConfig(workerID string, now time.Time
 		snap := s.buildWorkerConfigSnapshotLocked(workerID, now)
 		s.mu.RUnlock()
 
-		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, renderErr := renderWorkerConfigs(&snap, now.UnixMilli())
+		renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, selfSignedDomains, renderErr := renderWorkerConfigs(&snap, now.UnixMilli())
 		var push protocol.WorkerConfigPush
 		var hash string
 		var errText string
@@ -304,10 +304,11 @@ func (s *MasterServer) resolveWorkerDesiredConfig(workerID string, now time.Time
 			errText = "render config failed: " + renderErr.Error()
 		} else {
 			push = protocol.WorkerConfigPush{
-				XrayConfig:    renderedConfig,
-				SingboxConfig: renderedSingboxConfig,
-				PortHopping:   portHoppingRules,
-				SniMux:        sniMuxConfigs,
+				XrayConfig:        renderedConfig,
+				SingboxConfig:     renderedSingboxConfig,
+				PortHopping:       portHoppingRules,
+				SniMux:            sniMuxConfigs,
+				SelfSignedDomains: selfSignedDomains,
 			}
 			hash = protocol.HashConfigPush(push)
 			push.ConfigHash = hash

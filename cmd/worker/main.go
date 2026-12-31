@@ -166,6 +166,7 @@ func runWorkerMain() error {
 	certStore := certstore.New(*certsDir)
 	certIssuer := acmehttp.NewIssuer(certStore, *acmeHTTPAddr)
 	supervisor := newXraySupervisor(*xrayBin, *configPath, *xrayAPI, httpMasterBase, *token, *dryRun, ringLog)
+	supervisor.SetCertsDir(*certsDir)
 	sbSupervisor := newSingboxSupervisor(*singboxBin, *singboxConfigPath, *certsDir, httpMasterBase, *token, *dryRun, ringLog)
 	sampler := sysmon.NewSampler()
 	deltaBuf := stats.NewDeltaBuffer()

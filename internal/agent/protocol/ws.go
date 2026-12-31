@@ -62,11 +62,12 @@ type WorkerRegisterAck struct {
 
 // WorkerConfigPush pushes rendered proxy configurations from Master to Worker in real time.
 type WorkerConfigPush struct {
-	ConfigHash    string         `json:"configHash"`
-	XrayConfig    string         `json:"xrayConfig,omitempty"`
-	SingboxConfig string         `json:"singboxConfig,omitempty"`
-	PortHopping   []PortHopRule  `json:"portHopping,omitempty"`
-	SniMux        []SniMuxConfig `json:"sniMux,omitempty"`
+	ConfigHash        string         `json:"configHash"`
+	XrayConfig        string         `json:"xrayConfig,omitempty"`
+	SingboxConfig     string         `json:"singboxConfig,omitempty"`
+	PortHopping       []PortHopRule  `json:"portHopping,omitempty"`
+	SniMux            []SniMuxConfig `json:"sniMux,omitempty"`
+	SelfSignedDomains []string       `json:"selfSignedDomains,omitempty"`
 }
 
 // WorkerConfigAck reports the result of applying a pushed configuration on a Worker.

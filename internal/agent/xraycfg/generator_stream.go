@@ -3,8 +3,10 @@ package xraycfg
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"strings"
+
+	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 )
 
 func buildSockoptMap(s *protocol.SockoptSettings) map[string]any {
@@ -257,10 +259,12 @@ func buildStreamSettings(stream protocol.StreamSettings) map[string]any {
 	switch sec {
 	case "tls":
 		tlsCfg := map[string]any{}
-		if stream.TLSSettings != nil {
-			t := stream.TLSSettings
-			if t.ServerName != "" {
-				tlsCfg["serverName"] = t.ServerName
+		sni := "bing.com"
+		certEntry := map[string]any{}
+		if t := stream.TLSSettings; t != nil {
+			if strings.TrimSpace(t.ServerName) != "" {
+				sni = strings.TrimSpace(t.ServerName)
+				tlsCfg["serverName"] = sni
 			}
 			if len(t.ALPN) > 0 {
 				tlsCfg["alpn"] = t.ALPN
@@ -280,23 +284,27 @@ func buildStreamSettings(stream protocol.StreamSettings) map[string]any {
 			if strings.TrimSpace(t.ECHServerKeys) != "" {
 				tlsCfg["echServerKeys"] = strings.TrimSpace(t.ECHServerKeys)
 			}
-			certEntry := map[string]any{}
-			if t.CertFile != "" && t.KeyFile != "" {
-				certEntry["certificateFile"] = t.CertFile
-				certEntry["keyFile"] = t.KeyFile
+			if strings.TrimSpace(t.CertFile) != "" && strings.TrimSpace(t.KeyFile) != "" {
+				certEntry["certificateFile"] = strings.TrimSpace(t.CertFile)
+				certEntry["keyFile"] = strings.TrimSpace(t.KeyFile)
 			} else if certLines := splitPEMLines(t.CertPEM); len(certLines) > 0 {
 				if keyLines := splitPEMLines(t.KeyPEM); len(keyLines) > 0 {
 					certEntry["certificate"] = certLines
 					certEntry["key"] = keyLines
 				}
 			}
-			if len(certEntry) > 0 {
-				if t.OCSPStapling > 0 {
-					certEntry["ocspStapling"] = t.OCSPStapling
-				}
-				tlsCfg["certificates"] = []map[string]any{certEntry}
+			if len(certEntry) == 0 {
+				certEntry["certificateFile"] = selfsigned.CertPlaceholder(sni)
+				certEntry["keyFile"] = selfsigned.KeyPlaceholder(sni)
 			}
+			if t.OCSPStapling > 0 {
+				certEntry["ocspStapling"] = t.OCSPStapling
+			}
+		} else {
+			certEntry["certificateFile"] = selfsigned.CertPlaceholder(sni)
+			certEntry["keyFile"] = selfsigned.KeyPlaceholder(sni)
 		}
+		tlsCfg["certificates"] = []map[string]any{certEntry}
 		out["tlsSettings"] = tlsCfg
 
 	case "reality":

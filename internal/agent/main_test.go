@@ -1260,11 +1260,16 @@ func TestSniMuxAnyTLSPortHoppingGHProxyNotifyAndNetDiag(t *testing.T) {
 		},
 	})
 	srv.mu.Unlock()
-	if len(hbResp.SniMux) != 1 || len(hbResp.SniMux[0].Routes) != 2 {
-		t.Fatalf("expected 1 SniMux config with 2 SNI routes, got %+v", hbResp.SniMux)
+	if len(hbResp.SniMux) != 1 || len(hbResp.SniMux[0].Routes) != 2 || !hbResp.SniMux[0].ProxyProtocol {
+		t.Fatalf("expected 1 SniMux config with 2 SNI routes and ProxyProtocol=true, got %+v", hbResp.SniMux)
 	}
-	if !strings.Contains(hbResp.XrayConfig, `"listen": "127.0.0.1"`) || !strings.Contains(hbResp.SingboxConfig, `"type": "anytls"`) {
-		t.Fatalf("expected loopback mux target in xray/singbox config, xray=%s\nsingbox=%s", hbResp.XrayConfig, hbResp.SingboxConfig)
+	if !strings.Contains(hbResp.XrayConfig, `"listen": "127.0.0.1"`) ||
+		!strings.Contains(hbResp.XrayConfig, `"port": 20000`) ||
+		!strings.Contains(hbResp.XrayConfig, `"acceptProxyProtocol": true`) ||
+		!strings.Contains(hbResp.SingboxConfig, `"type": "anytls"`) ||
+		!strings.Contains(hbResp.SingboxConfig, `"listen_port": 20001`) ||
+		!strings.Contains(hbResp.SingboxConfig, `"proxy_protocol": true`) {
+		t.Fatalf("expected non-ephemeral loopback mux targets (20000+) with proxy protocol in xray/singbox config, xray=%s\nsingbox=%s", hbResp.XrayConfig, hbResp.SingboxConfig)
 	}
 	if len(hbResp.PortHopping) != 1 || hbResp.PortHopping[0].Port != 443 || hbResp.PortHopping[0].Ranges != "20000-30000" {
 		t.Fatalf("expected PortHopping rule in heartbeat, got %+v", hbResp.PortHopping)

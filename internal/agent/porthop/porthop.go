@@ -78,7 +78,7 @@ func RenderNftPortHopScript(rules []protocol.PortHopRule) string {
 	b.WriteString("  chain prerouting {\n")
 	b.WriteString("    type nat hook prerouting priority dstnat; policy accept;\n")
 	for _, e := range entries {
-		b.WriteString(fmt.Sprintf("    udp dport { %s } redirect to :%d\n", strings.Join(e.ranges, ", "), e.port))
+		b.WriteString(fmt.Sprintf("    fib daddr type local udp dport { %s } redirect to :%d\n", strings.Join(e.ranges, ", "), e.port))
 	}
 	b.WriteString("  }\n")
 	b.WriteString("}\n")
@@ -86,25 +86,24 @@ func RenderNftPortHopScript(rules []protocol.PortHopRule) string {
 }
 
 // SyncPortHopping applies or removes nftables UDP redirect rules for Hysteria2 port hopping.
-func SyncPortHopping(rules []protocol.PortHopRule, logs *sysmon.RingLog) {
+func SyncPortHopping(rules []protocol.PortHopRule, logs *sysmon.RingLog) error {
+	script := RenderNftPortHopScript(rules)
 	if runtime.GOOS != "linux" {
-		if len(rules) > 0 && logs != nil {
+		if script != "" && logs != nil {
 			logs.AppendLine("[netutil] Hysteria2 port hopping requires Linux nftables; skipped on " + runtime.GOOS)
 		}
-		return
+		return nil
+	}
+	if script == "" {
+		CleanupPortHopping()
+		return nil
 	}
 	nftBin, err := exec.LookPath("nft")
 	if err != nil {
-		if len(rules) > 0 && logs != nil {
+		if logs != nil {
 			logs.AppendLine("[netutil] nft binary not found; Hysteria2 port hopping skipped (install nftables to enable)")
 		}
-		return
-	}
-
-	script := RenderNftPortHopScript(rules)
-	if script == "" {
-		CleanupPortHopping()
-		return
+		return fmt.Errorf("nft binary not found for Hysteria2 port hopping: %w", err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), nftCmdTimeout)
@@ -113,14 +112,16 @@ func SyncPortHopping(rules []protocol.PortHopRule, logs *sysmon.RingLog) {
 	cmd.Stdin = bytes.NewBufferString(script)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
+		detail := strings.TrimSpace(string(out))
 		if logs != nil {
-			logs.AppendLine(fmt.Sprintf("[netutil] apply nft port hopping failed: %v (%s)", err, strings.TrimSpace(string(out))))
+			logs.AppendLine(fmt.Sprintf("[netutil] apply nft port hopping failed: %v (%s)", err, detail))
 		}
-		return
+		return fmt.Errorf("apply nftables port hopping failed: %w (%s)", err, detail)
 	}
 	if logs != nil {
 		logs.AppendLine(fmt.Sprintf("[netutil] applied nftables UDP port hopping for %d inbound(s)", len(rules)))
 	}
+	return nil
 }
 
 // CleanupPortHopping removes the mihub_porthop nftables table on Linux.

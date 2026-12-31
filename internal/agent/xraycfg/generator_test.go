@@ -1,6 +1,7 @@
 package xraycfg
 
 import (
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
 )
 
 func TestGenerateVLESSEncryptionKeyPair(t *testing.T) {
@@ -546,5 +548,61 @@ func TestImportOutboundFromURIAllProtocols(t *testing.T) {
 	// 8. Unsupported scheme error
 	if _, err := ImportOutboundFromURI("hysteria2://pw@hy.example.com:443#HY2", "", ""); err == nil || !strings.Contains(err.Error(), "unsupported outbound URI scheme") {
 		t.Fatalf("expected unsupported outbound URI scheme error, got %v", err)
+	}
+}
+
+func TestRenderXraySelfSignedTLSPlaceholdersAndAllowInsecureShareLink(t *testing.T) {
+	ib := protocol.InboundSpec{
+		ID:       "ib-vless-tls",
+		WorkerID: "wk-1",
+		Tag:      "vless-tls-443",
+		Remark:   "SelfSigned-VLESS",
+		Protocol: "vless",
+		Listen:   "0.0.0.0",
+		Port:     443,
+		Enabled:  true,
+		StreamSettings: protocol.StreamSettings{
+			Network:  "tcp",
+			Security: "tls",
+			TLSSettings: &protocol.TLSSettings{
+				ServerName:    "edge.test",
+				AllowInsecure: true,
+			},
+		},
+		Clients: []protocol.ClientSpec{
+			{ID: "c1", Email: "alice", UUID: "11111111-1111-1111-1111-111111111111", Enable: true},
+		},
+	}
+
+	rawCfg, err := RenderXrayConfigFull([]protocol.InboundSpec{ib}, nil, nil, nil, nil, time.Now().UnixMilli())
+	if err != nil {
+		t.Fatalf("RenderXrayConfigFull failed: %v", err)
+	}
+	if !strings.Contains(rawCfg, selfsigned.CertPlaceholder("edge.test")) || !strings.Contains(rawCfg, selfsigned.KeyPlaceholder("edge.test")) {
+		t.Fatalf("expected self-signed placeholders in Xray tlsSettings, got:\n%s", rawCfg)
+	}
+
+	certsDir := t.TempDir()
+	bound, err := selfsigned.ProvisionAndBind(rawCfg, certsDir, []string{"edge.test"})
+	if err != nil {
+		t.Fatalf("ProvisionAndBind failed: %v", err)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal([]byte(bound), &parsed); err != nil {
+		t.Fatalf("bound Xray config invalid JSON: %v\n%s", err, bound)
+	}
+	inbs := parsed["inbounds"].([]any)
+	stream := inbs[1].(map[string]any)["streamSettings"].(map[string]any)
+	certs := stream["tlsSettings"].(map[string]any)["certificates"].([]any)
+	certEntry := certs[0].(map[string]any)
+	certPath, _ := certEntry["certificateFile"].(string)
+	keyPath, _ := certEntry["keyFile"].(string)
+	if _, err := tls.LoadX509KeyPair(certPath, keyPath); err != nil {
+		t.Fatalf("bound Xray self-signed key pair invalid (%q, %q): %v", certPath, keyPath, err)
+	}
+
+	link := BuildClientShareLink(ib, ib.Clients[0], "edge.test")
+	if !strings.Contains(link, "allowInsecure=1") {
+		t.Fatalf("expected allowInsecure=1 in self-signed VLESS share link, got %s", link)
 	}
 }

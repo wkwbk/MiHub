@@ -15,6 +15,8 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/cores"
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
+	"github.com/wkwbk/MiHub/internal/agent/selfsigned"
+	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
 	"github.com/wkwbk/MiHub/internal/logging"
 )
 
@@ -655,12 +657,49 @@ func (s *MasterServer) buildWorkerConfigSnapshotLocked(
 	return snap
 }
 
+func collectSelfSignedDomains(inbounds []protocol.InboundSpec, nowMs int64) []string {
+	seen := make(map[string]struct{})
+	var domains []string
+	for _, ib := range inbounds {
+		if !protocol.InboundActive(ib, nowMs) {
+			continue
+		}
+		if !cores.IsClientless(ib.Core, ib.Protocol) && len(xraycfg.ActiveClients(ib, nowMs)) == 0 {
+			continue
+		}
+		if !strings.EqualFold(strings.TrimSpace(ib.StreamSettings.Security), "tls") {
+			continue
+		}
+		t := ib.StreamSettings.TLSSettings
+		hasCertFiles := t != nil && strings.TrimSpace(t.CertFile) != "" && strings.TrimSpace(t.KeyFile) != ""
+		hasCertPEM := t != nil && strings.TrimSpace(t.CertPEM) != "" && strings.TrimSpace(t.KeyPEM) != ""
+		if hasCertFiles || hasCertPEM {
+			continue
+		}
+		sni := "bing.com"
+		if t != nil && strings.TrimSpace(t.ServerName) != "" {
+			sni = strings.TrimSpace(t.ServerName)
+		}
+		safe := selfsigned.SanitizeDomain(sni)
+		if _, ok := seen[safe]; !ok {
+			seen[safe] = struct{}{}
+			domains = append(domains, safe)
+		}
+	}
+	if len(domains) == 0 {
+		return nil
+	}
+	slices.Sort(domains)
+	return domains
+}
+
 func renderWorkerConfigs(
 	snap *workerConfigSnapshot,
 	nowMs int64,
-) (renderedConfig, renderedSingboxConfig string, portHoppingRules []protocol.PortHopRule, sniMuxConfigs []protocol.SniMuxConfig, err error) {
+) (renderedConfig, renderedSingboxConfig string, portHoppingRules []protocol.PortHopRule, sniMuxConfigs []protocol.SniMuxConfig, selfSignedDomains []string, err error) {
 	effectiveInbounds, muxConfigs := planWorkerSniMux(snap.inbounds)
 	sniMuxConfigs = muxConfigs
+	selfSignedDomains = collectSelfSignedDomains(effectiveInbounds, nowMs)
 
 	renderCtx := cores.RenderContext{
 		Inbounds:    effectiveInbounds,
@@ -674,7 +713,7 @@ func renderWorkerConfigs(
 		cfg, err := xrayDrv.RenderConfig(renderCtx)
 		if err != nil {
 			logging.Module("worker").Error("worker xray config render failed", "op", "worker.render_xray", "err", err.Error())
-			return "", "", nil, nil, err
+			return "", "", nil, nil, nil, err
 		}
 		renderedConfig = cfg
 	}
@@ -682,7 +721,7 @@ func renderWorkerConfigs(
 		sbCfg, err := sbDrv.RenderConfig(renderCtx)
 		if err != nil {
 			logging.Module("worker").Error("worker sing-box config render failed", "op", "worker.render_singbox", "err", err.Error())
-			return "", "", nil, nil, err
+			return "", "", nil, nil, nil, err
 		}
 		renderedSingboxConfig = sbCfg
 	}
@@ -701,7 +740,7 @@ func renderWorkerConfigs(
 		}
 		return cmp.Compare(a.Ranges, b.Ranges)
 	})
-	return renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, nil
+	return renderedConfig, renderedSingboxConfig, portHoppingRules, sniMuxConfigs, selfSignedDomains, nil
 }
 
 func (s *MasterServer) processWorkerTelemetry(req *protocol.WorkerHeartbeatRequest) error {

@@ -16,6 +16,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,8 +24,17 @@ import (
 	"github.com/wkwbk/MiHub/internal/releaseutil"
 )
 
-// Prefix marks placeholder self-signed TLS certificate paths inside generated sing-box configs.
-const Prefix = "./certs/selfsigned/"
+const (
+	certPlaceholderPrefix = "{{MIHUB_SELFSIGNED_CERT:"
+	keyPlaceholderPrefix  = "{{MIHUB_SELFSIGNED_KEY:"
+	placeholderSuffix     = "}}"
+)
+
+// CertPair holds resolved filesystem paths for a provisioned self-signed certificate pair.
+type CertPair struct {
+	CertFile string
+	KeyFile  string
+}
 
 var certMu sync.Mutex
 
@@ -47,10 +57,14 @@ func SanitizeDomain(domain string) string {
 	return out
 }
 
-// Paths returns canonical relative self-signed certificate and key paths for a domain.
-func Paths(domain string) (certPath, keyPath string) {
-	safe := SanitizeDomain(domain)
-	return fmt.Sprintf("%s%s/cert.pem", Prefix, safe), fmt.Sprintf("%s%s/key.pem", Prefix, safe)
+// CertPlaceholder returns the explicit template token referencing a Worker-provisioned self-signed certificate for domain.
+func CertPlaceholder(domain string) string {
+	return certPlaceholderPrefix + SanitizeDomain(domain) + placeholderSuffix
+}
+
+// KeyPlaceholder returns the explicit template token referencing a Worker-provisioned self-signed private key for domain.
+func KeyPlaceholder(domain string) string {
+	return keyPlaceholderPrefix + SanitizeDomain(domain) + placeholderSuffix
 }
 
 // SelfSignedPairSpec configures a persisted self-signed ECDSA P-256 certificate pair.
@@ -222,48 +236,82 @@ func EnsureCert(certsDir, domain string) (certFile, keyFile string, err error) {
 	return certFile, keyFile, err
 }
 
-// ResolveInConfig ensures any self-signed placeholder paths inside a sing-box JSON config exist under certsDir
-// and rewrites them to resolved paths.
-func ResolveInConfig(configJSON, certsDir string) (string, error) {
-	if strings.TrimSpace(configJSON) == "" {
-		return "", nil
+// ProvisionDomains ensures self-signed ECDSA P-256 certificate pairs exist on disk for all declared domains.
+func ProvisionDomains(certsDir string, domains []string) (map[string]CertPair, error) {
+	if len(domains) == 0 {
+		return nil, nil
 	}
-	var root map[string]any
-	if err := json.Unmarshal([]byte(configJSON), &root); err != nil {
-		return "", err
+	baseDir := strings.TrimSpace(certsDir)
+	if baseDir == "" {
+		baseDir = "./certs"
 	}
-	modified := false
-	for _, sectionKey := range []string{"inbounds", "endpoints"} {
-		items, _ := root[sectionKey].([]any)
-		for _, item := range items {
-			ibMap, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			tlsMap, ok := ibMap["tls"].(map[string]any)
-			if !ok {
-				continue
-			}
-			certPath, _ := tlsMap["certificate_path"].(string)
-			if strings.HasPrefix(certPath, Prefix) {
-				rest := strings.TrimPrefix(certPath, Prefix)
-				domain := strings.Split(rest, "/")[0]
-				resolvedCert, resolvedKey, err := EnsureCert(certsDir, domain)
-				if err != nil {
-					return "", err
-				}
-				tlsMap["certificate_path"] = resolvedCert
-				tlsMap["key_path"] = resolvedKey
-				modified = true
-			}
+	seen := make(map[string]struct{}, len(domains))
+	uniq := make([]string, 0, len(domains))
+	for _, d := range domains {
+		safe := SanitizeDomain(d)
+		if _, ok := seen[safe]; ok {
+			continue
+		}
+		seen[safe] = struct{}{}
+		uniq = append(uniq, safe)
+	}
+	slices.Sort(uniq)
+
+	pairs := make(map[string]CertPair, len(uniq))
+	for _, safe := range uniq {
+		certFile, keyFile, err := EnsureCert(baseDir, safe)
+		if err != nil {
+			return nil, err
+		}
+		pairs[safe] = CertPair{
+			CertFile: certFile,
+			KeyFile:  keyFile,
 		}
 	}
-	if !modified {
-		return configJSON, nil
-	}
-	out, err := json.MarshalIndent(root, "", "  ")
+	return pairs, nil
+}
+
+func jsonStringLiteral(s string) (string, error) {
+	raw, err := json.Marshal(s)
 	if err != nil {
 		return "", err
 	}
-	return string(out) + "\n", nil
+	return string(raw), nil
+}
+
+// ProvisionAndBind provisions self-signed certificates for all declared domains under certsDir
+// and binds their explicit JSON string placeholders in configJSON without unmarshaling or reordering JSON.
+func ProvisionAndBind(configJSON, certsDir string, domains []string) (string, error) {
+	if strings.TrimSpace(configJSON) == "" {
+		return "", nil
+	}
+	pairs, err := ProvisionDomains(certsDir, domains)
+	if err != nil {
+		return "", err
+	}
+	bound := configJSON
+	for safe, pair := range pairs {
+		certTok, err := jsonStringLiteral(CertPlaceholder(safe))
+		if err != nil {
+			return "", err
+		}
+		certVal, err := jsonStringLiteral(pair.CertFile)
+		if err != nil {
+			return "", err
+		}
+		keyTok, err := jsonStringLiteral(KeyPlaceholder(safe))
+		if err != nil {
+			return "", err
+		}
+		keyVal, err := jsonStringLiteral(pair.KeyFile)
+		if err != nil {
+			return "", err
+		}
+		bound = strings.ReplaceAll(bound, certTok, certVal)
+		bound = strings.ReplaceAll(bound, keyTok, keyVal)
+	}
+	if strings.Contains(bound, certPlaceholderPrefix) || strings.Contains(bound, keyPlaceholderPrefix) {
+		return "", fmt.Errorf("unresolved self-signed certificate placeholder in config")
+	}
+	return bound, nil
 }

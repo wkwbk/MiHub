@@ -16,12 +16,13 @@ import (
 const appliedStateFilename = ".mihub-applied-state.json"
 
 type persistedAppliedState struct {
-	ConfigHash  string                  `json:"configHash"`
-	XrayHash    string                  `json:"xrayHash,omitempty"`
-	SingboxHash string                  `json:"singboxHash,omitempty"`
-	PortHopping []protocol.PortHopRule  `json:"portHopping,omitempty"`
-	SniMux      []protocol.SniMuxConfig `json:"sniMux,omitempty"`
-	AppliedAt   time.Time               `json:"appliedAt"`
+	ConfigHash        string                  `json:"configHash"`
+	XrayHash          string                  `json:"xrayHash,omitempty"`
+	SingboxHash       string                  `json:"singboxHash,omitempty"`
+	PortHopping       []protocol.PortHopRule  `json:"portHopping,omitempty"`
+	SniMux            []protocol.SniMuxConfig `json:"sniMux,omitempty"`
+	SelfSignedDomains []string                `json:"selfSignedDomains,omitempty"`
+	AppliedAt         time.Time               `json:"appliedAt"`
 }
 
 func sha256File(path string) (string, error) {

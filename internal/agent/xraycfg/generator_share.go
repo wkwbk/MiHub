@@ -44,12 +44,14 @@ func BuildClientShareLink(ib protocol.InboundSpec, client protocol.ClientSpec, p
 			flow = client.Flow
 		}
 		return shareuri.BuildVLESS(client.UUID, hostPort, remark, enc, flow, ib.StreamSettings, shareuri.SecurityQueryOptions{
-			DefaultRealityFP: "chrome",
+			DefaultRealityFP:     "chrome",
+			IncludeAllowInsecure: true,
 		})
 
 	case "trojan":
 		return shareuri.BuildTrojan(client.Password, hostPort, remark, ib.StreamSettings, shareuri.SecurityQueryOptions{
-			DefaultRealityFP: "chrome",
+			DefaultRealityFP:     "chrome",
+			IncludeAllowInsecure: true,
 		})
 
 	case "hysteria":

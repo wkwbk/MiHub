@@ -26,6 +26,22 @@ func IsSingboxInbound(ib protocol.InboundSpec) bool {
 	return protocol.IsSingboxProtocol(ib.Protocol)
 }
 
+func inboundAcceptsProxyProtocol(stream protocol.StreamSettings) bool {
+	if stream.Sockopt != nil && stream.Sockopt.Enabled && stream.Sockopt.AcceptProxyProtocol {
+		return true
+	}
+	if stream.TCPSettings != nil && stream.TCPSettings.AcceptProxyProtocol {
+		return true
+	}
+	if stream.WSSettings != nil && stream.WSSettings.AcceptProxyProtocol {
+		return true
+	}
+	if stream.HTTPUpgradeSettings != nil && stream.HTTPUpgradeSettings.AcceptProxyProtocol {
+		return true
+	}
+	return false
+}
+
 // RenderSingboxConfigFullAt builds sing-box server JSON with balancers/routing evaluated at nowMs.
 func RenderSingboxConfigFullAt(
 	inbounds []protocol.InboundSpec,
@@ -138,14 +154,18 @@ func RenderSingboxConfigFullAt(
 					"password": c.Password,
 				})
 			}
-			sbInbounds = append(sbInbounds, map[string]any{
+			entry := map[string]any{
 				"type":        "anytls",
 				"tag":         tag,
 				"listen":      listen,
 				"listen_port": ib.Port,
 				"users":       users,
 				"tls":         tlsCfg,
-			})
+			}
+			if inboundAcceptsProxyProtocol(ib.StreamSettings) {
+				entry["proxy_protocol"] = true
+			}
+			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
 		case "vless":
@@ -176,6 +196,9 @@ func RenderSingboxConfigFullAt(
 			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
 				entry["transport"] = tr
 			}
+			if inboundAcceptsProxyProtocol(ib.StreamSettings) {
+				entry["proxy_protocol"] = true
+			}
 			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
@@ -202,6 +225,9 @@ func RenderSingboxConfigFullAt(
 			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
 				entry["transport"] = tr
 			}
+			if inboundAcceptsProxyProtocol(ib.StreamSettings) {
+				entry["proxy_protocol"] = true
+			}
 			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
@@ -226,6 +252,9 @@ func RenderSingboxConfigFullAt(
 			}
 			if tr := buildSingboxInboundTransport(ib.StreamSettings); tr != nil {
 				entry["transport"] = tr
+			}
+			if inboundAcceptsProxyProtocol(ib.StreamSettings) {
+				entry["proxy_protocol"] = true
 			}
 			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
@@ -257,6 +286,9 @@ func RenderSingboxConfigFullAt(
 				})
 			}
 			entry["users"] = users
+			if inboundAcceptsProxyProtocol(ib.StreamSettings) {
+				entry["proxy_protocol"] = true
+			}
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -282,6 +314,9 @@ func RenderSingboxConfigFullAt(
 					entry["users"] = users
 				}
 			}
+			if inboundAcceptsProxyProtocol(ib.StreamSettings) {
+				entry["proxy_protocol"] = true
+			}
 			sbInbounds = append(sbInbounds, entry)
 			sbInboundTags[tag] = true
 
@@ -306,6 +341,9 @@ func RenderSingboxConfigFullAt(
 				if len(users) > 0 {
 					entry["users"] = users
 				}
+			}
+			if inboundAcceptsProxyProtocol(ib.StreamSettings) {
+				entry["proxy_protocol"] = true
 			}
 			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
@@ -333,6 +371,9 @@ func RenderSingboxConfigFullAt(
 			}
 			if cc := protocol.MapStr(ib.ProtocolSettings, "quicCongestionControl"); cc != "" {
 				entry["quic_congestion_control"] = cc
+			}
+			if inboundAcceptsProxyProtocol(ib.StreamSettings) {
+				entry["proxy_protocol"] = true
 			}
 			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
@@ -384,6 +425,9 @@ func RenderSingboxConfigFullAt(
 			}
 			if detour := protocol.MapStr(ib.ProtocolSettings, "detour"); detour != "" {
 				entry["detour"] = detour
+			}
+			if inboundAcceptsProxyProtocol(ib.StreamSettings) {
+				entry["proxy_protocol"] = true
 			}
 			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)
@@ -444,6 +488,9 @@ func RenderSingboxConfigFullAt(
 			}
 			if port := protocol.MapInt(ib.ProtocolSettings, "overridePort"); port > 0 {
 				entry["override_port"] = port
+			}
+			if inboundAcceptsProxyProtocol(ib.StreamSettings) {
+				entry["proxy_protocol"] = true
 			}
 			protocol.DeepMergeMap(entry, ib.StreamSettings.RawStreamPatch)
 			sbInbounds = append(sbInbounds, entry)

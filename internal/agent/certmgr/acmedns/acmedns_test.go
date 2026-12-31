@@ -25,21 +25,39 @@ import (
 )
 
 type mockDNS01Provider struct {
-	mu      sync.Mutex
-	records map[string]string
-	cleaned []string
+	mu                   sync.Mutex
+	records              map[string][]string
+	maxConcurrentPerFQDN map[string]int
+	cleaned              []string
 }
 
 func (p *mockDNS01Provider) PresentTXT(_ context.Context, _ string, fqdn, value string) (func(context.Context) error, error) {
 	p.mu.Lock()
 	if p.records == nil {
-		p.records = make(map[string]string)
+		p.records = make(map[string][]string)
 	}
-	p.records[fqdn] = value
+	if p.maxConcurrentPerFQDN == nil {
+		p.maxConcurrentPerFQDN = make(map[string]int)
+	}
+	p.records[fqdn] = append(p.records[fqdn], value)
+	if len(p.records[fqdn]) > p.maxConcurrentPerFQDN[fqdn] {
+		p.maxConcurrentPerFQDN[fqdn] = len(p.records[fqdn])
+	}
 	p.mu.Unlock()
 	return func(context.Context) error {
 		p.mu.Lock()
-		delete(p.records, fqdn)
+		vals := p.records[fqdn]
+		for i, v := range vals {
+			if v == value {
+				vals = append(vals[:i], vals[i+1:]...)
+				break
+			}
+		}
+		if len(vals) == 0 {
+			delete(p.records, fqdn)
+		} else {
+			p.records[fqdn] = vals
+		}
 		p.cleaned = append(p.cleaned, fqdn)
 		p.mu.Unlock()
 		return nil
@@ -131,9 +149,9 @@ func startMockDNS01ACMEServer(t *testing.T, dns *mockDNS01Provider) *httptest.Se
 		dom := r.URL.Path[len("/chal/"):]
 		rec := RecordName(dom)
 		dns.mu.Lock()
-		val := dns.records[rec]
+		vals := append([]string(nil), dns.records[rec]...)
 		dns.mu.Unlock()
-		if val != "" {
+		if len(vals) > 0 {
 			mu.Lock()
 			validDomains[dom] = true
 			mu.Unlock()
@@ -213,7 +231,11 @@ func TestBuiltinACMEDNS01WildcardAndCleanup(t *testing.T) {
 	dns.mu.Lock()
 	remaining := len(dns.records)
 	cleanedCount := len(dns.cleaned)
+	maxConcurrent := dns.maxConcurrentPerFQDN["_acme-challenge.example.com"]
 	dns.mu.Unlock()
+	if maxConcurrent != 2 {
+		t.Fatalf("expected 2 simultaneous TXT records on _acme-challenge.example.com for apex+wildcard, got %d", maxConcurrent)
+	}
 	if remaining != 0 || cleanedCount != 2 {
 		t.Fatalf("expected 2 cleaned TXT records and 0 remaining, got remaining=%d cleaned=%d", remaining, cleanedCount)
 	}
@@ -238,6 +260,21 @@ func TestDNS01PropagationPolling(t *testing.T) {
 	}
 	if calls.Load() < 3 {
 		t.Fatalf("expected polling until 3rd lookup, got %d", calls.Load())
+	}
+
+	// Verify multi-value propagation waits until all simultaneous TXT values appear together.
+	var multiCalls atomic.Int32
+	issuer.DNSLookupTXT = func(ctx context.Context, fqdn string) ([]string, error) {
+		if multiCalls.Add(1) < 2 {
+			return []string{"val-apex"}, nil
+		}
+		return []string{"val-apex", "val-wild"}, nil
+	}
+	if err := issuer.waitForDNSPropagationAll(context.Background(), "_acme-challenge.example.com", []string{"val-apex", "val-wild"}, func(string) {}); err != nil {
+		t.Fatalf("waitForDNSPropagationAll failed: %v", err)
+	}
+	if multiCalls.Load() < 2 {
+		t.Fatalf("expected multi-value polling until 2nd lookup, got %d", multiCalls.Load())
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

@@ -40,7 +40,8 @@ func buildSingboxTLSForProto(tls *protocol.TLSSettings, proto string) map[string
 		out["key"] = strings.Split(keyPEM, "\n")
 	} else {
 		if certFile == "" || keyFile == "" {
-			certFile, keyFile = selfsigned.Paths(sni)
+			certFile = selfsigned.CertPlaceholder(sni)
+			keyFile = selfsigned.KeyPlaceholder(sni)
 		}
 		out["certificate_path"] = certFile
 		out["key_path"] = keyFile

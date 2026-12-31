@@ -26,27 +26,29 @@ var sniPeekBufPool = sync.Pool{
 }
 
 type routeTable struct {
-	mu       sync.RWMutex
-	routes   map[string]string
-	fallback string
+	mu            sync.RWMutex
+	routes        map[string]string
+	fallback      string
+	proxyProtocol bool
 }
 
-func (rt *routeTable) update(routes map[string]string, fallback string) {
+func (rt *routeTable) update(routes map[string]string, fallback string, proxyProtocol bool) {
 	rt.mu.Lock()
 	rt.routes = routes
 	rt.fallback = fallback
+	rt.proxyProtocol = proxyProtocol
 	rt.mu.Unlock()
 }
 
-func (rt *routeTable) resolve(sni string) string {
+func (rt *routeTable) resolve(sni string) (string, bool) {
 	rt.mu.RLock()
 	defer rt.mu.RUnlock()
 	if sni != "" {
 		if target, ok := rt.routes[strings.ToLower(sni)]; ok && target != "" {
-			return target
+			return target, rt.proxyProtocol
 		}
 	}
-	return rt.fallback
+	return rt.fallback, rt.proxyProtocol
 }
 
 type muxListener struct {
@@ -159,7 +161,7 @@ func (m *Manager) Apply(configs []protocol.SniMuxConfig) error {
 		fallback := strings.TrimSpace(cfg.FallbackAddr)
 
 		if existing, ok := m.listeners[key]; ok {
-			existing.table.update(routes, fallback)
+			existing.table.update(routes, fallback, cfg.ProxyProtocol)
 			continue
 		}
 
@@ -175,7 +177,7 @@ func (m *Manager) Apply(configs []protocol.SniMuxConfig) error {
 			return fmt.Errorf("snimux listen %s: %w", key, err)
 		}
 		rt := &routeTable{}
-		rt.update(routes, fallback)
+		rt.update(routes, fallback, cfg.ProxyProtocol)
 		ml := &muxListener{
 			addr:   key,
 			ln:     ln,
@@ -264,6 +266,49 @@ func writeAll(w net.Conn, data []byte) error {
 	return nil
 }
 
+func extractIPPort(addr net.Addr) (net.IP, int, bool) {
+	if addr == nil {
+		return nil, 0, false
+	}
+	if tcpAddr, ok := addr.(*net.TCPAddr); ok && tcpAddr != nil && tcpAddr.IP != nil && tcpAddr.Port >= 1 && tcpAddr.Port <= 65535 {
+		return tcpAddr.IP, tcpAddr.Port, true
+	}
+	host, portStr, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return nil, 0, false
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	port, err := strconv.Atoi(portStr)
+	if ip == nil || err != nil || port < 1 || port > 65535 {
+		return nil, 0, false
+	}
+	return ip, port, true
+}
+
+func formatProxyProtocolV1Header(remoteAddr, localAddr net.Addr) []byte {
+	srcIP, srcPort, okSrc := extractIPPort(remoteAddr)
+	dstIP, dstPort, okDst := extractIPPort(localAddr)
+	if !okSrc || !okDst {
+		return []byte("PROXY UNKNOWN\r\n")
+	}
+	if srcV4 := srcIP.To4(); srcV4 != nil {
+		dstV4 := dstIP.To4()
+		if dstV4 == nil || dstV4.IsUnspecified() {
+			dstV4 = net.IPv4(127, 0, 0, 1)
+		}
+		return fmt.Appendf(nil, "PROXY TCP4 %s %s %d %d\r\n", srcV4.String(), dstV4.String(), srcPort, dstPort)
+	}
+	src16 := srcIP.To16()
+	if src16 == nil {
+		return []byte("PROXY UNKNOWN\r\n")
+	}
+	dst16 := dstIP.To16()
+	if dst16 == nil || dst16.IsUnspecified() {
+		dst16 = net.IPv6loopback
+	}
+	return fmt.Appendf(nil, "PROXY TCP6 %s %s %d %d\r\n", src16.String(), dst16.String(), srcPort, dstPort)
+}
+
 func (m *Manager) handleConn(client net.Conn, table *routeTable, sem chan struct{}) {
 	defer client.Close()
 	if sem != nil {
@@ -287,7 +332,7 @@ func (m *Manager) handleConn(client net.Conn, table *routeTable, sem chan struct
 		return
 	}
 
-	target := table.resolve(sni)
+	target, proxyProto := table.resolve(sni)
 	if target == "" {
 		return
 	}
@@ -298,9 +343,15 @@ func (m *Manager) handleConn(client net.Conn, table *routeTable, sem chan struct
 	}
 	defer upstream.Close()
 
-	if len(peeked) > 0 {
+	if proxyProto || len(peeked) > 0 {
 		_ = upstream.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		writeErr := writeAll(upstream, peeked)
+		var writeErr error
+		if proxyProto {
+			writeErr = writeAll(upstream, formatProxyProtocolV1Header(client.RemoteAddr(), client.LocalAddr()))
+		}
+		if writeErr == nil && len(peeked) > 0 {
+			writeErr = writeAll(upstream, peeked)
+		}
 		_ = upstream.SetWriteDeadline(time.Time{})
 		if writeErr != nil {
 			return

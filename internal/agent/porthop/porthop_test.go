@@ -21,8 +21,8 @@ func TestRenderNftPortHopScript(t *testing.T) {
 		"table inet mihub_porthop",
 		"delete table inet mihub_porthop",
 		"type nat hook prerouting priority dstnat; policy accept;",
-		"udp dport { 20000-25000, 30000-35000 } redirect to :8443",
-		"udp dport { 40000-41000 } redirect to :9443",
+		"fib daddr type local udp dport { 20000-25000, 30000-35000 } redirect to :8443",
+		"fib daddr type local udp dport { 40000-41000 } redirect to :9443",
 	} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("script missing %q:\n%s", want, script)

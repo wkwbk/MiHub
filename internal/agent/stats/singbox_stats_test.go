@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 )
@@ -209,4 +212,125 @@ func TestSingboxTrackerKickUserConnections(t *testing.T) {
 	if closed != 2 || len(deleted) != 2 || deleted[0] != "conn-a1" || deleted[1] != "conn-a2" {
 		t.Fatalf("expected 2 alice connections closed, got closed=%d deleted=%v", closed, deleted)
 	}
+}
+
+func TestSingboxTrackerWebSocketStreamCapturesShortLivedConnections(t *testing.T) {
+	frames := []map[string]any{
+		{
+			"connections": []map[string]any{
+				{
+					"id": "conn-short-1", "upload": 1200, "download": 3400,
+					"metadata": map[string]any{"inbound": "hy2-8443", "user": "alice", "sourceIP": "198.51.100.10"},
+				},
+			},
+		},
+		{
+			"connections": []map[string]any{
+				{
+					"id": "conn-short-1", "upload": 2000, "download": 5000,
+					"metadata": map[string]any{"inbound": "hy2-8443", "user": "alice", "sourceIP": "198.51.100.10"},
+				},
+				{
+					"id": "conn-short-2", "upload": 800, "download": 1600,
+					"metadata": map[string]any{"inbound": "hy2-8443", "user": "alice", "sourceIP": "203.0.113.20"},
+				},
+			},
+		},
+		{
+			"connections": []map[string]any{
+				{
+					"id": "conn-short-3", "upload": 500, "download": 900,
+					"metadata": map[string]any{"inbound": "tuic-9443", "user": "bob", "sourceIP": "192.0.2.9"},
+				},
+			},
+		},
+		{
+			"connections": []any{},
+		},
+	}
+
+	var sentAll atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/connections" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Query().Get("interval") == "" {
+			http.Error(w, "missing interval", http.StatusBadRequest)
+			return
+		}
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+
+		for _, frame := range frames {
+			raw, _ := json.Marshal(frame)
+			if err := conn.Write(r.Context(), websocket.MessageText, raw); err != nil {
+				return
+			}
+		}
+		sentAll.Store(true)
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+
+	tracker := NewSingboxTracker(srv.URL)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tracker.RunStream(ctx, func() bool { return true })
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		tracker.mu.Lock()
+		ready := sentAll.Load() && tracker.streamActive && len(tracker.prev) == 0 && tracker.pending.Users["bob"].Up == 500
+		tracker.mu.Unlock()
+		if ready {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+
+	rep, activeUsers, userIPs, err := tracker.PollWithIPs(ctx)
+	if err != nil {
+		t.Fatalf("PollWithIPs (stream) failed: %v", err)
+	}
+	if rep.Users["alice"].Up != 2800 || rep.Users["alice"].Down != 6600 {
+		t.Fatalf("expected alice stream total 2800/6600, got %+v", rep.Users["alice"])
+	}
+	if rep.Users["bob"].Up != 500 || rep.Users["bob"].Down != 900 {
+		t.Fatalf("expected bob stream total 500/900, got %+v", rep.Users["bob"])
+	}
+	if rep.Inbounds["hy2-8443"].Up != 2800 || rep.Inbounds["hy2-8443"].Down != 6600 ||
+		rep.Inbounds["tuic-9443"].Up != 500 || rep.Inbounds["tuic-9443"].Down != 900 {
+		t.Fatalf("unexpected inbound totals: %+v", rep.Inbounds)
+	}
+	if !slices.Equal(userIPs["alice"], []string{"198.51.100.10", "203.0.113.20"}) {
+		t.Fatalf("unexpected alice window IPs: %v", userIPs["alice"])
+	}
+	if !slices.Equal(userIPs["bob"], []string{"192.0.2.9"}) {
+		t.Fatalf("unexpected bob window IPs: %v", userIPs["bob"])
+	}
+	if len(activeUsers) != 0 {
+		t.Fatalf("expected 0 live activeUsers after all short connections closed, got %+v", activeUsers)
+	}
+
+	// Second poll must not double-count and must age out closed connections' IPs.
+	rep2, active2, userIPs2, err := tracker.PollWithIPs(ctx)
+	if err != nil {
+		t.Fatalf("second PollWithIPs failed: %v", err)
+	}
+	if !IsEmpty(rep2) || len(active2) != 0 || len(userIPs2) != 0 {
+		t.Fatalf("expected empty second drain, got rep=%+v active=%+v ips=%+v", rep2, active2, userIPs2)
+	}
+
+	tracker.Reset()
 }

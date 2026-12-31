@@ -43,12 +43,12 @@ func newSingboxSupervisor(bin, configPath, certsDir, masterBase, workerToken str
 	}
 }
 
-func (s *SingboxSupervisor) prepareConfigLocked(configJSON string) (*stagedConfig, error) {
+func (s *SingboxSupervisor) prepareConfigLocked(configJSON string, selfSignedDomains []string) (*stagedConfig, error) {
 	trimmed := strings.TrimSpace(configJSON)
 	if trimmed == "" {
 		return &stagedConfig{stopOnly: true}, nil
 	}
-	resolved, err := selfsigned.ResolveInConfig(configJSON, s.certsDir)
+	resolved, err := selfsigned.ProvisionAndBind(configJSON, s.certsDir, selfSignedDomains)
 	if err != nil {
 		s.mu.Lock()
 		s.lastError = err.Error()
@@ -94,11 +94,16 @@ func (s *SingboxSupervisor) commitPreparedConfigLocked(sc *stagedConfig) error {
 	return s.commitStagedConfig(tmp, sc.configContent)
 }
 
-// PrepareConfig resolves local self-signed certs and validates sing-box config once without mutating the running process.
-func (s *SingboxSupervisor) PrepareConfig(configJSON string) (*stagedConfig, error) {
+// PrepareConfigWithSelfSigned provisions declared self-signed certs and validates sing-box config once without mutating the running process.
+func (s *SingboxSupervisor) PrepareConfigWithSelfSigned(configJSON string, selfSignedDomains []string) (*stagedConfig, error) {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
-	return s.prepareConfigLocked(configJSON)
+	return s.prepareConfigLocked(configJSON, selfSignedDomains)
+}
+
+// PrepareConfig validates sing-box config once without mutating the running process.
+func (s *SingboxSupervisor) PrepareConfig(configJSON string) (*stagedConfig, error) {
+	return s.PrepareConfigWithSelfSigned(configJSON, nil)
 }
 
 // CommitPreparedConfig commits a previously prepared sing-box config without repeating validation.
@@ -108,16 +113,21 @@ func (s *SingboxSupervisor) CommitPreparedConfig(sc *stagedConfig) error {
 	return s.commitPreparedConfigLocked(sc)
 }
 
-// ApplyConfig writes sing-box config (resolving local self-signed certs if needed), validates it,
-// rolls back to last-known-good on startup crash, or stops sing-box cleanly if configJSON is empty.
-func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
+// ApplyConfigWithSelfSigned provisions declared self-signed certs and applies sing-box config.
+func (s *SingboxSupervisor) ApplyConfigWithSelfSigned(configJSON string, selfSignedDomains []string) error {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
-	sc, err := s.prepareConfigLocked(configJSON)
+	sc, err := s.prepareConfigLocked(configJSON, selfSignedDomains)
 	if err != nil {
 		return err
 	}
 	return s.commitPreparedConfigLocked(sc)
+}
+
+// ApplyConfig writes sing-box config, validates it, rolls back to last-known-good on startup crash,
+// or stops sing-box cleanly if configJSON is empty.
+func (s *SingboxSupervisor) ApplyConfig(configJSON string) error {
+	return s.ApplyConfigWithSelfSigned(configJSON, nil)
 }
 
 // PreflightConfig resolves local self-signed certs and validates sing-box config without mutating the running process.

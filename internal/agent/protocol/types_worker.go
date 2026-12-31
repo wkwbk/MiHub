@@ -288,10 +288,11 @@ type SniMuxRoute struct {
 
 // SniMuxConfig configures an Agent-native TCP SNI multiplexer listening on ListenAddr:ListenPort.
 type SniMuxConfig struct {
-	ListenAddr   string        `json:"listenAddr"`
-	ListenPort   int           `json:"listenPort"`
-	Routes       []SniMuxRoute `json:"routes"`
-	FallbackAddr string        `json:"fallbackAddr,omitempty"`
+	ListenAddr    string        `json:"listenAddr"`
+	ListenPort    int           `json:"listenPort"`
+	Routes        []SniMuxRoute `json:"routes"`
+	FallbackAddr  string        `json:"fallbackAddr,omitempty"`
+	ProxyProtocol bool          `json:"proxyProtocol,omitempty"`
 }
 
 // TrafficBucket stores hourly aggregate uplink/downlink bytes for a Worker node.

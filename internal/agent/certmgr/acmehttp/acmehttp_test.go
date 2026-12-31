@@ -182,7 +182,6 @@ func TestBuiltinACMEHTTP01Flow(t *testing.T) {
 
 	st := store.New(t.TempDir())
 	issuer := NewIssuer(st, httpAddr)
-	issuer.ACMEBin = "__nonexistent_acme_sh__"
 	issuer.DirectoryURL = acmeSrv.URL + "/directory"
 	issuer.HTTPClient = acmeSrv.Client()
 
@@ -206,7 +205,6 @@ func TestInstallMasterManagedCertPEMAndRenewDueSkips(t *testing.T) {
 
 	st := store.New(t.TempDir())
 	issuer := NewIssuer(st, httpAddr)
-	issuer.ACMEBin = "__nonexistent_acme_sh__"
 	issuer.DirectoryURL = acmeSrv.URL + "/directory"
 	issuer.HTTPClient = acmeSrv.Client()
 
@@ -241,7 +239,6 @@ func TestBuiltinACMEKeyTypesAndRenewalPreservation(t *testing.T) {
 
 			st := store.New(t.TempDir())
 			issuer := NewIssuer(st, httpAddr)
-			issuer.ACMEBin = "__nonexistent_acme_sh__"
 			issuer.DirectoryURL = acmeSrv.URL + "/directory"
 			issuer.HTTPClient = acmeSrv.Client()
 

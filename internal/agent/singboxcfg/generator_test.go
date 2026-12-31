@@ -138,7 +138,7 @@ func TestEnsureAndResolveSelfSignedCert(t *testing.T) {
 		t.Fatalf("expected key file to exist: %v", err)
 	}
 
-	// Verify config resolution replaces placeholder paths
+	// Verify structured self-signed placeholder binding replaces placeholders cleanly
 	rawCfg, err := RenderSingboxConfigFullAt([]protocol.InboundSpec{{
 		ID:       "ib-hy2",
 		Tag:      "hy2-8443",
@@ -155,12 +155,15 @@ func TestEnsureAndResolveSelfSignedCert(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render failed: %v", err)
 	}
-	resolved, err := selfsigned.ResolveInConfig(rawCfg, dir)
-	if err != nil {
-		t.Fatalf("selfsigned.ResolveInConfig failed: %v", err)
+	if !strings.Contains(rawCfg, selfsigned.CertPlaceholder("bing.com")) || !strings.Contains(rawCfg, selfsigned.KeyPlaceholder("bing.com")) {
+		t.Fatalf("expected structured self-signed placeholders in raw sing-box config, got:\n%s", rawCfg)
 	}
-	if strings.Contains(resolved, selfsigned.Prefix) {
-		t.Fatalf("expected selfsigned.Prefix to be resolved to concrete dir paths, got:\n%s", resolved)
+	resolved, err := selfsigned.ProvisionAndBind(rawCfg, dir, []string{"bing.com"})
+	if err != nil {
+		t.Fatalf("selfsigned.ProvisionAndBind failed: %v", err)
+	}
+	if strings.Contains(resolved, selfsigned.CertPlaceholder("bing.com")) || strings.Contains(resolved, selfsigned.KeyPlaceholder("bing.com")) {
+		t.Fatalf("expected self-signed placeholders to be resolved to concrete dir paths, got:\n%s", resolved)
 	}
 	if !strings.Contains(resolved, "bing.com") {
 		t.Fatalf("expected resolved cert path for bing.com, got:\n%s", resolved)
@@ -383,15 +386,15 @@ func TestResolveSelfSignedInConfigResolvesEndpoints(t *testing.T) {
       "tls": {
         "enabled": true,
         "server_name": "masque.local",
-        "certificate_path": "` + selfsigned.Prefix + `masque.local/fullchain.pem",
-        "key_path": "` + selfsigned.Prefix + `masque.local/privkey.pem"
+        "certificate_path": "` + selfsigned.CertPlaceholder("masque.local") + `",
+        "key_path": "` + selfsigned.KeyPlaceholder("masque.local") + `"
       }
     }
   ]
 }`
-	resolved, err := selfsigned.ResolveInConfig(rawCfg, certsDir)
+	resolved, err := selfsigned.ProvisionAndBind(rawCfg, certsDir, []string{"masque.local"})
 	if err != nil {
-		t.Fatalf("selfsigned.ResolveInConfig failed: %v", err)
+		t.Fatalf("selfsigned.ProvisionAndBind failed: %v", err)
 	}
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(resolved), &doc); err != nil {
@@ -402,8 +405,8 @@ func TestResolveSelfSignedInConfigResolvesEndpoints(t *testing.T) {
 	tlsMap := ep0["tls"].(map[string]any)
 	certPath, _ := tlsMap["certificate_path"].(string)
 	keyPath, _ := tlsMap["key_path"].(string)
-	if strings.HasPrefix(certPath, selfsigned.Prefix) || strings.HasPrefix(keyPath, selfsigned.Prefix) {
-		t.Fatalf("expected selfsigned.Prefix resolved on endpoint, got cert=%q key=%q", certPath, keyPath)
+	if strings.Contains(certPath, "{{MIHUB_SELFSIGNED_") || strings.Contains(keyPath, "{{MIHUB_SELFSIGNED_") {
+		t.Fatalf("expected self-signed placeholders resolved on endpoint, got cert=%q key=%q", certPath, keyPath)
 	}
 	if _, err := os.Stat(certPath); err != nil {
 		t.Fatalf("expected resolved endpoint cert file to exist at %q: %v", certPath, err)

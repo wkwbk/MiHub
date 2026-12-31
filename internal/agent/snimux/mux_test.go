@@ -1,6 +1,7 @@
 package snimux
 
 import (
+	"bufio"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -12,6 +13,7 @@ import (
 	"net"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -349,4 +351,158 @@ func TestManagerApplyRollsBackNewlyBoundListenersOnError(t *testing.T) {
 		t.Fatalf("expected port %d to be released after Apply rollback: %v", p1, rebindErr)
 	}
 	_ = rebindLn.Close()
+}
+
+type bufferedConn struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (c *bufferedConn) Read(p []byte) (int, error) {
+	return c.r.Read(p)
+}
+
+func startProxyProtoEchoTLSBackend(t *testing.T, name, banner string, gotHeader chan<- string) string {
+	t.Helper()
+	cert := testCertFor(t, name)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("net.Listen: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			raw, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer conn.Close()
+				br := bufio.NewReader(conn)
+				line, err := br.ReadString('\n')
+				if err != nil {
+					return
+				}
+				select {
+				case gotHeader <- line:
+				default:
+				}
+				tlsConn := tls.Server(&bufferedConn{Conn: conn, r: br}, &tls.Config{
+					Certificates: []tls.Certificate{cert},
+				})
+				if err := tlsConn.Handshake(); err != nil {
+					return
+				}
+				defer tlsConn.Close()
+				buf := make([]byte, 16)
+				_, _ = tlsConn.Read(buf)
+				_, _ = io.WriteString(tlsConn, banner)
+			}(raw)
+		}
+	}()
+	return ln.Addr().String()
+}
+
+func TestFormatProxyProtocolV1Header(t *testing.T) {
+	cases := []struct {
+		name   string
+		remote net.Addr
+		local  net.Addr
+		want   string
+	}{
+		{
+			name:   "ipv4",
+			remote: &net.TCPAddr{IP: net.ParseIP("203.0.113.5"), Port: 54321},
+			local:  &net.TCPAddr{IP: net.ParseIP("198.51.100.2"), Port: 443},
+			want:   "PROXY TCP4 203.0.113.5 198.51.100.2 54321 443\r\n",
+		},
+		{
+			name:   "ipv4_mapped_with_dualstack_local",
+			remote: &net.TCPAddr{IP: net.ParseIP("::ffff:203.0.113.9"), Port: 40001},
+			local:  &net.TCPAddr{IP: net.IPv6unspecified, Port: 443},
+			want:   "PROXY TCP4 203.0.113.9 127.0.0.1 40001 443\r\n",
+		},
+		{
+			name:   "ipv6",
+			remote: &net.TCPAddr{IP: net.ParseIP("2001:db8::10"), Port: 51234},
+			local:  &net.TCPAddr{IP: net.ParseIP("2001:db8::1"), Port: 443},
+			want:   "PROXY TCP6 2001:db8::10 2001:db8::1 51234 443\r\n",
+		},
+		{
+			name:   "unknown_non_ip",
+			remote: &net.UnixAddr{Name: "/tmp/client.sock", Net: "unix"},
+			local:  &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 443},
+			want:   "PROXY UNKNOWN\r\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := string(formatProxyProtocolV1Header(tc.remote, tc.local)); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestManagerProxyProtocolV1ForwardsClientIPBeforeClientHello(t *testing.T) {
+	headerCh := make(chan string, 4)
+	addrA := startProxyProtoEchoTLSBackend(t, "alpha.example.com", "PP-ALPHA", headerCh)
+
+	port := pickFreePort(t)
+	mgr := NewManager(nil)
+	defer mgr.Stop()
+
+	if err := mgr.Apply([]protocol.SniMuxConfig{{
+		ListenAddr:    "127.0.0.1",
+		ListenPort:    port,
+		ProxyProtocol: true,
+		Routes: []protocol.SniMuxRoute{
+			{ServerName: "alpha.example.com", TargetAddr: addrA},
+		},
+	}}); err != nil {
+		t.Fatalf("Apply v4: %v", err)
+	}
+
+	muxAddr := mgr.AddrForPort("127.0.0.1", port)
+	if got := dialMuxAndRead(t, muxAddr, "alpha.example.com"); got != "PP-ALPHA" {
+		t.Fatalf("alpha proxy-proto route got %q, want PP-ALPHA", got)
+	}
+	select {
+	case hdr := <-headerCh:
+		if !strings.HasPrefix(hdr, "PROXY TCP4 127.0.0.1 127.0.0.1 ") || !strings.HasSuffix(hdr, " "+strconv.Itoa(port)+"\r\n") {
+			t.Fatalf("unexpected PROXY v1 IPv4 header: %q", hdr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for PROXY v1 IPv4 header")
+	}
+
+	// Optional IPv6 loopback check when host supports ::1.
+	if ln6, err := net.Listen("tcp", "[::1]:0"); err == nil {
+		_, p6Str, _ := net.SplitHostPort(ln6.Addr().String())
+		_ = ln6.Close()
+		port6, _ := strconv.Atoi(p6Str)
+		headerCh6 := make(chan string, 4)
+		addrB := startProxyProtoEchoTLSBackend(t, "beta.example.com", "PP-BETA", headerCh6)
+		if err := mgr.Apply([]protocol.SniMuxConfig{{
+			ListenAddr:    "::1",
+			ListenPort:    port6,
+			ProxyProtocol: true,
+			Routes: []protocol.SniMuxRoute{
+				{ServerName: "beta.example.com", TargetAddr: addrB},
+			},
+		}}); err != nil {
+			t.Fatalf("Apply v6: %v", err)
+		}
+		if got := dialMuxAndRead(t, mgr.AddrForPort("::1", port6), "beta.example.com"); got != "PP-BETA" {
+			t.Fatalf("beta proxy-proto v6 route got %q, want PP-BETA", got)
+		}
+		select {
+		case hdr := <-headerCh6:
+			if !strings.HasPrefix(hdr, "PROXY TCP6 ::1 ::1 ") || !strings.HasSuffix(hdr, " "+strconv.Itoa(port6)+"\r\n") {
+				t.Fatalf("unexpected PROXY v1 IPv6 header: %q", hdr)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for PROXY v1 IPv6 header")
+		}
+	}
 }

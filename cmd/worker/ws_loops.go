@@ -91,11 +91,15 @@ func (w *workerRuntime) runStatsLoop(ctx context.Context) {
 					} else {
 						if !stats.IsEmpty(sbRep) {
 							w.deltaBuf.Add(sbRep)
+							w.onlineTracker.RecordTrafficUsers(sbRep, now)
 						}
 						w.onlineTracker.SetLiveCounts(activeUsers, now)
 						addUserIPs(userIPs)
 					}
 				} else {
+					if w.sbTracker != nil {
+						w.sbTracker.Reset()
+					}
 					w.onlineTracker.SetLiveCounts(nil, now)
 				}
 			}
