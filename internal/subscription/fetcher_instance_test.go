@@ -75,6 +75,7 @@ func TestFetcherInstancesIsolateSWRCancellationAndSingleflight(t *testing.T) {
 
 	// f1 triggers an SWR background refresh that blocks on release; cancelling f1's Drain must not affect f2!
 	f1 := subscription.NewFetcher(2)
+	defer f1.DrainBackgroundRefreshes(nil)
 	f2 := subscription.NewFetcher(2)
 
 	r1 := f1.ResolveWithCache(ctx, cacheRepo, dataRepo, sub, subscription.FetchSubscriptionOptions{

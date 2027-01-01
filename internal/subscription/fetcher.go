@@ -656,8 +656,10 @@ type Fetcher struct {
 	subFetchGroup      netutil.Singleflight[FetchSubscriptionResult]
 	templateFetchGroup netutil.Singleflight[RemoteTemplateResult]
 	swrSem             chan struct{}
-	swrWG              sync.WaitGroup
 	swrMu              sync.Mutex
+	swrInFlight        map[string]struct{}
+	swrActive          int
+	swrDone            chan struct{}
 	swrParentCtx       context.Context
 	swrCancel          context.CancelFunc
 }
@@ -674,30 +676,24 @@ func NewFetcher(swrConcurrency int) *Fetcher {
 
 var defaultFetcher = NewFetcher(defaultSWRConcurrency)
 
-func (f *Fetcher) getSWRParentContext() context.Context {
-	f.swrMu.Lock()
-	defer f.swrMu.Unlock()
-	if f.swrParentCtx == nil {
-		f.swrParentCtx, f.swrCancel = context.WithCancel(context.Background())
-	}
-	return f.swrParentCtx
-}
-
 // DrainBackgroundRefreshes waits for in-flight SWR background refreshes on f until all finish or ctx expires,
 // cancelling only f's remaining background refreshes when ctx is done.
 func (f *Fetcher) DrainBackgroundRefreshes(ctx context.Context) {
 	if f == nil {
 		return
 	}
-	if ctx == nil {
-		f.swrWG.Wait()
+	f.swrMu.Lock()
+	done := f.swrDone
+	if f.swrActive == 0 || done == nil {
+		f.swrMu.Unlock()
 		return
 	}
-	done := make(chan struct{})
-	go func() {
-		f.swrWG.Wait()
-		close(done)
-	}()
+	f.swrMu.Unlock()
+
+	if ctx == nil {
+		<-done
+		return
+	}
 	select {
 	case <-done:
 	case <-ctx.Done():
@@ -860,18 +856,46 @@ func (f *Fetcher) scheduleSWRRefresh(
 	if f == nil || id == "" || cacheRepo == nil {
 		return
 	}
+	sfKey := fmt.Sprintf("%p:%s", cacheRepo, cacheKey)
+
+	f.swrMu.Lock()
+	if f.swrInFlight == nil {
+		f.swrInFlight = make(map[string]struct{})
+	}
+	if _, exists := f.swrInFlight[sfKey]; exists {
+		f.swrMu.Unlock()
+		return
+	}
 	select {
 	case f.swrSem <- struct{}{}:
 	default:
+		f.swrMu.Unlock()
 		return
 	}
+	f.swrInFlight[sfKey] = struct{}{}
+	if f.swrParentCtx == nil {
+		f.swrParentCtx, f.swrCancel = context.WithCancel(context.Background())
+	}
+	parentCtx := f.swrParentCtx
+	if f.swrActive == 0 {
+		f.swrDone = make(chan struct{})
+	}
+	f.swrActive++
+	f.swrMu.Unlock()
+
 	subCopy := maps.Clone(sub)
-	parentCtx := f.getSWRParentContext()
-	sfKey := fmt.Sprintf("%p:%s", cacheRepo, cacheKey)
-	f.swrWG.Add(1)
 	go func() {
-		defer f.swrWG.Done()
-		defer func() { <-f.swrSem }()
+		defer func() {
+			<-f.swrSem
+			f.swrMu.Lock()
+			delete(f.swrInFlight, sfKey)
+			f.swrActive--
+			if f.swrActive == 0 && f.swrDone != nil {
+				close(f.swrDone)
+				f.swrDone = nil
+			}
+			f.swrMu.Unlock()
+		}()
 		bgCtx, cancel := context.WithTimeout(parentCtx, 20*time.Second)
 		defer cancel()
 		_, _, _ = f.subFetchGroup.Do(bgCtx, sfKey, 20*time.Second, func(leaderCtx context.Context) (FetchSubscriptionResult, error) {

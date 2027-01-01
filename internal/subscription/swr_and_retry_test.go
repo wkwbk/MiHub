@@ -167,6 +167,110 @@ func TestSWRFreshStaleBackgroundSingleflightAndForceRefresh(t *testing.T) {
 	}
 }
 
+func TestSWRInFlightKeyDeduplicationDoesNotStarveSemaphore(t *testing.T) {
+	ctx := context.Background()
+	cacheRepo, dataRepo := openTestCacheAndData(t)
+
+	fetcher := NewFetcher(2)
+	t.Cleanup(func() { fetcher.DrainBackgroundRefreshes(nil) })
+
+	var hitsA, hitsB atomic.Int32
+	aStarted := make(chan struct{}, 1)
+	releaseA := make(chan struct{})
+	var closeAOnce sync.Once
+	unblockA := func() { closeAOnce.Do(func() { close(releaseA) }) }
+	t.Cleanup(unblockA)
+
+	srvA := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hitsA.Add(1)
+		select {
+		case aStarted <- struct{}{}:
+		default:
+		}
+		<-releaseA
+		_, _ = w.Write([]byte(base64.StdEncoding.EncodeToString([]byte("trojan://pass@1.1.1.1:443#SubA-V2"))))
+	}))
+	defer srvA.Close()
+
+	srvB := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hitsB.Add(1)
+		_, _ = w.Write([]byte(base64.StdEncoding.EncodeToString([]byte("trojan://pass@2.2.2.2:443#SubB-V2"))))
+	}))
+	defer srvB.Close()
+
+	seedStale := func(id, nodeName string) {
+		t.Helper()
+		ir := core.ParseURLToNodeIR("trojan://pass@9.9.9.9:443#"+nodeName, core.ParseNodeIROptions{})
+		aged := cachedSubNodesPayload{
+			Nodes:         []string{ir.SourceURL},
+			NodeIRs:       []*core.NodeIR{ir},
+			NodeCount:     1,
+			RealNodeCount: 1,
+			UpdatedAt:     time.Now().Add(-10 * time.Minute).UTC().Format("2006-01-02T15:04:05.000Z"),
+			CachedAtMs:    time.Now().Add(-10 * time.Minute).UnixMilli(),
+		}
+		expMs := time.Now().Add(1 * time.Hour).UnixMilli()
+		if err := cacheRepo.PutJSON(ctx, repo.BuildSubscriptionNodeCacheKey(id), aged, &expMs); err != nil {
+			t.Fatalf("PutJSON aged %s: %v", id, err)
+		}
+		cacheRepo.RuntimeSet(repo.RuntimePrefixSubNodes+id, &aged, time.Hour)
+	}
+
+	subA := map[string]any{"id": "sub-sem-a", "name": "SubA", "url": srvA.URL + "/sub"}
+	subB := map[string]any{"id": "sub-sem-b", "name": "SubB", "url": srvB.URL + "/sub"}
+	seedStale("sub-sem-a", "SubA-V1")
+	seedStale("sub-sem-b", "SubB-V1")
+
+	opts := FetchSubscriptionOptions{
+		CacheTTL:     5 * time.Minute,
+		StaleTTL:     1 * time.Hour,
+		AllowPrivate: true,
+	}
+
+	// 10 concurrent stale reads on subA must consume only 1 of the 2 swrSem slots.
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res := fetcher.ResolveWithCache(ctx, cacheRepo, dataRepo, subA, opts)
+			if !res.Success || !res.StaleRevalidating {
+				t.Errorf("expected stale HIT for subA, got %+v", res)
+			}
+		}()
+	}
+	wg.Wait()
+
+	select {
+	case <-aStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for subA SWR refresh to start")
+	}
+
+	// While subA is still blocked, subB must still acquire the remaining swrSem slot immediately.
+	resB := fetcher.ResolveWithCache(ctx, cacheRepo, dataRepo, subB, opts)
+	if !resB.Success || !resB.StaleRevalidating {
+		t.Fatalf("expected stale HIT for subB, got %+v", resB)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for hitsB.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if hitsB.Load() != 1 {
+		t.Fatalf("expected subB SWR refresh not to be starved by subA burst (hitsB=1), got %d", hitsB.Load())
+	}
+
+	unblockA()
+	drainCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	fetcher.DrainBackgroundRefreshes(drainCtx)
+
+	if got := hitsA.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 upstream SWR hit for subA, got %d", got)
+	}
+}
+
 func TestSmartRetryClassification(t *testing.T) {
 	ctx := context.Background()
 
