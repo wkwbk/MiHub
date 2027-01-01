@@ -11,6 +11,7 @@ import (
 
 	"github.com/wkwbk/MiHub/internal/agent/protocol"
 	"github.com/wkwbk/MiHub/internal/agent/xraycfg"
+	"github.com/wkwbk/MiHub/internal/logging"
 )
 
 func normalizeUserSpec(
@@ -233,6 +234,11 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if len(parts) == 1 && parts[0] == "batch" {
+		s.handleBatchUsers(w, r)
+		return
+	}
+
 	if len(parts) == 1 && parts[0] == "preview-scope" {
 		if r.Method != http.MethodPost {
 			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -377,6 +383,217 @@ func (s *MasterServer) handleUserSubroutes(w http.ResponseWriter, r *http.Reques
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+func (s *MasterServer) handleBatchUsers(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	var req struct {
+		Action string                 `json:"action"` // enable | disable | reset_traffic | set_scope | delete
+		IDs    []string               `json:"ids"`
+		Scope  *protocol.InboundScope `json:"scope,omitempty"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	action := strings.ToLower(strings.TrimSpace(req.Action))
+	switch action {
+	case "enable", "disable", "reset_traffic", "set_scope", "delete":
+	default:
+		writeError(w, http.StatusBadRequest, "invalid batch action (use enable, disable, reset_traffic, set_scope, delete)")
+		return
+	}
+
+	seen := make(map[string]bool, len(req.IDs))
+	ids := make([]string, 0, len(req.IDs))
+	for _, raw := range req.IDs {
+		id := strings.TrimSpace(raw)
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		writeError(w, http.StatusBadRequest, "ids cannot be empty")
+		return
+	}
+
+	var normScope protocol.InboundScope
+	if action == "set_scope" {
+		if req.Scope == nil {
+			writeError(w, http.StatusBadRequest, "scope is required for set_scope action")
+			return
+		}
+		var err error
+		normScope, err = req.Scope.Normalized()
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+
+	s.mu.Lock()
+	now := time.Now()
+	nowMs := now.UnixMilli()
+	nowISO := now.UTC().Format(time.RFC3339)
+
+	prevUsers := make(map[string]*protocol.UserSpec, len(ids))
+	affectedWorkers := make(map[string]struct{})
+	updatedUsers := make([]protocol.UserSpec, 0, len(ids))
+	deletedIDs := make([]string, 0, len(ids))
+	mutated := false
+
+	for _, id := range ids {
+		existing, ok := s.state.Users[id]
+		if !ok || existing == nil {
+			continue
+		}
+		prevUsers[id] = existing
+		oldWorkers := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(existing))
+		wasActive := !isUserInactiveAt(*existing, nowMs)
+
+		switch action {
+		case "enable":
+			cp := *existing
+			if !cp.Enable {
+				cp.Enable = true
+				cp.UpdatedAt = nowISO
+				s.state.Users[id] = &cp
+				mutated = true
+				for wid := range oldWorkers {
+					affectedWorkers[wid] = struct{}{}
+				}
+				for wid := range s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(&cp)) {
+					affectedWorkers[wid] = struct{}{}
+				}
+			}
+			updatedUsers = append(updatedUsers, s.hydrateUserLocked(&cp, now))
+
+		case "disable":
+			cp := *existing
+			if cp.Enable {
+				cp.Enable = false
+				cp.UpdatedAt = nowISO
+				s.state.Users[id] = &cp
+				mutated = true
+				for wid := range oldWorkers {
+					affectedWorkers[wid] = struct{}{}
+				}
+				s.kickUserOnWorkersLocked(&cp, oldWorkers, "kick-batch-disable", now)
+			}
+			updatedUsers = append(updatedUsers, s.hydrateUserLocked(&cp, now))
+
+		case "reset_traffic":
+			cp := *existing
+			cp.Up = 0
+			cp.Down = 0
+			cp.QuotaDisabled = false
+			if cp.ResetDay > 0 {
+				cp.LastResetAt = nowMs
+			}
+			if !cp.Enable && (cp.ExpiryTime == 0 || cp.ExpiryTime > nowMs) {
+				cp.Enable = true
+			}
+			cp.UpdatedAt = nowISO
+			s.state.Users[id] = &cp
+			mutated = true
+			if !wasActive && !isUserInactiveAt(cp, nowMs) {
+				for wid := range s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(&cp)) {
+					affectedWorkers[wid] = struct{}{}
+				}
+			}
+			updatedUsers = append(updatedUsers, s.hydrateUserLocked(&cp, now))
+
+		case "set_scope":
+			cp := *existing
+			cp.Scope = normScope
+			cp.UpdatedAt = nowISO
+			s.state.Users[id] = &cp
+			mutated = true
+			newWorkers := s.affectedWorkersForInboundsLocked(s.userAuthorizedInboundIDsLocked(&cp))
+			for wid := range oldWorkers {
+				affectedWorkers[wid] = struct{}{}
+			}
+			for wid := range newWorkers {
+				affectedWorkers[wid] = struct{}{}
+			}
+			kickTargets := make(map[string]struct{})
+			if wasActive && isUserInactiveAt(cp, nowMs) {
+				for wid := range oldWorkers {
+					kickTargets[wid] = struct{}{}
+				}
+			} else {
+				for wid := range oldWorkers {
+					if _, still := newWorkers[wid]; !still {
+						kickTargets[wid] = struct{}{}
+					}
+				}
+			}
+			if len(kickTargets) > 0 {
+				s.kickUserOnWorkersLocked(&cp, kickTargets, "kick-batch-scope", now)
+			}
+			updatedUsers = append(updatedUsers, s.hydrateUserLocked(&cp, now))
+
+		case "delete":
+			delete(s.state.Users, id)
+			delete(s.ipLimitStrikes, id)
+			for bk := range s.dirtyMemberTraffic {
+				if bk.MemberID == id {
+					delete(s.dirtyMemberTraffic, bk)
+				}
+			}
+			s.kickUserOnWorkersLocked(existing, oldWorkers, "kick-batch-del", now)
+			for wid := range oldWorkers {
+				affectedWorkers[wid] = struct{}{}
+			}
+			deletedIDs = append(deletedIDs, id)
+			mutated = true
+		}
+	}
+
+	if len(affectedWorkers) > 0 {
+		s.bumpWorkersLocked(affectedWorkers, nowMs)
+	}
+	if mutated {
+		s.markDirtyTablesLocked(tableUsers)
+		if saveErr := s.saveStateWithContextLocked(r.Context()); saveErr != nil {
+			for uid, prev := range prevUsers {
+				s.state.Users[uid] = prev
+			}
+			s.mu.Unlock()
+			writeInternalError(w, r, http.StatusInternalServerError, "api", "users.batch", saveErr, "failed to persist batch user update")
+			return
+		}
+	}
+	for wid := range affectedWorkers {
+		s.signalWorkerSessionLocked(wid)
+	}
+	store := s.store
+	s.mu.Unlock()
+
+	if len(deletedIDs) > 0 && store != nil && store.Writer != nil {
+		for _, deletedID := range deletedIDs {
+			_, _ = store.Writer.ExecContext(r.Context(), `DELETE FROM agent_member_traffic_history WHERE member_id = ?`, deletedID)
+		}
+	}
+
+	logging.L(r.Context(), "api").InfoContext(
+		r.Context(),
+		"users batch completed",
+		"op", "user.batch",
+		"action", action,
+		"worker_count", len(affectedWorkers),
+		"updated", len(updatedUsers),
+		"deleted", len(deletedIDs),
+	)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":      true,
+		"action":       action,
+		"updatedUsers": updatedUsers,
+		"deletedIds":   deletedIDs,
+	})
 }
 
 type userTrafficHistoryPoint struct {

@@ -57,6 +57,7 @@ import { Label } from '@/components/ui/label/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import DatePicker from '@/components/ui/DatePicker.vue';
 import TagInput from '@/components/ui/TagInput.vue';
 import SettingHelpTip from '@/components/settings/SettingHelpTip.vue';
 import { isValidHttpUrlString } from '@/core/utils/url-validators.js';
@@ -202,6 +203,13 @@ const CLIENT_FAMILY_OPTIONS = [
   { id: 'quanx', label: 'Quantumult X' },
   { id: 'v2ray', label: 'V2Ray / v2rayN' },
 ] as const;
+
+const subExpiryPresets = computed(() => [
+  { label: t('profileModal.expiresPreset7d'), days: 7 },
+  { label: t('profileModal.expiresPreset30d'), days: 30 },
+  { label: t('profileModal.expiresPreset90d'), days: 90 },
+  { label: t('profileModal.expiresPreset1y'), years: 1 },
+]);
 
 const memberForm = reactive({
   kind: 'standard' as SubUserKind,
@@ -1226,11 +1234,17 @@ function handleMemberCardContextMenu(event: MouseEvent, item: SubUserOutletItem)
                     v-model="memberForm.name"
                     :placeholder="t('members.dialogNamePlaceholder')"
                     data-testid="member-dialog-name-input"
+                    size="sm"
                   />
                 </label>
                 <label class="flex flex-col gap-1.5">
                   <span class="text-fg-muted">{{ t('members.tokenLabel') }}</span>
-                  <Input v-model="memberForm.token" :placeholder="t('members.tokenPlaceholder')" class="font-mono" />
+                  <Input
+                    v-model="memberForm.token"
+                    :placeholder="t('members.tokenPlaceholder')"
+                    class="font-mono"
+                    size="sm"
+                  />
                 </label>
 
                 <div class="sm:col-span-2 space-y-1.5">
@@ -1239,6 +1253,7 @@ function handleMemberCardContextMenu(event: MouseEvent, item: SubUserOutletItem)
                     v-model="memberForm.tags"
                     :placeholder="t('members.tagsPlaceholder')"
                     data-testid="member-dialog-tags-input"
+                    size="sm"
                   />
                 </div>
 
@@ -1314,16 +1329,17 @@ function handleMemberCardContextMenu(event: MouseEvent, item: SubUserOutletItem)
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="flex flex-col gap-1.5">
                 <span class="text-fg-muted">{{ t('members.maxUsesLabel') }}</span>
-                <Input v-model.number="memberForm.maxUses" min="0" type="number" />
+                <Input v-model.number="memberForm.maxUses" min="0" size="sm" type="number" />
               </label>
               <label class="flex flex-col gap-1.5">
                 <span class="text-fg-muted">{{ t('members.graceSecondsLabel') }}</span>
-                <Input v-model.number="memberForm.graceSeconds" max="86400" min="0" type="number" />
+                <Input v-model.number="memberForm.graceSeconds" max="86400" min="0" size="sm" type="number" />
               </label>
-              <label class="flex flex-col gap-1.5">
+              <div class="flex flex-col gap-1.5">
                 <span class="text-fg-muted">{{ t('members.expireModeLabel') }}</span>
                 <Select
                   :model-value="memberForm.expireMode"
+                  data-testid="member-dialog-expire-mode-select"
                   @update:model-value="(v) => (memberForm.expireMode = v as UserSubExpireMode)"
                 >
                   <SelectTrigger size="sm">
@@ -1336,30 +1352,38 @@ function handleMemberCardContextMenu(event: MouseEvent, item: SubUserOutletItem)
                     <SelectItem value="fixed">{{ t('members.expireModeFixed') }}</SelectItem>
                   </SelectContent>
                 </Select>
-              </label>
+              </div>
               <label
                 v-if="memberForm.expireMode === 'after_first_use' || memberForm.expireMode === 'duration'"
                 class="flex flex-col gap-1.5"
               >
                 <span class="text-fg-muted">{{ t('members.expireDurationHoursLabel') }}</span>
-                <Input v-model.number="memberForm.expireDurationHours" min="1" type="number" />
+                <Input v-model.number="memberForm.expireDurationHours" min="1" size="sm" type="number" />
               </label>
-              <label v-else-if="memberForm.expireMode === 'fixed'" class="flex flex-col gap-1.5">
+              <div v-else-if="memberForm.expireMode === 'fixed'" class="flex flex-col gap-1.5">
                 <span class="text-fg-muted">{{ t('members.dialogExpiryLabel') }}</span>
-                <Input v-model="memberForm.subExpiryDate" type="date" />
-              </label>
+                <DatePicker
+                  v-model="memberForm.subExpiryDate"
+                  :aria-label="t('members.dialogExpiryLabel')"
+                  :placeholder="t('members.expiryNever')"
+                  :presets="subExpiryPresets"
+                  clearable
+                  data-testid="member-dialog-expiry-picker"
+                  size="sm"
+                />
+              </div>
 
               <label class="flex flex-col gap-1.5">
                 <span class="text-fg-muted">{{ t('members.maxUniqueIpsLabel') }}</span>
-                <Input v-model.number="memberForm.maxUniqueIps" min="0" type="number" />
+                <Input v-model.number="memberForm.maxUniqueIps" min="0" size="sm" type="number" />
               </label>
               <label class="flex flex-col gap-1.5">
                 <span class="text-fg-muted">{{ t('members.ipWindowHoursLabel') }}</span>
-                <Input v-model.number="memberForm.ipWindowHours" min="1" type="number" />
+                <Input v-model.number="memberForm.ipWindowHours" min="1" size="sm" type="number" />
               </label>
               <label class="flex flex-col gap-1.5">
                 <span class="text-fg-muted">{{ t('members.passcodeLabel') }}</span>
-                <Input v-model="memberForm.passcode" :placeholder="t('members.passcodePlaceholder')" />
+                <Input v-model="memberForm.passcode" :placeholder="t('members.passcodePlaceholder')" size="sm" />
               </label>
               <label class="flex flex-col gap-1.5">
                 <span class="text-fg-muted">{{ t('members.lockedTargetLabel') }}</span>
@@ -1462,6 +1486,7 @@ function handleMemberCardContextMenu(event: MouseEvent, item: SubUserOutletItem)
                     data-testid="member-dialog-fetch-min-interval-input"
                     max="1440"
                     min="0"
+                    size="sm"
                     type="number"
                   />
                 </label>
@@ -1505,6 +1530,7 @@ function handleMemberCardContextMenu(event: MouseEvent, item: SubUserOutletItem)
                     v-model="memberForm.portalRedirectUrl"
                     data-testid="member-dialog-portal-redirect-input"
                     placeholder="https://example.com"
+                    size="sm"
                     type="url"
                   />
                 </label>

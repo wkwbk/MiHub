@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { extname, join, relative, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
@@ -239,5 +241,32 @@ describe('DatePicker UI component', () => {
     expect(dialog.textContent).toContain('Now');
     expect(dialog.textContent).toContain('OK');
     expect(dialog.textContent).toContain('Clear');
+  });
+
+  it('enforces unified DatePicker usage with zero native date/datetime-local inputs across web/src', () => {
+    const webRoot = resolve(__dirname, '../..');
+    const srcDir = resolve(webRoot, 'src');
+    const violations = [];
+    const nativeDateRe = /<(?:input|Input)\b[^>]*\btype\s*=\s*["'](?:date|datetime-local)["']/gi;
+
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir)) {
+        const full = join(dir, entry);
+        if (statSync(full).isDirectory()) {
+          walk(full);
+          continue;
+        }
+        const ext = extname(full);
+        if (ext !== '.vue' && ext !== '.ts') continue;
+        const content = readFileSync(full, 'utf8');
+        const matches = content.match(nativeDateRe);
+        if (matches && matches.length > 0) {
+          violations.push(`${relative(webRoot, full).replaceAll('\\', '/')}: ${matches.join(', ')}`);
+        }
+      }
+    };
+
+    walk(srcDir);
+    expect(violations).toEqual([]);
   });
 });

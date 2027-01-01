@@ -6,7 +6,7 @@ import { useDataStore } from '@/stores/useDataStore.js';
 import { closeContextMenu, useContextMenuState } from '@/composables/useContextMenu.js';
 import MembersView from '@/views/MembersView.vue';
 import { mountWithPlugins } from '../helpers/mount.js';
-import { DIALOG_STUBS, TeleportStub } from '../helpers/stubs.js';
+import { DIALOG_STUBS, PASSIVE_SELECT_STUBS, TeleportStub } from '../helpers/stubs.js';
 
 const { apiGetMock, apiPostMock } = vi.hoisted(() => ({
   apiGetMock: vi.fn(),
@@ -247,6 +247,52 @@ describe('MembersView (Pure Subscription Users)', () => {
     ]);
     expect(state.items[state.items.length - 1].destructive).toBe(true);
 
+    wrapper.unmount();
+  });
+
+  it('uses custom DatePicker instead of native date input for fixed subscription link expiry', async () => {
+    const router = await createMembersRouter();
+    const { wrapper } = mountWithPlugins(MembersView, {
+      router,
+      queryClient: true,
+      stubs: {
+        ...DIALOG_STUBS,
+        ...PASSIVE_SELECT_STUBS,
+        Teleport: TeleportStub,
+        DatePicker: {
+          props: ['modelValue', 'presets'],
+          emits: ['update:modelValue'],
+          template:
+            '<button type="button" data-testid="member-dialog-expiry-picker" @click="$emit(\'update:modelValue\', \'2027-08-15\')">{{ modelValue }}</button>',
+        },
+      },
+    });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="members-view-create-btn"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="member-dialog-name-input"]').setValue('Fixed Expiry Link');
+    await wrapper.get('[data-testid="member-dialog-tab-policies"]').trigger('click');
+    await flushPromises();
+
+    const expireSelect = wrapper.getComponent('[data-testid="member-dialog-expire-mode-select"]');
+    await expireSelect.vm.$emit('update:modelValue', 'fixed');
+    await flushPromises();
+
+    expect(wrapper.find('input[type="date"]').exists()).toBe(false);
+    const picker = wrapper.get('[data-testid="member-dialog-expiry-picker"]');
+    await picker.trigger('click');
+    await wrapper.get('[data-testid="member-dialog-submit-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(apiPostMock).toHaveBeenCalledWith(
+      '/api/sub-users',
+      expect.objectContaining({
+        name: 'Fixed Expiry Link',
+        expireMode: 'fixed',
+        expiresAt: Date.parse('2027-08-15T23:59:59.999Z'),
+      }),
+    );
     wrapper.unmount();
   });
 });

@@ -1,18 +1,49 @@
 <script lang="ts" setup>
-import { computed, ref } from 'vue';
-import { Activity, BarChart3, Copy, Link2, Pencil, Plus, RotateCcw, Trash2, Users, WifiOff } from '@lucide/vue';
-import type { InboundSpec, UserSpec, WorkerInfo } from '@/core/agent-types.js';
-import { deleteAgentUser, kickAgentUser, resetAgentUserTraffic, toggleAgentUser } from '@/lib/agent-api.js';
+import { computed, ref, watch } from 'vue';
+import {
+  Activity,
+  BarChart3,
+  Copy,
+  Layers,
+  Link2,
+  Loader2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Users,
+  WifiOff,
+} from '@lucide/vue';
+import type { InboundScope, InboundSpec, UserSpec, WorkerInfo } from '@/core/agent-types.js';
+import {
+  batchAgentUsers,
+  deleteAgentUser,
+  kickAgentUser,
+  resetAgentUserTraffic,
+  toggleAgentUser,
+} from '@/lib/agent-api.js';
+import { createDefaultInboundScope, normalizeInboundScope } from '@/core/domain/inbound-scope.js';
 import { formatBytes } from '@/core/utils/format-utils.js';
 import { copyTextToClipboard } from '@/utils/clipboard.js';
 import { useI18n } from '@/i18n/index.js';
 import { confirmAction } from '@/composables/useConfirm.js';
 import { openContextMenu, type ContextMenuItem } from '@/composables/useContextMenu.js';
 import PanelHeaderCard from '@/components/shared/PanelHeaderCard.vue';
+import InboundScopeSelector from '@/components/agents/InboundScopeSelector.vue';
 import { SearchInput } from '@/components/ui/search-input/index.js';
 import { FilterChip } from '@/components/ui/filter-chip/index.js';
 import { Badge } from '@/components/ui/badge/index.js';
 import { Button } from '@/components/ui/button/index.js';
+import { Checkbox } from '@/components/ui/checkbox/index.js';
+import {
+  Dialog,
+  DialogBody,
+  DialogCloseButton,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import TrafficPair from '@/components/shared/TrafficPair.vue';
 import MoreActionsMenu from '@/components/shared/MoreActionsMenu.vue';
@@ -45,6 +76,12 @@ const { t, locale } = useI18n();
 const searchQuery = ref('');
 const tagFilter = ref('');
 const busyId = ref('');
+const selectedIds = ref<string[]>([]);
+const lastClickedIndex = ref<number | null>(null);
+let lastCheckboxShift = false;
+const batchBusy = ref(false);
+const batchScopeModalOpen = ref(false);
+const batchScopeForm = ref<InboundScope>(createDefaultInboundScope());
 
 const allTags = computed(() => {
   const set = new Set<string>();
@@ -71,6 +108,202 @@ const filteredUsers = computed(() => {
     return true;
   });
 });
+
+const selectedIdSet = computed(() => new Set(selectedIds.value));
+const allSelected = computed(
+  () => filteredUsers.value.length > 0 && filteredUsers.value.every((u) => selectedIdSet.value.has(u.id)),
+);
+const someSelected = computed(
+  () => filteredUsers.value.some((u) => selectedIdSet.value.has(u.id)) && !allSelected.value,
+);
+
+watch(
+  filteredUsers,
+  (list) => {
+    const visible = new Set(list.map((u) => u.id));
+    const pruned = selectedIds.value.filter((id) => visible.has(id));
+    if (pruned.length !== selectedIds.value.length) {
+      selectedIds.value = pruned;
+    }
+    lastClickedIndex.value = null;
+  },
+  { flush: 'sync' },
+);
+
+function toggleSelectAll() {
+  if (allSelected.value) {
+    selectedIds.value = [];
+  } else {
+    selectedIds.value = filteredUsers.value.map((u) => u.id);
+  }
+  lastClickedIndex.value = null;
+}
+
+function toggleSelectRow(id: string, index: number, shiftKey = false) {
+  if (shiftKey && lastClickedIndex.value !== null && lastClickedIndex.value < filteredUsers.value.length) {
+    const start = Math.min(lastClickedIndex.value, index);
+    const end = Math.max(lastClickedIndex.value, index);
+    const next = new Set(selectedIds.value);
+    for (let i = start; i <= end; i++) {
+      const item = filteredUsers.value[i];
+      if (item) next.add(item.id);
+    }
+    selectedIds.value = Array.from(next);
+    lastClickedIndex.value = index;
+    return;
+  }
+  if (selectedIdSet.value.has(id)) {
+    selectedIds.value = selectedIds.value.filter((x) => x !== id);
+  } else {
+    selectedIds.value = [...selectedIds.value, id];
+  }
+  lastClickedIndex.value = index;
+}
+
+function handleCheckboxUpdate(id: string, index: number) {
+  const shiftKey = lastCheckboxShift;
+  lastCheckboxShift = false;
+  toggleSelectRow(id, index, shiftKey);
+}
+
+function handleRowClick(event: MouseEvent, u: UserSpec, index: number) {
+  if (!event.shiftKey) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('button, a, input, select, textarea, [role="switch"], [role="checkbox"], [role="menuitem"]')) {
+    return;
+  }
+  event.preventDefault();
+  toggleSelectRow(u.id, index, true);
+}
+
+async function runBatchAction(action: 'enable' | 'disable') {
+  if (selectedIds.value.length === 0 || batchBusy.value) return;
+  batchBusy.value = true;
+  try {
+    const res = await batchAgentUsers({ action, ids: [...selectedIds.value] });
+    if (!res.success) {
+      emit('flash', res.error || t('agents.users.batchFailed'), true);
+      return;
+    }
+    const count = res.updatedUsers?.length ?? selectedIds.value.length;
+    const actionLabel =
+      action === 'enable' ? t('agents.users.batchActionEnable') : t('agents.users.batchActionDisable');
+    emit('flash', t('agents.users.batchSuccess', { action: actionLabel, count }));
+    selectedIds.value = [];
+    emit('refresh');
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.users.batchFailed'), true);
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+async function confirmBatchResetTraffic() {
+  if (selectedIds.value.length === 0 || batchBusy.value) return;
+  const count = selectedIds.value.length;
+  const confirmed = await confirmAction({
+    title: t('agents.users.batchResetConfirmTitle'),
+    message: t('agents.users.batchResetConfirmMessage', { count }),
+    confirmText: t('members.resetTrafficConfirmBtn'),
+    cancelText: t('members.cancel'),
+    variant: 'warning',
+  });
+  if (!confirmed) return;
+  batchBusy.value = true;
+  try {
+    const res = await batchAgentUsers({ action: 'reset_traffic', ids: [...selectedIds.value] });
+    if (!res.success) {
+      emit('flash', res.error || t('agents.users.batchFailed'), true);
+      return;
+    }
+    emit(
+      'flash',
+      t('agents.users.batchSuccess', {
+        action: t('agents.users.batchActionResetTraffic'),
+        count: res.updatedUsers?.length ?? count,
+      }),
+    );
+    selectedIds.value = [];
+    emit('refresh');
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.users.batchFailed'), true);
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+async function confirmBatchDelete() {
+  if (selectedIds.value.length === 0 || batchBusy.value) return;
+  const count = selectedIds.value.length;
+  const confirmed = await confirmAction({
+    title: t('agents.users.batchDeleteConfirmTitle'),
+    message: t('agents.users.batchDeleteConfirmMessage', { count }),
+    confirmText: t('members.deleteConfirmBtn'),
+    cancelText: t('members.cancel'),
+    variant: 'danger',
+  });
+  if (!confirmed) return;
+  batchBusy.value = true;
+  try {
+    const res = await batchAgentUsers({ action: 'delete', ids: [...selectedIds.value] });
+    if (!res.success) {
+      emit('flash', res.error || t('agents.users.batchFailed'), true);
+      return;
+    }
+    emit(
+      'flash',
+      t('agents.users.batchSuccess', {
+        action: t('agents.users.batchActionDelete'),
+        count: res.deletedIds?.length ?? count,
+      }),
+    );
+    selectedIds.value = [];
+    emit('refresh');
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.users.batchFailed'), true);
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+function openBatchScopeDialog() {
+  if (selectedIds.value.length === 0 || batchBusy.value) return;
+  const firstSelected = filteredUsers.value.find((u) => selectedIdSet.value.has(u.id));
+  batchScopeForm.value = firstSelected?.scope
+    ? normalizeInboundScope(firstSelected.scope)
+    : createDefaultInboundScope();
+  batchScopeModalOpen.value = true;
+}
+
+async function submitBatchScope() {
+  if (selectedIds.value.length === 0 || batchBusy.value) return;
+  batchBusy.value = true;
+  try {
+    const res = await batchAgentUsers({
+      action: 'set_scope',
+      ids: [...selectedIds.value],
+      scope: normalizeInboundScope(batchScopeForm.value),
+    });
+    if (!res.success) {
+      emit('flash', res.error || t('agents.users.batchFailed'), true);
+      return;
+    }
+    emit(
+      'flash',
+      t('agents.users.batchSuccess', {
+        action: t('agents.users.batchActionScope'),
+        count: res.updatedUsers?.length ?? selectedIds.value.length,
+      }),
+    );
+    batchScopeModalOpen.value = false;
+    selectedIds.value = [];
+    emit('refresh');
+  } catch (err) {
+    emit('flash', err instanceof Error ? err.message : t('agents.users.batchFailed'), true);
+  } finally {
+    batchBusy.value = false;
+  }
+}
 
 function usedBytes(u: UserSpec): number {
   return (u.up || 0) + (u.down || 0);
@@ -331,10 +564,90 @@ function handleUserContextMenu(event: MouseEvent, u: UserSpec): void {
 
       <div v-else class="bezel-card overflow-hidden">
         <div class="bezel-card-inner overflow-hidden">
+          <!-- Contextual Batch Selection Toolbar -->
+          <div
+            v-if="selectedIds.length > 0"
+            class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-inset/70 px-3.5 py-2 text-xs"
+            data-testid="agent-users-batch-bar"
+          >
+            <div class="flex items-center gap-2">
+              <span class="font-medium text-fg" data-testid="agent-users-batch-count">
+                {{ t('agents.users.selectedCount', { count: selectedIds.length }) }}
+              </span>
+              <span class="hidden sm:inline text-[11px] text-fg-subtle">
+                {{ t('agents.modals.cloudflare.shiftSelectHint') }}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button
+                :disabled="batchBusy"
+                class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="agent-users-batch-enable"
+                type="button"
+                @click="runBatchAction('enable')"
+              >
+                {{ t('agents.users.batchEnable') }}
+              </button>
+              <button
+                :disabled="batchBusy"
+                class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="agent-users-batch-disable"
+                type="button"
+                @click="runBatchAction('disable')"
+              >
+                {{ t('agents.users.batchDisable') }}
+              </button>
+              <button
+                :disabled="batchBusy"
+                class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="agent-users-batch-scope"
+                type="button"
+                @click="openBatchScopeDialog"
+              >
+                {{ t('agents.users.batchScope') }}
+              </button>
+              <button
+                :disabled="batchBusy"
+                class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-fg-muted hover:border-line-strong hover:bg-hover hover:text-fg transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="agent-users-batch-reset-traffic"
+                type="button"
+                @click="confirmBatchResetTraffic"
+              >
+                {{ t('agents.users.batchResetTraffic') }}
+              </button>
+              <button
+                :disabled="batchBusy"
+                class="inline-flex h-7 px-2.5 items-center justify-center whitespace-nowrap rounded-md border border-line bg-transparent text-xs font-medium text-status-danger hover:border-status-danger-border hover:bg-status-danger-bg transition-colors disabled:opacity-50 cursor-pointer"
+                data-testid="agent-users-batch-delete"
+                type="button"
+                @click="confirmBatchDelete"
+              >
+                {{ t('agents.users.batchDelete') }}
+              </button>
+              <button
+                class="inline-flex h-7 px-2 items-center justify-center whitespace-nowrap rounded-md text-xs text-fg-muted hover:text-fg transition-colors cursor-pointer"
+                data-testid="agent-users-batch-clear"
+                type="button"
+                @click="selectedIds = []"
+              >
+                {{ t('agents.users.clearSelection') }}
+              </button>
+            </div>
+          </div>
+
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs border-collapse" data-testid="agent-users-table">
               <thead>
                 <tr class="border-b border-line bg-inset/60 text-[11px] text-fg-muted">
+                  <th class="w-10 py-2.5 px-3 font-medium whitespace-nowrap">
+                    <Checkbox
+                      :aria-label="t('agents.users.selectAllAria')"
+                      :model-value="allSelected ? true : someSelected ? 'indeterminate' : false"
+                      class="align-middle"
+                      data-testid="agent-users-select-all"
+                      @update:model-value="toggleSelectAll"
+                    />
+                  </th>
                   <th class="py-2.5 px-3 font-medium">{{ t('agents.users.colUser') }}</th>
                   <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colOnline') }}</th>
                   <th class="py-2.5 px-3 font-medium whitespace-nowrap">{{ t('agents.users.colNodes') }}</th>
@@ -348,13 +661,29 @@ function handleUserContextMenu(event: MouseEvent, u: UserSpec): void {
               </thead>
               <tbody>
                 <tr
-                  v-for="u in filteredUsers"
+                  v-for="(u, idx) in filteredUsers"
                   :key="u.id"
-                  :class="u.enable ? '' : 'opacity-65'"
+                  :class="[u.enable ? '' : 'opacity-65', selectedIdSet.has(u.id) ? 'bg-accent/5' : '']"
                   :data-testid="`agent-user-row-${u.id}`"
                   class="border-b border-line-subtle last:border-b-0 hover:bg-hover/40 transition-colors"
+                  @click="handleRowClick($event, u, idx)"
                   @contextmenu="handleUserContextMenu($event, u)"
                 >
+                  <td class="py-2.5 px-3 whitespace-nowrap">
+                    <Checkbox
+                      :aria-label="t('agents.users.selectRowAria', { email: u.email })"
+                      :data-testid="`agent-user-checkbox-${u.id}`"
+                      :model-value="selectedIdSet.has(u.id)"
+                      class="align-middle"
+                      @click="
+                        (e: MouseEvent) => {
+                          lastCheckboxShift = e.shiftKey;
+                        }
+                      "
+                      @update:model-value="handleCheckboxUpdate(u.id, idx)"
+                    />
+                  </td>
+
                   <!-- Col 1: User / Note / Tags -->
                   <td class="py-2.5 px-3 min-w-44">
                     <div class="flex items-center gap-2 min-w-0">
@@ -546,5 +875,48 @@ function handleUserContextMenu(event: MouseEvent, u: UserSpec): void {
         </div>
       </div>
     </template>
+
+    <!-- Batch Inbound Scope Dialog -->
+    <Dialog :open="batchScopeModalOpen" @update:open="batchScopeModalOpen = $event">
+      <DialogContent :aria-describedby="undefined" data-testid="agent-users-batch-scope-dialog" size="3xl">
+        <DialogHeader>
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <Layers class="h-5 w-5 text-fg-muted shrink-0" />
+              <div class="min-w-0">
+                <DialogTitle class="truncate">{{ t('agents.users.batchScopeTitle') }}</DialogTitle>
+                <p class="mt-0.5 text-xs text-fg-muted">
+                  {{ t('agents.users.batchScopeSubtitle', { count: selectedIds.length }) }}
+                </p>
+              </div>
+            </div>
+            <DialogCloseButton @click="batchScopeModalOpen = false" />
+          </div>
+        </DialogHeader>
+
+        <DialogBody flush>
+          <div class="bezel-sections text-xs">
+            <div>
+              <InboundScopeSelector v-model="batchScopeForm" :inbounds="inbounds" :workers="workers" />
+            </div>
+          </div>
+        </DialogBody>
+
+        <DialogFooter>
+          <Button type="button" variant="secondary" @click="batchScopeModalOpen = false">
+            {{ t('actions.cancel') }}
+          </Button>
+          <Button
+            :disabled="batchBusy"
+            data-testid="agent-users-batch-scope-submit"
+            type="button"
+            @click="submitBatchScope"
+          >
+            <Loader2 v-if="batchBusy" class="h-3.5 w-3.5 animate-spin" />
+            <span>{{ t('agents.users.batchScopeConfirmBtn') }}</span>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

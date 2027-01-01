@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { Loader2, RefreshCw, Users } from '@lucide/vue';
 import type { InboundScope, InboundSpec, UpsertAgentUserPayload, UserSpec, WorkerInfo } from '@/core/agent-types.js';
 import { fetchAgentXrayUuid, saveAgentUser } from '@/lib/agent-api.js';
@@ -19,10 +19,10 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs/index.js';
 import { Button } from '@/components/ui/button/index.js';
 import { Input } from '@/components/ui/input/index.js';
-import { Label } from '@/components/ui/label/index.js';
 import { Textarea } from '@/components/ui/textarea/index.js';
 import { Switch } from '@/components/ui/switch/index.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select/index.js';
+import DatePicker from '@/components/ui/DatePicker.vue';
 import TagInput from '@/components/ui/TagInput.vue';
 
 const BYTES_PER_GB = 1024 ** 3;
@@ -51,6 +51,13 @@ const { t } = useI18n();
 const activeTab = ref<'basic' | 'scope'>('basic');
 const saving = ref(false);
 const genLoading = ref(false);
+
+const expiryPresets = computed(() => [
+  { label: t('profileModal.expiresPreset7d'), days: 7 },
+  { label: t('profileModal.expiresPreset30d'), days: 30 },
+  { label: t('profileModal.expiresPreset90d'), days: 90 },
+  { label: t('profileModal.expiresPreset1y'), years: 1 },
+]);
 
 const form = reactive({
   email: '',
@@ -226,115 +233,178 @@ async function handleSave() {
 
       <DialogBody flush>
         <div v-if="activeTab === 'basic'" class="bezel-sections text-xs">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label class="flex flex-col gap-1.5">
-              <span class="text-fg-muted">{{ t('agents.users.emailLabel') }}</span>
-              <Input
-                v-model="form.email"
-                :placeholder="t('agents.users.emailPlaceholder')"
-                data-testid="agent-user-email-input"
-              />
-            </label>
-
-            <div class="flex items-center justify-between gap-2 rounded-md border border-line bg-inset/20 px-3 py-2">
-              <span class="text-fg-muted">{{ t('members.statusEnabled') }}</span>
-              <Switch v-model="form.enable" />
-            </div>
-
-            <div class="flex flex-col gap-1.5">
-              <span class="text-fg-muted">UUID</span>
-              <div class="flex items-center gap-1.5">
-                <Input
-                  v-model="form.uuid"
-                  :placeholder="t('agents.users.autoGeneratePlaceholder')"
-                  class="font-mono flex-1"
+          <!-- Section 1: Identity & Status -->
+          <div class="space-y-3" data-testid="agent-user-section-identity">
+            <div class="flex items-center justify-between gap-3">
+              <div class="text-xs font-semibold text-fg">{{ t('agents.users.sectionIdentity') }}</div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-fg-muted">
+                  {{ form.enable ? t('members.statusEnabled') : t('agents.users.statusDisabled') }}
+                </span>
+                <Switch
+                  v-model="form.enable"
+                  :aria-label="t('members.statusEnabled')"
+                  data-testid="agent-user-enable-switch"
                 />
-                <Button :disabled="genLoading" size="sm" type="button" variant="secondary" @click="regenerateUUID">
-                  <RefreshCw :class="genLoading ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
-                </Button>
               </div>
             </div>
 
-            <div class="flex flex-col gap-1.5">
-              <span class="text-fg-muted">{{ t('agents.users.passwordLabel') }}</span>
-              <div class="flex items-center gap-1.5">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <label class="flex flex-col gap-1.5 sm:col-span-5">
+                <span class="text-fg-muted">{{ t('agents.users.emailLabel') }}</span>
                 <Input
-                  v-model="form.password"
-                  :placeholder="t('agents.users.autoGeneratePlaceholder')"
-                  class="font-mono flex-1"
+                  v-model="form.email"
+                  :placeholder="t('agents.users.emailPlaceholder')"
+                  data-testid="agent-user-email-input"
+                  size="sm"
                 />
-                <Button :disabled="genLoading" size="sm" type="button" variant="secondary" @click="regeneratePassword">
-                  <RefreshCw :class="genLoading ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
-                </Button>
+              </label>
+
+              <div class="flex flex-col gap-1.5 sm:col-span-7">
+                <span class="text-fg-muted">{{ t('agents.users.tagsLabel') }}</span>
+                <TagInput v-model="form.tags" :placeholder="t('agents.users.tagsPlaceholder')" size="sm" />
+              </div>
+
+              <label class="flex flex-col gap-1.5 sm:col-span-12">
+                <span class="text-fg-muted">{{ t('members.dialogNoteLabel') }}</span>
+                <Textarea
+                  v-model="form.note"
+                  :placeholder="t('members.dialogNotePlaceholder')"
+                  class="text-xs"
+                  rows="2"
+                />
+              </label>
+            </div>
+          </div>
+
+          <!-- Section 2: Proxy Protocol Credentials -->
+          <div class="space-y-3" data-testid="agent-user-section-credentials">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <div class="text-xs font-semibold text-fg">{{ t('agents.users.sectionCredentials') }}</div>
+              <span class="text-[11px] text-fg-subtle">{{ t('agents.users.sectionCredentialsHint') }}</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+              <div class="flex flex-col gap-1.5 sm:col-span-5">
+                <span class="text-fg-muted">UUID</span>
+                <div class="flex items-center gap-1.5">
+                  <Input
+                    v-model="form.uuid"
+                    :placeholder="t('agents.users.autoGeneratePlaceholder')"
+                    class="font-mono flex-1"
+                    size="sm"
+                  />
+                  <Button
+                    :disabled="genLoading"
+                    class="w-8 px-0 shrink-0"
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    @click="regenerateUUID"
+                  >
+                    <RefreshCw :class="genLoading ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1.5 sm:col-span-4">
+                <span class="text-fg-muted">{{ t('agents.users.passwordLabel') }}</span>
+                <div class="flex items-center gap-1.5">
+                  <Input
+                    v-model="form.password"
+                    :placeholder="t('agents.users.autoGeneratePlaceholder')"
+                    class="font-mono flex-1"
+                    size="sm"
+                  />
+                  <Button
+                    :disabled="genLoading"
+                    class="w-8 px-0 shrink-0"
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                    @click="regeneratePassword"
+                  >
+                    <RefreshCw :class="genLoading ? 'animate-spin' : ''" class="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1.5 sm:col-span-3">
+                <span class="text-fg-muted">VLESS Flow</span>
+                <Select
+                  :model-value="form.flow || '__none__'"
+                  @update:model-value="form.flow = $event === '__none__' ? '' : String($event)"
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">{{ t('agents.users.flowNone') }}</SelectItem>
+                    <SelectItem value="xtls-rprx-vision">xtls-rprx-vision</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Section 3: Quota, Expiry & Connection Limits -->
+          <div class="space-y-3" data-testid="agent-user-section-quota">
+            <div class="text-xs font-semibold text-fg">{{ t('agents.users.sectionQuotaLimits') }}</div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.dialogQuotaLabel') }}</span>
+                <Input v-model.number="form.totalGBInput" class="font-mono" min="0" size="sm" step="1" type="number" />
+              </label>
+
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.dialogResetDayLabel') }}</span>
+                <Input v-model.number="form.resetDay" class="font-mono" max="28" min="0" size="sm" type="number" />
+              </label>
+
+              <div class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('members.dialogExpiryLabel') }}</span>
+                <DatePicker
+                  v-model="form.expiryDate"
+                  :aria-label="t('members.dialogExpiryLabel')"
+                  :placeholder="t('members.expiryNever')"
+                  :presets="expiryPresets"
+                  clearable
+                  data-testid="agent-user-expiry-picker"
+                  size="sm"
+                />
               </div>
             </div>
 
-            <div class="flex flex-col gap-1.5">
-              <span class="text-fg-muted">VLESS Flow</span>
-              <Select
-                :model-value="form.flow || '__none__'"
-                @update:model-value="form.flow = $event === '__none__' ? '' : String($event)"
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">{{ t('agents.users.flowNone') }}</SelectItem>
-                  <SelectItem value="xtls-rprx-vision">xtls-rprx-vision</SelectItem>
-                </SelectContent>
-              </Select>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.users.maxOnlineIpsLabel') }}</span>
+                <Input v-model.number="form.maxOnlineIps" class="font-mono" min="0" size="sm" step="1" type="number" />
+              </label>
+
+              <div class="flex flex-col gap-1.5">
+                <span class="text-fg-muted">{{ t('agents.users.maxIpActionLabel') }}</span>
+                <Select
+                  :model-value="form.maxIpAction"
+                  @update:model-value="form.maxIpAction = $event === 'disable' ? 'disable' : 'alert'"
+                >
+                  <SelectTrigger size="sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="alert">{{ t('agents.users.maxIpActionAlert') }}</SelectItem>
+                    <SelectItem value="disable">{{ t('agents.users.maxIpActionDisable') }}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-
-            <label class="flex flex-col gap-1.5">
-              <span class="text-fg-muted">{{ t('members.dialogQuotaLabel') }}</span>
-              <Input v-model.number="form.totalGBInput" min="0" step="1" type="number" />
-            </label>
-
-            <label class="flex flex-col gap-1.5">
-              <span class="text-fg-muted">{{ t('members.dialogResetDayLabel') }}</span>
-              <Input v-model.number="form.resetDay" max="28" min="0" type="number" />
-            </label>
-
-            <label class="flex flex-col gap-1.5">
-              <span class="text-fg-muted">{{ t('members.dialogExpiryLabel') }}</span>
-              <Input v-model="form.expiryDate" type="date" />
-            </label>
-
-            <label class="flex flex-col gap-1.5">
-              <span class="text-fg-muted">{{ t('agents.users.maxOnlineIpsLabel') }}</span>
-              <Input v-model.number="form.maxOnlineIps" min="0" step="1" type="number" />
-            </label>
-
-            <div class="flex flex-col gap-1.5">
-              <span class="text-fg-muted">{{ t('agents.users.maxIpActionLabel') }}</span>
-              <Select
-                :model-value="form.maxIpAction"
-                @update:model-value="form.maxIpAction = $event === 'disable' ? 'disable' : 'alert'"
-              >
-                <SelectTrigger size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="alert">{{ t('agents.users.maxIpActionAlert') }}</SelectItem>
-                  <SelectItem value="disable">{{ t('agents.users.maxIpActionDisable') }}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div class="sm:col-span-2 space-y-1.5">
-              <Label class="text-fg-muted">{{ t('members.tagsLabel') }}</Label>
-              <TagInput v-model="form.tags" :placeholder="t('members.tagsPlaceholder')" />
-            </div>
-
-            <label class="flex flex-col gap-1.5 sm:col-span-2">
-              <span class="text-fg-muted">{{ t('members.dialogNoteLabel') }}</span>
-              <Textarea v-model="form.note" :placeholder="t('members.dialogNotePlaceholder')" rows="2" />
-            </label>
           </div>
         </div>
 
-        <div v-else class="p-4">
-          <InboundScopeSelector v-model="form.scope" :inbounds="inbounds" :workers="workers" />
+        <div v-else class="bezel-sections text-xs">
+          <div>
+            <InboundScopeSelector v-model="form.scope" :inbounds="inbounds" :workers="workers" />
+          </div>
         </div>
       </DialogBody>
 

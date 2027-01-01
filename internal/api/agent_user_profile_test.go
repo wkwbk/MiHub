@@ -200,3 +200,172 @@ func TestMode2AgentUserSubscriptionAndCredentialRotation(t *testing.T) {
 		t.Fatalf("disabling sub-user must NOT disable agent user: ok=%v snap=%+v", ok, snap)
 	}
 }
+
+func TestAgentUsersBatchOperationsAndProfilePruning(t *testing.T) {
+	inst := startTestMaster(t)
+	base := inst.BaseURL()
+
+	const wkID = "wk-batch-users"
+	rec := connectRecordingWorker(t, base, wkID, "Batch-Edge", "US", "us.example.com")
+
+	code, ibRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/inbounds", map[string]any{
+		"workerId": wkID,
+		"core":     "xray",
+		"protocol": "vless",
+		"remark":   "US VLESS",
+		"port":     25443,
+		"enabled":  true,
+		"streamSettings": map[string]any{
+			"network":  "tcp",
+			"security": "none",
+		},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create inbound failed: %d %+v", code, ibRes)
+	}
+
+	createUser := func(email string) string {
+		t.Helper()
+		c, res := doAdminJSON(t, base, http.MethodPost, "/api/agent/users", map[string]any{
+			"email":  email,
+			"enable": true,
+		})
+		if c != http.StatusCreated {
+			t.Fatalf("create agent user %s failed: %d %+v", email, c, res)
+		}
+		return res["user"].(map[string]any)["id"].(string)
+	}
+
+	u1 := createUser("batch-u1@example.com")
+	u2 := createUser("batch-u2@example.com")
+
+	// Create a profile referencing both self-hosted users.
+	code, profRes := doAdminJSON(t, base, http.MethodPost, "/api/profiles", map[string]any{
+		"name":             "Batch Prune Profile",
+		"enabled":          true,
+		"fetchMinInterval": 10,
+		"selfHostedUsers":  []string{u1, u2},
+	})
+	if code != http.StatusCreated {
+		t.Fatalf("create profile failed: %d %+v", code, profRes)
+	}
+	profileID := profRes["data"].(map[string]any)["id"].(string)
+
+	// 1. Batch set_scope -> both users get nodeCount=1
+	code, scopeRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users/batch", map[string]any{
+		"action": "set_scope",
+		"ids":    []string{u1, u2},
+		"scope": map[string]any{
+			"enabled": true,
+			"mode":    "all",
+		},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("batch set_scope failed: %d %+v", code, scopeRes)
+	}
+	updatedScope := scopeRes["updatedUsers"].([]any)
+	if len(updatedScope) != 2 {
+		t.Fatalf("expected 2 updated users on set_scope, got %d", len(updatedScope))
+	}
+	for _, raw := range updatedScope {
+		u := raw.(map[string]any)
+		if u["nodeCount"] != float64(1) {
+			t.Fatalf("expected nodeCount=1 after batch set_scope, got %+v", u)
+		}
+	}
+
+	// 2. Batch disable -> both disabled
+	code, disRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users/batch", map[string]any{
+		"action": "disable",
+		"ids":    []string{u1, u2},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("batch disable failed: %d %+v", code, disRes)
+	}
+	for _, uid := range []string{u1, u2} {
+		snap, ok := inst.Master().GetUserSnapshot(uid)
+		if !ok || snap.Enable {
+			t.Fatalf("expected user %s disabled, got ok=%v enable=%v", uid, ok, snap.Enable)
+		}
+	}
+
+	// 3. Batch enable -> both enabled
+	code, enRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users/batch", map[string]any{
+		"action": "enable",
+		"ids":    []string{u1, u2},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("batch enable failed: %d %+v", code, enRes)
+	}
+	for _, uid := range []string{u1, u2} {
+		snap, ok := inst.Master().GetUserSnapshot(uid)
+		if !ok || !snap.Enable {
+			t.Fatalf("expected user %s enabled, got ok=%v enable=%v", uid, ok, snap.Enable)
+		}
+	}
+
+	// 4. Ingest traffic for both, then batch reset_traffic
+	if err := protocol.WriteWSMessage(context.Background(), rec.conn, protocol.WSMsgTelemetry, protocol.WorkerHeartbeatRequest{
+		ID: wkID,
+		Traffic: &protocol.TrafficReport{
+			Users: map[string]protocol.TrafficCounter{
+				u1: {Up: 1024, Down: 2048},
+				u2: {Up: 4096, Down: 8192},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("send telemetry failed: %v", err)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		s1, ok1 := inst.Master().GetUserSnapshot(u1)
+		s2, ok2 := inst.Master().GetUserSnapshot(u2)
+		return ok1 && ok2 && s1.Down >= 2048 && s2.Down >= 8192
+	}, "telemetry ingested for batch users")
+
+	code, resetRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users/batch", map[string]any{
+		"action": "reset_traffic",
+		"ids":    []string{u1, u2},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("batch reset_traffic failed: %d %+v", code, resetRes)
+	}
+	for _, uid := range []string{u1, u2} {
+		snap, ok := inst.Master().GetUserSnapshot(uid)
+		if !ok || snap.Up != 0 || snap.Down != 0 || snap.QuotaDisabled {
+			t.Fatalf("expected user %s traffic reset, got %+v", uid, snap)
+		}
+	}
+
+	// 5. Batch delete -> both deleted AND profile selfHostedUsers references pruned
+	code, delRes := doAdminJSON(t, base, http.MethodPost, "/api/agent/users/batch", map[string]any{
+		"action": "delete",
+		"ids":    []string{u1, u2},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("batch delete failed: %d %+v", code, delRes)
+	}
+	deletedIDs := delRes["deletedIds"].([]any)
+	if len(deletedIDs) != 2 {
+		t.Fatalf("expected 2 deletedIds, got %+v", deletedIDs)
+	}
+	for _, uid := range []string{u1, u2} {
+		if _, ok := inst.Master().GetUserSnapshot(uid); ok {
+			t.Fatalf("expected user %s to be deleted", uid)
+		}
+	}
+
+	code, dataRes := doAdminJSON(t, base, http.MethodGet, "/api/data", nil)
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/data failed: %d", code)
+	}
+	for _, rawP := range dataRes["profiles"].([]any) {
+		p := rawP.(map[string]any)
+		if p["id"] == profileID {
+			if refs, ok := p["selfHostedUsers"].([]any); ok && len(refs) > 0 {
+				t.Fatalf("expected profile selfHostedUsers pruned after batch delete, got %+v", refs)
+			}
+			return
+		}
+	}
+	t.Fatalf("profile %s not found in /api/data", profileID)
+}

@@ -228,17 +228,18 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
           ref="containerRef"
           :class="[
             isOpen ? 'border-line-strong' : 'border-line hover:border-line-strong',
-            size === 'sm' ? 'min-h-8 pl-7.5 pr-7.5 py-1' : 'min-h-9 pl-8 pr-8 py-1.5',
+            size === 'sm' ? 'min-h-8 pl-8 pr-7.5 py-1 text-xs' : 'min-h-9 pl-8.5 pr-8 py-1.5 text-sm',
           ]"
-          class="flex w-full flex-wrap items-center gap-1.5 rounded-md border bg-inset text-sm transition-colors duration-200 cursor-text"
+          class="flex w-full flex-wrap items-center gap-1.5 rounded-md border bg-inset transition-colors duration-200 cursor-text"
           @click="focusInput"
         >
           <div
-            :class="size === 'sm' ? 'left-2.5 top-2' : 'left-2.5 top-2.5'"
-            class="pointer-events-none absolute text-fg-subtle"
+            :class="size === 'sm' ? 'left-2.5 h-8' : 'left-2.5 h-9'"
+            class="pointer-events-none absolute top-0 flex items-center text-fg-subtle"
+            data-testid="tag-input-icon"
           >
             <slot name="icon">
-              <Tag :class="size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'" />
+              <Tag :class="size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'" class="translate-y-px" />
             </slot>
           </div>
 
@@ -280,8 +281,8 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
           <button
             :aria-expanded="isDropdownVisible"
             :aria-label="placeholder"
-            :class="size === 'sm' ? 'right-2 top-1.5' : 'right-2 top-2'"
-            class="absolute rounded-sm p-0.5 text-fg-subtle hover:text-fg transition-colors cursor-pointer"
+            :class="size === 'sm' ? 'right-1.5 h-8' : 'right-1.5 h-9'"
+            class="absolute top-0 flex w-6 items-center justify-center rounded-sm text-fg-subtle hover:text-fg transition-colors cursor-pointer"
             data-testid="tag-input-toggle"
             tabindex="-1"
             type="button"
@@ -289,8 +290,8 @@ const handlePopoverOpenChange = (nextOpen: boolean) => {
             @mousedown.prevent
           >
             <ChevronDown
-              :class="{ 'rotate-180': isDropdownVisible }"
-              class="h-4 w-4 transition-transform duration-200"
+              :class="[size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4', { 'rotate-180': isDropdownVisible }]"
+              class="transition-transform duration-200"
             />
           </button>
         </div>

@@ -93,4 +93,27 @@ describe('TagInput', () => {
     await input.trigger('keydown', { key: 'Backspace' });
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([['香港']]);
   });
+
+  it('vertically centers leading icon and toggle button to the first-row height for sm and default sizes', () => {
+    wrapper = mount(TagInput, {
+      props: { size: 'sm', modelValue: [] },
+    });
+    const smIcon = wrapper.get('[data-testid="tag-input-icon"]');
+    const smToggle = wrapper.get('[data-testid="tag-input-toggle"]');
+    expect(smIcon.classes()).toContain('h-8');
+    expect(smIcon.classes()).toContain('items-center');
+    expect(smToggle.classes()).toContain('h-8');
+    expect(smToggle.classes()).toContain('items-center');
+    wrapper.unmount();
+
+    wrapper = mount(TagInput, {
+      props: { size: 'default', modelValue: [] },
+    });
+    const defaultIcon = wrapper.get('[data-testid="tag-input-icon"]');
+    const defaultToggle = wrapper.get('[data-testid="tag-input-toggle"]');
+    expect(defaultIcon.classes()).toContain('h-9');
+    expect(defaultIcon.classes()).toContain('items-center');
+    expect(defaultToggle.classes()).toContain('h-9');
+    expect(defaultToggle.classes()).toContain('items-center');
+  });
 });

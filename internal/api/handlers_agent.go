@@ -101,6 +101,20 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	var batchDeleteUserIDs []string
+	if r.Method == http.MethodPost && subPath == "/users/batch" && cloned.Body != nil {
+		if bodyBytes, err := io.ReadAll(io.LimitReader(cloned.Body, 1<<20)); err == nil {
+			cloned.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+			var batchReq struct {
+				Action string   `json:"action"`
+				IDs    []string `json:"ids"`
+			}
+			if json.Unmarshal(bodyBytes, &batchReq) == nil && strings.EqualFold(strings.TrimSpace(batchReq.Action), "delete") {
+				batchDeleteUserIDs = batchReq.IDs
+			}
+		}
+	}
+
 	srw := &statusResponseWriter{ResponseWriter: w}
 	rt.master.ServeInProcessPanel(srw, cloned)
 	st := srw.status
@@ -113,6 +127,9 @@ func (rt *Router) handleAgentControlPlane(w http.ResponseWriter, r *http.Request
 			if deletedID != "" && !strings.Contains(deletedID, "/") && rt.data != nil {
 				_, _ = rt.data.PruneSelfHostedUserRefsFromProfiles(r.Context(), []string{deletedID})
 			}
+		}
+		if len(batchDeleteUserIDs) > 0 && rt.data != nil {
+			_, _ = rt.data.PruneSelfHostedUserRefsFromProfiles(r.Context(), batchDeleteUserIDs)
 		}
 		if isAgentNodeCacheInvalidatingRoute(r.Method, subPath) {
 			invalidateNodeCaches(r.Context(), rt.cache, rt.data)

@@ -673,6 +673,14 @@ export interface UpsertAgentUserPayload {
   scope?: InboundScope;
 }
 
+export type AgentBatchUsersAction = 'enable' | 'disable' | 'reset_traffic' | 'set_scope' | 'delete';
+
+export interface BatchAgentUsersPayload {
+  action: AgentBatchUsersAction;
+  ids: string[];
+  scope?: InboundScope;
+}
+
 export interface AgentUserTrafficHistoryPoint {
   hour: string;
   up: number;

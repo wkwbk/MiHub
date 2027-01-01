@@ -3,6 +3,7 @@ import type {
   AgentConfig,
   AgentUserTrafficHistoryPoint,
   BalancerSpec,
+  BatchAgentUsersPayload,
   DnsRecord,
   DnsZone,
   ConfigPreviewData,
@@ -281,6 +282,16 @@ export function saveAgentUser<T = AgentSuccessResponse & { user?: UserSpec }>(
 
 export function deleteAgentUser<T = AgentSuccessResponse & { id?: string }>(id: string): Promise<T> {
   return request<T>(AGENT_PATHS.user(id), { method: 'DELETE' });
+}
+
+export function batchAgentUsers<
+  T = AgentSuccessResponse & {
+    action?: string;
+    updatedUsers?: UserSpec[];
+    deletedIds?: string[];
+  },
+>(payload: BatchAgentUsersPayload): Promise<T> {
+  return postJSON<T>(API_ENDPOINTS.AGENT_USERS_BATCH, payload);
 }
 
 export function toggleAgentUser<T = AgentSuccessResponse & { user?: UserSpec }>(

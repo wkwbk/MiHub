@@ -3,11 +3,20 @@ import { createPinia, setActivePinia } from 'pinia';
 import { flushPromises } from '@vue/test-utils';
 import InboundListTab from '@/components/agents/InboundListTab.vue';
 import UsersListTab from '@/components/agents/UsersListTab.vue';
+import AgentUserEditorModal from '@/components/agents/modals/AgentUserEditorModal.vue';
 import { mountWithPlugins } from '../helpers/mount.js';
-import { MORE_ACTIONS_MENU_STUBS, PASSIVE_SELECT_STUBS, SwitchStub } from '../helpers/stubs.js';
+import {
+  DIALOG_STUBS,
+  MORE_ACTIONS_MENU_STUBS,
+  PASSIVE_SELECT_STUBS,
+  PassThroughStub,
+  SwitchStub,
+  TABS_STUBS,
+} from '../helpers/stubs.js';
 
 const requestMock = vi.hoisted(() => vi.fn());
 const copyTextMock = vi.hoisted(() => vi.fn());
+const confirmActionMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/http.js', () => ({
   APIError: class APIError extends Error {},
@@ -16,6 +25,10 @@ vi.mock('@/lib/http.js', () => ({
 
 vi.mock('@/utils/clipboard.js', () => ({
   copyTextToClipboard: (...args) => copyTextMock(...args),
+}));
+
+vi.mock('@/composables/useConfirm.js', () => ({
+  confirmAction: (...args) => confirmActionMock(...args),
 }));
 
 const SelectStub = PASSIVE_SELECT_STUBS.Select;
@@ -85,6 +98,8 @@ describe('InboundListTab 核心交互与操作测试', () => {
     requestMock.mockResolvedValue({ success: true });
     copyTextMock.mockReset();
     copyTextMock.mockResolvedValue(true);
+    confirmActionMock.mockReset();
+    confirmActionMock.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -258,5 +273,185 @@ describe('InboundListTab 核心交互与操作测试', () => {
       body: JSON.stringify({ enable: false }),
     });
     expect(wrapper.emitted('refresh')).toHaveLength(1);
+  });
+
+  it('UsersListTab supports checkbox multi-select, Shift+Click range select, and batch actions', async () => {
+    const sampleUsers = [
+      {
+        id: 'u-1',
+        email: 'alice@home',
+        enable: true,
+        up: 100,
+        down: 200,
+        totalGB: 0,
+        expiryTime: 0,
+        nodeCount: 1,
+        scope: { enabled: true, mode: 'all' },
+        links: [],
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'u-2',
+        email: 'bob@home',
+        enable: true,
+        up: 300,
+        down: 400,
+        totalGB: 0,
+        expiryTime: 0,
+        nodeCount: 0,
+        scope: { enabled: false, mode: 'selector' },
+        links: [],
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: 'u-3',
+        email: 'carol@home',
+        enable: false,
+        up: 0,
+        down: 0,
+        totalGB: 0,
+        expiryTime: 0,
+        nodeCount: 0,
+        scope: { enabled: false, mode: 'selector' },
+        links: [],
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    ];
+
+    const { wrapper } = mountWithPlugins(UsersListTab, {
+      pinia: false,
+      props: { users: sampleUsers, workers: WORKERS, inbounds: INBOUNDS },
+      stubs: {
+        ...DIALOG_STUBS,
+        DialogBody: PassThroughStub,
+        DialogCloseButton: PassThroughStub,
+        InboundScopeSelector: {
+          props: ['modelValue'],
+          emits: ['update:modelValue'],
+          template: '<div data-testid="scope-selector-stub" />',
+        },
+        Switch: SwitchStub,
+        ...MORE_ACTIONS_MENU_STUBS,
+      },
+    });
+
+    expect(wrapper.find('[data-testid="agent-users-batch-bar"]').exists()).toBe(false);
+
+    // Select first row then Shift+Click third row -> selects all 3
+    await wrapper.get('[data-testid="agent-user-checkbox-u-1"]').trigger('click');
+    expect(wrapper.get('[data-testid="agent-users-batch-count"]').text()).toContain('1');
+
+    await wrapper.get('[data-testid="agent-user-row-u-3"]').trigger('click', { shiftKey: true });
+    expect(wrapper.get('[data-testid="agent-users-batch-count"]').text()).toContain('3');
+
+    // Batch disable
+    requestMock.mockResolvedValueOnce({ success: true, updatedUsers: sampleUsers });
+    await wrapper.get('[data-testid="agent-users-batch-disable"]').trigger('click');
+    await flushPromises();
+    expect(requestMock).toHaveBeenLastCalledWith('/api/agent/users/batch', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'disable', ids: ['u-1', 'u-2', 'u-3'] }),
+    });
+    expect(wrapper.find('[data-testid="agent-users-batch-bar"]').exists()).toBe(false);
+
+    // Select All header checkbox -> batch set_scope dialog submit
+    await wrapper.get('[data-testid="agent-users-select-all"]').trigger('click');
+    expect(wrapper.get('[data-testid="agent-users-batch-count"]').text()).toContain('3');
+
+    await wrapper.get('[data-testid="agent-users-batch-scope"]').trigger('click');
+    expect(wrapper.find('[data-testid="agent-users-batch-scope-dialog"]').exists()).toBe(true);
+    requestMock.mockResolvedValueOnce({ success: true, updatedUsers: sampleUsers });
+    await wrapper.get('[data-testid="agent-users-batch-scope-submit"]').trigger('click');
+    await flushPromises();
+    expect(requestMock).toHaveBeenLastCalledWith(
+      '/api/agent/users/batch',
+      expect.objectContaining({
+        method: 'POST',
+      }),
+    );
+    const scopeBody = JSON.parse(requestMock.mock.calls.at(-1)[1].body);
+    expect(scopeBody.action).toBe('set_scope');
+    expect(scopeBody.ids).toEqual(['u-1', 'u-2', 'u-3']);
+    expect(scopeBody.scope.enabled).toBe(true);
+
+    // Select one row -> batch reset_traffic & batch delete with confirmAction
+    await wrapper.get('[data-testid="agent-user-checkbox-u-2"]').trigger('click');
+    requestMock.mockResolvedValueOnce({ success: true, updatedUsers: [sampleUsers[1]] });
+    await wrapper.get('[data-testid="agent-users-batch-reset-traffic"]').trigger('click');
+    await flushPromises();
+    expect(confirmActionMock).toHaveBeenCalledTimes(1);
+    expect(requestMock).toHaveBeenLastCalledWith('/api/agent/users/batch', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'reset_traffic', ids: ['u-2'] }),
+    });
+
+    await wrapper.get('[data-testid="agent-user-checkbox-u-2"]').trigger('click');
+    requestMock.mockResolvedValueOnce({ success: true, deletedIds: ['u-2'] });
+    await wrapper.get('[data-testid="agent-users-batch-delete"]').trigger('click');
+    await flushPromises();
+    expect(confirmActionMock).toHaveBeenCalledTimes(2);
+    expect(requestMock).toHaveBeenLastCalledWith('/api/agent/users/batch', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'delete', ids: ['u-2'] }),
+    });
+  });
+
+  it('AgentUserEditorModal renders 3 structured sections with DatePicker and saves clean payload', async () => {
+    const { wrapper } = mountWithPlugins(AgentUserEditorModal, {
+      pinia: false,
+      props: {
+        show: true,
+        editingUser: null,
+        workers: WORKERS,
+        inbounds: INBOUNDS,
+      },
+      stubs: {
+        ...DIALOG_STUBS,
+        DialogBody: PassThroughStub,
+        DialogSubheader: PassThroughStub,
+        DialogCloseButton: PassThroughStub,
+        ...TABS_STUBS,
+        ...PASSIVE_SELECT_STUBS,
+        Switch: SwitchStub,
+        DatePicker: {
+          props: ['modelValue', 'presets'],
+          emits: ['update:modelValue'],
+          template:
+            '<button type="button" data-testid="agent-user-expiry-picker" @click="$emit(\'update:modelValue\', \'2027-06-30\')">{{ modelValue }}</button>',
+        },
+        TagInput: {
+          props: ['modelValue'],
+          emits: ['update:modelValue'],
+          template: '<div data-testid="tag-input-stub" />',
+        },
+        InboundScopeSelector: PassThroughStub,
+      },
+    });
+
+    expect(wrapper.find('[data-testid="agent-user-section-identity"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="agent-user-section-credentials"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="agent-user-section-quota"]').exists()).toBe(true);
+    expect(wrapper.find('input[type="date"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="agent-user-expiry-picker"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('用户标签（可选）');
+    expect(wrapper.text()).not.toContain('公开页展示标签');
+
+    await wrapper.get('[data-testid="agent-user-email-input"]').setValue('dave@home');
+    await wrapper.get('[data-testid="agent-user-expiry-picker"]').trigger('click');
+    requestMock.mockResolvedValueOnce({ success: true, user: { id: 'u-new', email: 'dave@home' } });
+    await wrapper.get('[data-testid="agent-user-save-btn"]').trigger('click');
+    await flushPromises();
+
+    expect(requestMock).toHaveBeenCalledWith(
+      '/api/agent/users',
+      expect.objectContaining({
+        method: 'POST',
+      }),
+    );
+    const savedPayload = JSON.parse(requestMock.mock.calls.at(-1)[1].body);
+    expect(savedPayload.email).toBe('dave@home');
+    expect(savedPayload.enable).toBe(true);
+    expect(savedPayload.expiryTime).toBe(Date.parse('2027-06-30T23:59:59.999Z'));
+    expect(wrapper.emitted('saved')).toHaveLength(1);
   });
 });
